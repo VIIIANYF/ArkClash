@@ -15,6 +15,7 @@ import { ScrollDestination } from '../../components/ScrollDestination';
 import { PAGE_GUTTER } from '../../components/Theme';
 import { SettingsSection } from './SettingsSection';
 import { SymbolIcon } from '../../components/SymbolIcon';
+import { TrafficDomainOwner, trafficDomainOwner } from './TrafficDomainOwner';
 
 const TRAFFIC_RANGES: TrafficRange[] = ['today', 'week', 'month'];
 const RANGE_OPTIONS: CapsuleSegOption[] = [
@@ -106,6 +107,7 @@ export struct TrafficStatsPage {
   @Local private rangeIndex: number = 0;
   @Local private selectedBar: number = -1;
   @Local private actionDomain: string = '';
+  @Local private actionOwner: TrafficDomainOwner = {};
   @Local private actionShown: boolean = false;
   private shown: boolean = false;
 
@@ -275,6 +277,45 @@ export struct TrafficStatsPage {
     }
   }
 
+  private openDomain(domain: string): void {
+    this.actionDomain = domain;
+    this.actionOwner = trafficDomainOwner(domain);
+    this.actionShown = true;
+  }
+
+  @Builder
+  private DomainDetailRow(label: ResourceStr, value: ResourceStr) {
+    Row({ space: 12 }) {
+      Text(label)
+        .fontFamily(this.appStyle.fontFamily)
+        .fontSize(14)
+        .fontColor($r('sys.color.font_secondary'))
+      Text(value)
+        .fontFamily(this.appStyle.fontFamily)
+        .fontSize(15)
+        .fontColor($r('sys.color.font_primary'))
+        .textAlign(TextAlign.End)
+        .maxLines(2)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .layoutWeight(1)
+    }
+    .width('100%')
+    .constraintSize({ minHeight: 48 })
+    .padding({ left: 16, right: 16, top: 10, bottom: 10 })
+  }
+
+  @Builder
+  private DomainDetails() {
+    SettingsSection() {
+      this.DomainDetailRow($r('app.string.traffic_domain_owner'),
+        this.actionOwner.service ?? $r('app.string.traffic_domain_owner_unknown'))
+      if (this.actionOwner.cdn !== undefined) {
+        Divider().margin({ left: 16, right: 16 }).color(this.appStyle.palette.divider)
+        this.DomainDetailRow($r('app.string.traffic_domain_cdn'), this.actionOwner.cdn)
+      }
+    }
+  }
+
   @Builder
   private PageTitle() {
     DestinationTitle({ titleText: $r('app.string.tools_traffic_stats') })
@@ -283,11 +324,15 @@ export struct TrafficStatsPage {
   @Builder
   private ActionSheetContent() {
     if (this.actionDomain !== '') {
-      ObjectActionSheet({
-        header: this.domainActionHeader(),
-        actions: this.domainActionItems(),
-        onAction: (key: string): void => { this.handleDomainAction(key); }
-      })
+      Scroll() {
+        ObjectActionSheet({
+          header: this.domainActionHeader(),
+          actions: this.domainActionItems(),
+          details: (): void => { this.DomainDetails(); },
+          onAction: (key: string): void => { this.handleDomainAction(key); }
+        })
+      }
+      .scrollBar(BarState.Off)
     }
   }
 
@@ -572,14 +617,8 @@ export struct TrafficStatsPage {
             .constraintSize({ minHeight: 58 })
             .padding({ left: 16, right: 16, top: 10, bottom: 10 })
             .alignItems(VerticalAlign.Center)
-            .onClick((): void => {
-              this.actionDomain = ri.item.name;
-              this.actionShown = true;
-            })
-            .gesture(LongPressGesture({ repeat: false }).onAction((): void => {
-              this.actionDomain = ri.item.name;
-              this.actionShown = true;
-            }))
+            .onClick((): void => { this.openDomain(ri.item.name); })
+            .gesture(LongPressGesture({ repeat: false }).onAction((): void => { this.openDomain(ri.item.name); }))
           }
           .width('100%')
         }).key((item: TrafficNamedUsage): string => item.name)
