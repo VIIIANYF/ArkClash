@@ -7257,6 +7257,10 @@
       "value": "Unknown app"
     },
     {
+      "name": "traffic_domain_app_permission_denied",
+      "value": "System permission required to identify apps"
+    },
+    {
       "name": "traffic_total_note",
       "value": "Total %s"
     },

@@ -15,6 +15,7 @@ import { LeafBadge } from '../../components/LeafBadge';
 import { displayNodeText, nodeRegionCode, splitNodeTag } from '../../components/NodeRegion';
 import { ScrollDestination } from '../../components/ScrollDestination';
 import { PAGE_GUTTER } from '../../components/Theme';
+import { hasTrafficAppPermission } from '../../shared/TrafficAppPermission';
 import { findAccessCatalogEntry } from './AccessControlCatalog';
 import { SettingsSection } from './SettingsSection';
 import { SymbolIcon } from '../../components/SymbolIcon';
@@ -120,11 +121,21 @@ export struct TrafficStatsPage {
   @Local private actionOwner: TrafficDomainOwner = {};
   @Local private actionApps: DomainAppRow[] = [];
   @Local private actionShown: boolean = false;
+  @Local private trafficAppPermission: boolean | undefined = undefined;
   private shown: boolean = false;
+  private permissionCheck: number = 0;
 
   aboutToDisappear(): void {
     this.shown = false;
     this.usage.stop('traffic-stats');
+  }
+
+  private async refreshTrafficAppPermission(): Promise<void> {
+    const check = ++this.permissionCheck;
+    const granted = await hasTrafficAppPermission();
+    if (this.shown && check === this.permissionCheck) {
+      this.trafficAppPermission = granted;
+    }
   }
 
   @Monitor('foreground', 'conn.coreReady', 'conn.bootId')
@@ -318,6 +329,14 @@ export struct TrafficStatsPage {
     return rows;
   }
 
+  @Computed
+  get domainAppPermissionNotice(): ResourceStr | undefined {
+    if (this.actionApps.length !== 1 || this.actionApps[0].bundle !== '' || this.trafficAppPermission === true) {
+      return undefined;
+    }
+    return this.trafficAppPermission === false ? $r('app.string.traffic_domain_app_permission_denied') : '—';
+  }
+
   @Builder
   private DomainDetailRow(label: ResourceStr, value: ResourceStr) {
     Row({ space: 12 }) {
@@ -359,14 +378,14 @@ export struct TrafficStatsPage {
           Divider().margin({ left: 16, right: 16 }).color(this.appStyle.palette.divider)
         }
         Row({ space: 12 }) {
-          Text(row.label)
+          Text(this.domainAppPermissionNotice ?? row.label)
             .fontFamily(this.appStyle.fontFamily)
             .fontSize(15)
             .fontColor($r('sys.color.font_primary'))
             .maxLines(2)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .layoutWeight(1)
-          if (row.bytes > 0) {
+          if (this.domainAppPermissionNotice === undefined && row.bytes > 0) {
             Text(formatBytes(row.bytes))
               .fontFamily(this.appStyle.fontFamily)
               .fontSize(14)
@@ -708,6 +727,7 @@ export struct TrafficStatsPage {
       pageShown: (): void => {
         this.shown = true;
         this.syncObserver();
+        this.refreshTrafficAppPermission();
       },
       pageHidden: (): void => {
         this.shown = false;

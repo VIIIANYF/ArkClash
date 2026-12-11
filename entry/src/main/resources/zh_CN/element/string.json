@@ -7237,6 +7237,10 @@
       "value": "未知应用"
     },
     {
+      "name": "traffic_domain_app_permission_denied",
+      "value": "系统未授权识别访问应用"
+    },
+    {
       "name": "traffic_total_note",
       "value": "共 %s"
     },
