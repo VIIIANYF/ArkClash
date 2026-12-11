@@ -1,14 +1,12 @@
 import { bundleManager } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { connection } from '@kit.NetworkKit';
-import { hilog } from '@kit.PerformanceAnalysisKit';
+import { EventDetail, EventValue, logEvent } from '../shared/EventLog';
 
 const CACHE_LIMIT = 128;
 const CACHE_MS = 5 * 60 * 1000;
 const MISSING_CACHE_MS = 30 * 1000;
 const MAX_IN_FLIGHT = 2;
-const LOG_DOMAIN = 0x0A11;
-const LOG_TAG = 'ClashVpnAbility';
 
 export interface ConnectionAppRequest {
   protocol: string;
@@ -30,9 +28,10 @@ export class ConnectionAppResolver {
   private cache: Map<number, CachedBundle> = new Map<number, CachedBundle>();
   private pending: number = 0;
   private disabled: boolean = false;
-  private uidConfirmed: boolean = false;
+  private confirmedProtocols: Set<string> = new Set<string>();
   private bundleConfirmed: boolean = false;
   private uidError: boolean = false;
+  private uidMissing: boolean = false;
   private bundleError: boolean = false;
 
   async resolve(request: ConnectionAppRequest): Promise<ConnectionAppResult> {
@@ -41,6 +40,7 @@ export class ConnectionAppResolver {
     }
     if (!canIUse('SystemCapability.Communication.NetManager.Core')) {
       this.disabled = true;
+      logEvent('warning', 'usage_app_owner_unsupported');
       return { bundle: '', disabled: true };
     }
     this.pending++;
@@ -58,9 +58,18 @@ export class ConnectionAppResolver {
       connection.ProtocolType.PROTO_TYPE_TCP;
     try {
       const uid = await connection.getConnectOwnerUid(protocol, request.local, request.remote);
-      if (uid >= 0 && !this.uidConfirmed) {
-        this.uidConfirmed = true;
-        hilog.info(LOG_DOMAIN, LOG_TAG, 'traffic app attribution: owner UID available');
+      if (uid >= 0 && !this.confirmedProtocols.has(request.protocol)) {
+        this.confirmedProtocols.add(request.protocol);
+        const values: Record<string, EventValue> = {};
+        values['protocol'] = request.protocol;
+        const detail: EventDetail = { kv: values };
+        logEvent('info', 'usage_app_owner_found', detail);
+      } else if (uid < 0 && !this.uidMissing) {
+        this.uidMissing = true;
+        const values: Record<string, EventValue> = {};
+        values['protocol'] = request.protocol;
+        const detail: EventDetail = { kv: values };
+        logEvent('info', 'usage_app_owner_missing', detail);
       }
       return uid;
     } catch (error) {
@@ -68,10 +77,17 @@ export class ConnectionAppResolver {
       this.disabled = this.disabled || code === 201 || code === 202;
       if (!this.uidError) {
         this.uidError = true;
-        hilog.warn(LOG_DOMAIN, LOG_TAG, 'traffic app attribution: owner UID lookup error %{public}d', code);
+        this.logError('usage_app_owner_error', code);
       }
       return -1;
     }
+  }
+
+  private logError(name: string, code: number): void {
+    const values: Record<string, EventValue> = {};
+    values['code'] = code;
+    const detail: EventDetail = { kv: values };
+    logEvent('warning', name, detail);
   }
 
   private async bundleForUid(uid: number): Promise<string> {
@@ -84,14 +100,14 @@ export class ConnectionAppResolver {
       name = await bundleManager.getBundleNameByUid(uid);
       if (name !== '' && !this.bundleConfirmed) {
         this.bundleConfirmed = true;
-        hilog.info(LOG_DOMAIN, LOG_TAG, 'traffic app attribution: bundle name available');
+        logEvent('info', 'usage_app_bundle_found');
       }
     } catch (error) {
       const code = (error as BusinessError).code ?? -1;
       this.disabled = this.disabled || code === 201 || code === 202;
       if (!this.bundleError) {
         this.bundleError = true;
-        hilog.warn(LOG_DOMAIN, LOG_TAG, 'traffic app attribution: bundle lookup error %{public}d', code);
+        this.logError('usage_app_bundle_error', code);
       }
     }
     this.cache.delete(uid);
