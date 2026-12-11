@@ -11,15 +11,19 @@ import { Aside } from '@astrojs/starlight/components';
 
 ## 代理组交互细节
 
-- 点分组标题可展开或收起。标题栏的操作可定位当前节点或对整组执行延迟测试。
+- 点分组标题可展开或收起。可定位当前节点、对整组测速，以及在显示设置中选择列表布局和排序。仪表盘与代理页共用当前配置的测速结果。
 - 内核最多同时执行 8 个延迟测试。取消操作会保留原有测试记录，切换配置会取消旧配置尚未完成的测试。
 - 长按运行配置中的节点卡片，可将支持的节点存入自定义代理库。
 
+## Tailscale 节点
+
+在 mihomo 配置中加入 `type: tailscale` 节点后，可在「代理」页长按节点选择「登录 Tailscale」，并在浏览器完成授权。需要管理员审批的 tailnet 须等待批准。可用 `exit-node` 指定已批准的出口节点，或在 `dns.nameserver-policy` 中用 `ts://节点名` 解析 tailnet 域名。
+
 ## 出口 IP 与服务探测
 
-仪表盘的「状态」卡显示出口 IP。「服务状态」支持探测 Google、GitHub、YouTube、ChatGPT、Claude、Gemini、Netflix、Disney+、Prime Video、Spotify、TikTok、Discord 和哔哩哔哩。部分服务还会返回出口地区或服务限制。
+仪表盘的「出口」卡显示当前 IP 与质量：连接时查看代理出口，断开时查看当前系统网络的出口。「服务状态」支持探测 Google、GitHub、YouTube、ChatGPT、Claude、Gemini、Netflix、Disney+、Prime Video、Spotify、TikTok、Discord 和哔哩哔哩。部分服务还会返回出口地区或服务限制。
 
-连接 VPN 时，探测经过内核并遵循当前分流规则。断开时，探测走系统网络。仪表盘检测前 4 项已启用服务，打开抽屉后补测其余项，并复用同一出站条件下 1 分钟内的结果。
+连接 VPN 时，探测经过内核并遵循当前分流规则。断开时，探测走系统网络。仪表盘检测前 4 项已启用服务，结果逐项显示。打开服务抽屉会补测其余项，并复用同一出站条件下 1 分钟内的结果。
 
 <Aside type="tip">
   在服务抽屉的「服务管理」中，你可以自由调整服务显示/隐藏与排序，前 4 项已启用服务将自动呈现在首页卡片上。

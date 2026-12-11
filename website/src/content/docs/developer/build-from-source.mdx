@@ -78,6 +78,17 @@ import { Steps, Aside, Tabs, TabItem } from '@astrojs/starlight/components';
   </TabItem>
 </Tabs>
 
+## 本地预览官网文档
+
+安装 Bun 后，在仓库根目录运行：
+
+```sh
+bun install --cwd website --frozen-lockfile
+make site-dev
+```
+
+浏览 [本地官网](http://127.0.0.1:4321/ArkClash/)。`make site-check` 检查文档类型与内容，`make site-build` 生成 `website/dist/`。开发文档、决策记录与 `docs/assets/` 内的截图在启动或构建时自动同步。
+
 ## Makefile 常用目标速查
 
 运行 `make help` 可查看所有可用目标：
