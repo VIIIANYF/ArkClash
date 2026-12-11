@@ -1,0 +1,108 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "internal/backup/store.go",
+  "language": "go",
+  "kind": "ffi",
+  "crate_name": "backup-store-rs",
+  "exports": [
+    {
+      "name": "Generation",
+      "file": "internal/backup/store.go",
+      "line": 45,
+      "params": [
+        {
+          "name": "home",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(string)",
+      "prototype": "func Generation(home string) string"
+    },
+    {
+      "name": "InStore",
+      "file": "internal/backup/store.go",
+      "line": 50,
+      "params": [
+        {
+          "name": "home",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(bool)",
+      "prototype": "func InStore(home string) bool"
+    },
+    {
+      "name": "DataPath",
+      "file": "internal/backup/store.go",
+      "line": 55,
+      "params": [
+        {
+          "name": "home",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        },
+        {
+          "name": "name",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(string)",
+      "prototype": "func DataPath(home, name string) string"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "Snapshot",
+      "file": "internal/backup/store.go",
+      "line": 62,
+      "reason": "mutates target directory on disk and returns non-deterministic crypto/rand revision"
+    },
+    {
+      "name": "Plan",
+      "file": "internal/backup/store.go",
+      "line": 322,
+      "reason": "uses the unexported type `restoreResult`"
+    },
+    {
+      "name": "PrepareCommit",
+      "file": "internal/backup/store.go",
+      "line": 655,
+      "reason": "calls Snapshot and creates fresh directory tree on disk"
+    },
+    {
+      "name": "Seal",
+      "file": "internal/backup/store.go",
+      "line": 669,
+      "reason": "writes .backup-store marker and fsyncs target directory tree on disk"
+    }
+  ],
+  "end_state": "replace"
+}

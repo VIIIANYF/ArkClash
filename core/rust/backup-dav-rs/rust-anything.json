@@ -1,0 +1,54 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "internal/backup/dav.go",
+  "language": "go",
+  "kind": "ffi",
+  "crate_name": "backup-dav-rs",
+  "exports": [
+    {
+      "name": "WorkspaceArchive",
+      "file": "internal/backup/dav.go",
+      "line": 365,
+      "params": [
+        {
+          "name": "home",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        },
+        {
+          "name": "id",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(string, error)",
+      "prototype": "func WorkspaceArchive(home, id string) (string, error)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "DirectTransport",
+      "file": "internal/backup/dav.go",
+      "line": 54,
+      "reason": "takes or returns a pointer (`*http.Transport`)"
+    },
+    {
+      "name": "DAV",
+      "file": "internal/backup/dav.go",
+      "line": 63,
+      "reason": "uses `context.Context` from another package"
+    }
+  ],
+  "end_state": "replace"
+}
