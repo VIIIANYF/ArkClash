@@ -1,0 +1,51 @@
+{
+  "unit": "internal/subfetch/",
+  "files": 7,
+  "fingerprint": "6d51382ecd46e7b3",
+  "file_sha256": {
+    "internal/subfetch/age.go": "af65446ea3a5895bae5d3cc35ac9f9a66ed35fa5696620024a17bacc491f63e9",
+    "internal/subfetch/age_test.go": "c31bd8e5bdfd4cde56984511ab28fafa7d72fb1dfef00c4f58bb4c11705869b6",
+    "internal/subfetch/fetch.go": "a6af44438d246ff0bcdcbfabdfa2df2d7d734344f297f02db06a8c87f94410ec",
+    "internal/subfetch/prefetch.go": "f7a1f88c6be2f2c92ed7a4bfa0e4dd2a267f114737cc3d782cdf7b7c8c48552a",
+    "internal/subfetch/prepare.go": "78e63d2af7aa651e16453073e60c065b539a56871b9ec25982961bf47007417f",
+    "internal/subfetch/sharelinks.go": "7777fb85d27734eb20bb3813376430cf03b13ae3c986c4d364299035571205c7",
+    "internal/subfetch/sharelinks_test.go": "ea8ffac0f2a51087276a6b6897047cbfed1419c58bbad2f916f0a7bf67adc3dd"
+  },
+  "closure": 2,
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false,
+    "no_messages": false
+  },
+  "time_zone": {
+    "TZ": null,
+    "localtime": "Asia/Shanghai"
+  },
+  "locale": {
+    "LC_ALL": "",
+    "LC_CTYPE": "en_US.UTF-8",
+    "LC_MESSAGES": "C",
+    "LANG": "C"
+  },
+  "cases": 318,
+  "cases_hash": "b73593055c16638d",
+  "generated": 318,
+  "dropped": 0,
+  "inapplicable": 0,
+  "explored": [],
+  "sources": true,
+  "runtime": {
+    "program": "go",
+    "version": "go version go1.26.5 darwin/arm64"
+  },
+  "invocation": {
+    "args": [
+      "record",
+      "core/rust/subfetch-rs",
+      "--inputs",
+      "/tmp/subfetch_inputs.jsonl"
+    ],
+    "cwd": "../../.."
+  }
+}

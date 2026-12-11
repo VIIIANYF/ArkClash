@@ -1,0 +1,85 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "internal/subfetch/",
+  "language": "go",
+  "kind": "ffi",
+  "crate_name": "subfetch-rs",
+  "exports": [
+    {
+      "name": "DefaultUserAgent",
+      "file": "internal/subfetch/fetch.go",
+      "line": 26,
+      "params": [],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(string)",
+      "prototype": "func DefaultUserAgent() string"
+    },
+    {
+      "name": "CheckProfilePath",
+      "file": "internal/subfetch/fetch.go",
+      "line": 69,
+      "params": [
+        {
+          "name": "home",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        },
+        {
+          "name": "path",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "void",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(error)",
+      "prototype": "func CheckProfilePath(home, path string) error"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "SubscriptionBody",
+      "file": "internal/subfetch/age.go",
+      "line": 25,
+      "reason": "uses `io.Reader` from another package"
+    },
+    {
+      "name": "Fetch",
+      "file": "internal/subfetch/fetch.go",
+      "line": 80,
+      "reason": "uses the type `Request`, which is not a struct of plain fields declared in this file"
+    },
+    {
+      "name": "WriteBody",
+      "file": "internal/subfetch/fetch.go",
+      "line": 180,
+      "reason": "uses `io.Reader` from another package"
+    },
+    {
+      "name": "Prefetch",
+      "file": "internal/subfetch/prefetch.go",
+      "line": 30,
+      "reason": "takes or returns a function"
+    },
+    {
+      "name": "ShareLinkBody",
+      "file": "internal/subfetch/sharelinks.go",
+      "line": 17,
+      "reason": "uses `io.Reader` from another package"
+    }
+  ],
+  "end_state": "replace"
+}

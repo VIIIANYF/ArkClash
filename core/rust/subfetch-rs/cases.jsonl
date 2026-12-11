@@ -1,0 +1,318 @@
+{"args":[],"fn":"DefaultUserAgent","ok":"clash.meta/1.10.0 ArkClash","post":true}
+{"args":["ΣΊΣΥΦΟΣ","a..b"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["hello","HELLO"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["abc","ünïcödé"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["llo Wo","Hello World"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["Hello Worlda.b.c","b"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["S","straße"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["straß","straßehello"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["line1\nline2a.b.c","{name} has {count} items"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["hello","llo"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["abc﻿bom","hello world"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["﻿bom","  padded  "],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["ab","./x/**/*.json"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["é","./x/**/*.json"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["line1\nline2line1\nline2","straße"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":[":","ab"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["emoji 👍🏽 mix","straße"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["  padded  ","added "],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["{name} has {count} items","as {count} item"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["Hello World","straße"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["BO","﻿bom"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["﻿BO","src/a/b.ts﻿bom"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":[".leading","hello"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["  padded  ","日本語のテキストİstanbul"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":[" wo","hello worldünïcödé"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["日本語のテキスト","key_name-1"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["a.b.c","{name} has {count} items"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["straße","a"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["","straßea:b:c"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["a","HELLO"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["a..bstraße","hello world"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["hello world","HELLO"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["src/a/b.ts","line1\nline2"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["{name} has {count} items","ount} item"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["src/a/b.tsab",".leading"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["a..b","emoji 👍🏽 mix"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["hello","a..b"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["😀","😀"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["trailing.","ΣΊΣΥΦΟΣ"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["  padded  ","line1\nline2"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["./x/**/*.jsonstraße","key_name-1"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["abc","line1\nline2"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["a😀b😀c","src/a/b.ts"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["a:b:c","{name} has {count} items"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["😀","  padded  "],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["./x/**/*.json","ünïcödé"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["é","a.b.c"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["ns:key.path","İstanbul"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":[".leading","hello world"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["é","ünïcödé"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["key_name-1","a"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["line1\nline2","a😀b😀c"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":[":","Hello World"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["﻿bomkey_name-1","日本語のテキスト"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["{name} has {count} items","ünïcödéa😀b😀c"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":[":","hello world:"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["trailing.","abc"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["straße",".leading"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["line1\nline2","{name} has {count} itemsa:b:c"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["src/a/b.ts./x/**/*.json","  padded  "],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["İstanbul","  padded  "],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["ab","key_name-1"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["İstanbul","emoji 👍🏽 mix"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["  padded  ","abc"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["日本語のテキスト","trailing."],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["hello world","trailing."],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["a.b.c",""],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["c","abc"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["I 👍🏽 MI","emoji 👍🏽 mix"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["hello","é"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["tab\tseparatedsrc/a/b.ts","atedsrc/a/b.t"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":[":",".leading"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["./x/**/*.json","**/*.jso"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["hello","emoji 👍🏽 mix"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["a😀b😀c","tab\tseparated"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["trailing.straße","a:b:c"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["LO","hello"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["trailing.a:b:c","a..b"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["日本語のテキスト","hello world"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":[":B:C  PA","a:b:c  padded  "],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["HELLO","a.b.c  padded  "],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["trailing.",".leading"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["é😀","src/a/b.ts"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["a..b","."],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["İstanbul","İstanbul"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["key_name-1","İstanbul"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["a.b.c","  padded  src/a/b.ts"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["LLO WORL","./x/**/*.jsonHello World"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["/b.t","src/a/b.ts"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["key_name-1","﻿bomns:key.path"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["a😀b😀c","hello"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["HELLO","emoji 👍🏽 mixΣΊΣΥΦΟΣ"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["key_name-1",".leading"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["İstanbul","s"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["日本語のテキスト","日本語のテキストhello"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["hello",""],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["a.b.c﻿bom","HELLO{name} has {count} items"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["a:b:csrc/a/b.ts","a"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["ATH","ns:key.path"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["emoji 👍🏽 mixtab\tseparated","straße"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["ünïcödé","emoji 👍🏽 mix"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["line1\nline2","tab\tseparated"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["hello worldhello world","ΣΊΣΥΦΟΣ"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["İstanbulHello World","hello world"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["line1\nline2","{name} has {count} items"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["﻿bom","line1\nline2"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["trailing.","."],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["key_name-1","HELLO"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["tab\tseparatedΣΊΣΥΦΟΣ","a..b"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["HELLOΣΊΣΥΦΟΣ","a😀b😀c"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["  padded  ","tab\tseparated"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["O","﻿bom"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["ab\tseparated","tab\tseparated"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["hello","ns:key.path"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["a😀b😀c","a😀b😀cabc"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["a😀","ΣΊΣΥΦΟΣ.leading"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["aba","﻿bom  padded  "],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["é","Hello World"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["abHELLO","HELLO"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["ell","hello"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["bc","abc"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["😀","a..bhello world"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["B:C","a:b:c"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["d","straßetab\tseparated"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["y_","key_name-1"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["é","a..b"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["line1\nline2a..b",":"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["a","ΣΊΣΥΦΟΣ"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["emoji 👍🏽 mix","MO"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["straße","İstanbul😀"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["./x/**/*.json","straße"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["an","İstanbul"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["{name} has {count} items","as"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["hello world","abc"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["日本語のテキスト","ünïcödéab"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["tab\tseparated","{name} has {count} items"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["﻿bom","ΣΊΣΥΦΟΣ"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":[":",":"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":[":","tab\tseparatedsrc/a/b.ts"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["./x/**/*.json","emoji 👍🏽 mix"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["a😀b😀c","Hello World"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["ΣΊΣΥΦΟΣ","hello world"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["emoji 👍🏽 mixns:key.path","﻿bom"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["a","a😀b😀c"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["tab\tseparated","ünïcödé.leading"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["D","tab\tseparated:"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["ΣΊΣΥΦΟΣ",".leading"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["key_name-1é","./x/**/*.json"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["ΣΊΣΥΦΟΣ","a:b:ca😀b😀c"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["a  padded  ","hello world"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["日本語のテキスト","line1\nline2"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["😀","key_name-1"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["t","straße"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["İstanbultrailing.","./x/**/*.json😀"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["a  padded  ","{name} has {count} items"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["**/*.js","./x/**/*.json"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["key_name-1","straße"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["ΣΊΣΥΦΟΣemoji 👍🏽 mix","i"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["ab","b"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["日本語のテキスト","本語のテキ"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["key_name-1","hello"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["ΣΊΣΥΦΟΣ","key_name-1İstanbul"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["İstanbul","étrailing."],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["a","abc"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["ΣΊΣΥΦΟΣ","src/a/b.ts"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["ΣΊΣΥΦΟΣ","tab\tseparated"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["abcabc","日本語のテキスト"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["ab","straße"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["{name} has {count} items","İstanbul"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["İsta","İstanbul"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["tab\tseparated","abckey_name-1"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["hello world","ello wo"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["{name} has {count} items","a😀b😀cns:key.path"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["abca😀b😀c",":"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["a😀b😀c","a:b:c"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["a..b","key_name-1"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["a😀b😀c","trailing."],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["HELLO","a.b.c:"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["d",".leading"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":[" ","  padded  "],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["HELLO","日本語のテキスト"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["trailing.","src/a/b.ts"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["{name} has {count} items","ns:key.path"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["./x/**/*.json","*/*.jso"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["abc",".leadinga.b.c"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["src/a/b.ts","straße"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["ünïcödéΣΊΣΥΦΟΣ",""],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["ns:key.path",".leading"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":[".leadingabc","  padded  "],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["a.b.c","ns:key.pathtab\tseparated"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["😀","tab\tseparated"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["ΥΦΟΣ","ΣΊΣΥΦΟΣ"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["éemoji 👍🏽 mix","Hello World:"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["İstanbul",".leading"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["Hello Worldab","a:b:c"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["a😀b😀cHELLO","日本語のテキスト"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["src/a/b.ts","a😀b😀c"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["hello","Hello World"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["ns:key.path","a😀b😀cé"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["{name} has {count} items","s {count"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["日本語のテキスト","a.b.c.leading"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["héllo wörld","a..b"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["👍🏽 thumbs","a..b"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["日本語","a..b"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["","a..b"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["İstanbul","a..b"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["straße","a..b"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["ılık ırmak","a..b"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["👨‍👩‍👧 family","a..b"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["a b","a..b"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["a😀b","a..b"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["﻿bom","a..b"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["a²b x½ y①","a..b"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["aⅠb Ⅻ","a..b"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["a𐐀b 𝐀bc","a..b"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["कि ٣٤","a..b"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["ΣΊΣΥΦΟΣ","héllo wörld"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["ΣΊΣΥΦΟΣ","👍🏽 thumbs"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["ΣΊΣΥΦΟΣ","日本語"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["ΣΊΣΥΦΟΣ",""],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["ΣΊΣΥΦΟΣ","é"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["ΣΊΣΥΦΟΣ","İstanbul"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["ΣΊΣΥΦΟΣ","straße"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["ΣΊΣΥΦΟΣ","ılık ırmak"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["ΣΊΣΥΦΟΣ","👨‍👩‍👧 family"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["ΣΊΣΥΦΟΣ","a b"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["ΣΊΣΥΦΟΣ","ΣΊΣΥΦΟΣ"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["ΣΊΣΥΦΟΣ","a😀b"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["ΣΊΣΥΦΟΣ","﻿bom"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["ΣΊΣΥΦΟΣ","a²b x½ y①"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["ΣΊΣΥΦΟΣ","aⅠb Ⅻ"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["ΣΊΣΥΦΟΣ","a𐐀b 𝐀bc"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":["ΣΊΣΥΦΟΣ","कि ٣٤"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true}
+{"args":[],"fn":"DefaultUserAgent","ok":"clash.meta/1.10.0 ArkClash","post":true,"from":{"source":"inputs","line":1,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["/data/storage/el2/base/files","/data/storage/el2/base/files/profiles/p1.yaml"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":2,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["/data/storage/el2/base/files","/data/storage/el2/base/files/profiles/sub.yaml.download"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":3,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["/data/storage/el2/base/files","/data/storage/el2/base/files/profiles/default.selected.json"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":4,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["/data/storage/el2/base/files","/data/storage/el2/base/files/profile-work/p1.yaml"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":5,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["/data/storage/el2/base/files","/data/storage/el2/base/files/profile-work/sub.yaml.download"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":6,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["/data/storage/el2/base/files","/data/storage/el2/base/files/profile-work/default.selected.json"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":7,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["/data/files","/data/files/profiles/p1.yaml"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":8,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["/data/files","/data/files/profiles/sub.yaml.download"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":9,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["/data/files","/data/files/profiles/default.selected.json"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":10,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["/data/files","/data/files/profile-work/p1.yaml"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":11,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["/data/files","/data/files/profile-work/sub.yaml.download"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":12,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["/data/files","/data/files/profile-work/default.selected.json"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":13,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["/data/files/","/data/files/profiles/p1.yaml"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":14,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["/data/files/","/data/files/profiles/sub.yaml.download"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":15,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["/data/files/","/data/files/profiles/default.selected.json"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":16,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["/data/files/","/data/files/profile-work/p1.yaml"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":17,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["/data/files/","/data/files/profile-work/sub.yaml.download"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":18,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["/data/files/","/data/files/profile-work/default.selected.json"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":19,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["/tmp/arkclash","/tmp/arkclash/profiles/p1.yaml"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":20,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["/tmp/arkclash","/tmp/arkclash/profiles/sub.yaml.download"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":21,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["/tmp/arkclash","/tmp/arkclash/profiles/default.selected.json"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":22,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["/tmp/arkclash","/tmp/arkclash/profile-work/p1.yaml"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":23,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["/tmp/arkclash","/tmp/arkclash/profile-work/sub.yaml.download"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":24,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["/tmp/arkclash","/tmp/arkclash/profile-work/default.selected.json"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":25,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":[".","profiles/p1.yaml"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":26,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":[".","profiles/sub.yaml.download"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":27,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":[".","profiles/default.selected.json"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":28,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":[".","profile-work/p1.yaml"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":29,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":[".","profile-work/sub.yaml.download"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":30,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":[".","profile-work/default.selected.json"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":31,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["..","../profiles/p1.yaml"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":32,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["..","../profiles/sub.yaml.download"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":33,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["..","../profiles/default.selected.json"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":34,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["..","../profile-work/p1.yaml"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":35,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["..","../profile-work/sub.yaml.download"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":36,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["..","../profile-work/default.selected.json"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":37,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["/","/profiles/p1.yaml"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":38,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["/","/profiles/sub.yaml.download"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":39,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["/","/profiles/default.selected.json"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":40,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["/","/profile-work/p1.yaml"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":41,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["/","/profile-work/sub.yaml.download"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":42,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["/","/profile-work/default.selected.json"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":43,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["sandbox","sandbox/profiles/p1.yaml"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":44,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["sandbox","sandbox/profiles/sub.yaml.download"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":45,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["sandbox","sandbox/profiles/default.selected.json"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":46,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["sandbox","sandbox/profile-work/p1.yaml"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":47,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["sandbox","sandbox/profile-work/sub.yaml.download"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":48,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["sandbox","sandbox/profile-work/default.selected.json"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":49,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["a/b/..","profiles/p1.yaml"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true,"from":{"source":"inputs","line":50,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["a/b/..","profiles/sub.yaml.download"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true,"from":{"source":"inputs","line":51,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["a/b/..","profiles/default.selected.json"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true,"from":{"source":"inputs","line":52,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["a/b/..","profile-work/p1.yaml"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true,"from":{"source":"inputs","line":53,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["a/b/..","profile-work/sub.yaml.download"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true,"from":{"source":"inputs","line":54,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["a/b/..","profile-work/default.selected.json"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true,"from":{"source":"inputs","line":55,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["/var/mobile/应用","/var/mobile/应用/profiles/p1.yaml"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":56,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["/var/mobile/应用","/var/mobile/应用/profiles/sub.yaml.download"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":57,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["/var/mobile/应用","/var/mobile/应用/profiles/default.selected.json"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":58,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["/var/mobile/应用","/var/mobile/应用/profile-work/p1.yaml"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":59,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["/var/mobile/应用","/var/mobile/应用/profile-work/sub.yaml.download"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":60,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["/var/mobile/应用","/var/mobile/应用/profile-work/default.selected.json"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":61,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["dir with spaces","dir with spaces/profiles/p1.yaml"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":62,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["dir with spaces","dir with spaces/profiles/sub.yaml.download"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":63,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["dir with spaces","dir with spaces/profiles/default.selected.json"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":64,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["dir with spaces","dir with spaces/profile-work/p1.yaml"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":65,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["dir with spaces","dir with spaces/profile-work/sub.yaml.download"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":66,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["dir with spaces","dir with spaces/profile-work/default.selected.json"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":67,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["ünïcödé","ünïcödé/profiles/p1.yaml"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":68,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["ünïcödé","ünïcödé/profiles/sub.yaml.download"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":69,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["ünïcödé","ünïcödé/profiles/default.selected.json"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":70,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["ünïcödé","ünïcödé/profile-work/p1.yaml"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":71,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["ünïcödé","ünïcödé/profile-work/sub.yaml.download"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":72,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["ünïcödé","ünïcödé/profile-work/default.selected.json"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":73,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["","/profiles/a.yaml"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true,"from":{"source":"inputs","line":74,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["","profiles/a.yaml"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true,"from":{"source":"inputs","line":75,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["/data/files","/data/files/profiles"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true,"from":{"source":"inputs","line":76,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["/data/files","/data/files/profiles/"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true,"from":{"source":"inputs","line":77,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["/data/files","/data/files/profiles/."],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true,"from":{"source":"inputs","line":78,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["/data/files","/data/files/profiles/.."],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true,"from":{"source":"inputs","line":79,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["/data/files","/data/files/profiles/sub/a.yaml"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true,"from":{"source":"inputs","line":80,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["/data/files","/data/files/profiles/sub/../a.yaml"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":81,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["/data/files","/data/files/other/../profiles/a.yaml"],"fn":"CheckProfilePath","ok":null,"post":true,"from":{"source":"inputs","line":82,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["/data/files",""],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true,"from":{"source":"inputs","line":83,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":["/data/files","."],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true,"from":{"source":"inputs","line":84,"file":"/tmp/subfetch_inputs.jsonl"}}
+{"args":[".","/profiles/a.yaml"],"error":"invalid_profile_path","fn":"CheckProfilePath","post":true,"from":{"source":"inputs","line":85,"file":"/tmp/subfetch_inputs.jsonl"}}
