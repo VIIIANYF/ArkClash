@@ -16,3 +16,4 @@ provider-reuse.patch
 provider-async-init.patch
 dial-failure.patch
 rule-test-and-usage.patch
+usage-open-observer.patch

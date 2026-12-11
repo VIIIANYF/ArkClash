@@ -1,0 +1,34 @@
+--- a/tunnel/statistic/observation.go
++++ b/tunnel/statistic/observation.go
+@@ -25,6 +25,7 @@
+ }
+ 
+ var trackerObserver atomic.Pointer[TrackerObserver]
++var usageOpenObserver atomic.Pointer[func(Tracker)]
+ var usageCloseObserver atomic.Pointer[func(Tracker)]
+ 
+ func SetTrackerObserver(observer *TrackerObserver) {
+@@ -33,4 +34,13 @@
+ 
++// SetUsageOpenObserver 的回调在追踪器公开前执行，不能等待系统查询。
++func SetUsageOpenObserver(observer func(Tracker)) {
++	if observer == nil {
++		usageOpenObserver.Store(nil)
++		return
++	}
++	usageOpenObserver.Store(&observer)
++}
++
+ // SetUsageCloseObserver 注册流量统计在连接关闭时的回调，独立于诊断观察者。
+ func SetUsageCloseObserver(observer func(Tracker)) {
+ 	if observer == nil {
+@@ -54,6 +64,9 @@
+ }
+ 
+ func notifyTrackerOpen(tracker Tracker) {
++	if observer := usageOpenObserver.Load(); observer != nil {
++		(*observer)(tracker)
++	}
+ 	if observer := trackerObserver.Load(); observer != nil && observer.Open != nil {
+ 		observer.Open(tracker)
+ 	}
