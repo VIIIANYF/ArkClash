@@ -7217,6 +7217,18 @@
       "value": "按域名"
     },
     {
+      "name": "traffic_domain_owner",
+      "value": "业务归属"
+    },
+    {
+      "name": "traffic_domain_owner_unknown",
+      "value": "未知"
+    },
+    {
+      "name": "traffic_domain_cdn",
+      "value": "CDN 服务商"
+    },
+    {
       "name": "traffic_total_note",
       "value": "共 %s"
     },

@@ -25,7 +25,11 @@ export struct ObjectActionSheet {
   @Param header: SheetObjectHeader | undefined = undefined;
   @Param actions: SheetActionItem[] = [];
   @Param dangerActions: SheetActionItem[] = [];
+  @BuilderParam details: () => void = this.EmptyDetails;
   @Event onAction: (key: string) => void = () => {};
+
+  @Builder
+  private EmptyDetails() {}
 
   private badgeBg(tint: string | undefined): ResourceColor {
     if (tint === 'error') {
@@ -143,6 +147,8 @@ export struct ObjectActionSheet {
         .borderRadius(16)
         .alignItems(VerticalAlign.Center)
       }
+
+      this.details()
 
       if (this.actions.length > 0) {
         this.ActionGroup(this.actions)
