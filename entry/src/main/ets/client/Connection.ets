@@ -6,8 +6,8 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { OutboundMode, RuntimeStatus, setAllowLan, setMode } from './Controller';
 import { ControllerSocket } from './ControllerSocket';
 import {
-  CoreHostState, connectVpn, disconnectVpn, hostInterrupted, readCoreHostStatus, startCore, stopCore,
-  updateRuntimeOptions
+  CoreHostState, clearRuntimeIntent, connectVpn, disconnectVpn, hostInterrupted, readCoreHostStatus, startCore,
+  stopCore, updateRuntimeOptions
 } from './CoreClient';
 import { backgroundKeep } from './BackgroundKeep';
 import { trustedWifiState } from './TrustedWifi';
@@ -393,11 +393,18 @@ export class Connection {
       if (generation !== this.coreGeneration || (automatic && !this.foreground)) {
         return;
       }
+      const wantResume = this.wantConnected;
       const start = await startCore(context, this.userMode(), this.allowLan,
         (): boolean => generation === this.coreGeneration && (!automatic || this.foreground), !automatic);
       if (generation === this.coreGeneration) {
+        // 冷启动打开应用时 wantConnected 为 false，自动连接只认 autoConnect 偏好；
+        // 仅当前存活 UI 会话内本就处于连接态、后台扩展被回收时才恢复。
+        const shouldResume = !this.recovering && wantResume && this.wantConnected && start.resumeVpn;
         this.applyStatus(start.status, true);
-        this.resumeVpn = start.resumeVpn;
+        this.resumeVpn = shouldResume;
+        if (shouldResume) {
+          this.setWantConnected(true);
+        }
       }
     } catch (error) {
       if (generation === this.coreGeneration) {
@@ -418,6 +425,7 @@ export class Connection {
   }
   async connect(context: common.UIAbilityContext, silent: boolean = false): Promise<void> {
     this.autoConnectPending = false;
+    this.resumeVpn = false;
     if (this.busy || this.connected) {
       return;
     }
@@ -508,6 +516,7 @@ export class Connection {
 
   async disconnect(context: common.UIAbilityContext): Promise<void> {
     this.autoConnectPending = false;
+    this.resumeVpn = false;
     if (this.state === ConnectionState.Disconnecting) {
       throw new Error('代理正在停止，请稍后重试');
     }
@@ -544,11 +553,15 @@ export class Connection {
           hilog.warn(0x0A11, 'ArkClashBench', 'vpn_disconnect_escalate_stop %{public}s', message);
           logEvent('warning', 'disconnect_escalate_stop', { msg: message });
           ++this.coreGeneration;
+          await clearRuntimeIntent(context.filesDir).catch((): void => {});
           await stopCore(context);
         }
       } else if (host.state === 'unknown') {
         ++this.coreGeneration;
+        await clearRuntimeIntent(context.filesDir).catch((): void => {});
         await stopCore(context);
+      } else {
+        await clearRuntimeIntent(context.filesDir).catch((): void => {});
       }
     } catch (error) {
       failure = error as Error;
@@ -616,6 +629,12 @@ export class Connection {
       if (host.state === 'running' && host.status !== undefined) {
         this.applyStatus(host.status);
       } else {
+        if (this.wantConnected && !await hostInterrupted(context.filesDir)) {
+          if (generation !== this.generation || this.busy) {
+            throw new Error('代理状态已变化，请重试');
+          }
+          this.setWantConnected(false);
+        }
         this.applyStopped();
       }
       return this.hostState === 'running';
