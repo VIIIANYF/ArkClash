@@ -1518,6 +1518,112 @@ test('宿主已退出或失联时用户主动断开也会落盘清除 vpnIntent�
   assert.equal(await unknownHost.client.hostInterrupted('/fixture'), false);
 });
 
+test('recheck 等待 hostInterrupted 期间并发重连时，过期复核结果不会覆盖已连接状态', async () => {
+  const session = await connectedConsumers();
+  let notifyEntered;
+  let releaseInterrupted;
+  let gateNext = false;
+  const enteredInterrupted = new Promise(resolve => { notifyEntered = resolve; });
+  const interruptedGate = new Promise(resolve => { releaseInterrupted = resolve; });
+  const gatedClient = {
+    ...session.client,
+    async hostInterrupted(filesDir) {
+      if (gateNext) {
+        gateNext = false;
+        const result = await session.client.hostInterrupted(filesDir);
+        notifyEntered(result);
+        await interruptedGate;
+        return result;
+      }
+      return session.client.hostInterrupted(filesDir);
+    }
+  };
+  const { Connection: GatedConnection } = loadConsumer('../../entry/src/main/ets/client/Connection.ets', {
+    '@kit.AbilityKit': {}, '@kit.BasicServicesKit': {},
+    '@kit.NetworkKit': { connection: {
+      NetBearType: { BEARER_VPN: 4 },
+      async getDefaultNet() { return { netId: 1 }; },
+      async getNetCapabilities() { return { bearerTypes: [1] }; },
+      createNetConnection: () => ({ on() {}, register(done) { done(); }, unregister() {} })
+    } },
+    '../shared/EventLog': eventLog,
+    '@kit.ArkData': { preferences: { getPreferencesSync: () => prefs } },
+    './Controller': {}, './ControllerSocket': { ControllerSocket: class { start() {} stop() {} } },
+    './CoreClient': gatedClient, './Proxies': { flushProxySelections: async () => {} },
+    './Traffic': { traffic: { reset() {} } }, '../shared/Runtime': session.runtime,
+    './VpnHostBinding': { vpnHostBinding: hostBinding }, './BackgroundKeep': { backgroundKeep: keep },
+    '../shared/GeoResources': geoSettings
+  });
+  let releaseStatusRead;
+  let gateStatusRead = false;
+  gatedClient.readCoreHostStatus = async (ctx) => {
+    if (gateStatusRead) {
+      gateStatusRead = false;
+      await new Promise(resolve => { releaseStatusRead = resolve; });
+    }
+    return session.client.readCoreHostStatus(ctx);
+  };
+  const conn = new GatedConnection();
+  conn.restore(session.context);
+  await conn.connect(session.context);
+  assert.equal(conn.connected, true);
+
+  // 场景 1：WebSocket 已先感知断开（保留 wantConnected=true），recheck 挂起在 hostInterrupted=true 期间用户点击重连。
+  reclaimHost(session.fixture, 'boot.race-reconnect');
+  conn.applyStopped();
+  assert.equal(conn.connected, false);
+  gateNext = true;
+  const staleRecheckOnConnect = conn.recheck(session.context);
+  assert.equal(await enteredInterrupted, true);
+
+  const connecting = conn.connect(session.context);
+  assert.equal(conn.busy, true);
+  assert.equal(conn.intent, 'started');
+  let stateRightAfterRecheck;
+  const checkConnectRecheck = staleRecheckOnConnect.then(
+    () => { stateRightAfterRecheck = conn.intent; },
+    (err) => { stateRightAfterRecheck = `${conn.intent}:${conn.busy}`; throw err; }
+  );
+  releaseInterrupted();
+  await assert.rejects(checkConnectRecheck, /代理状态已变化/);
+  assert.equal(stateRightAfterRecheck, 'started:true', '过期 recheck 不得在 Connecting 期间调用 applyStopped 篡改状态');
+  await connecting;
+  assert.equal(conn.connected, true);
+  assert.equal(conn.bootId, 'boot.race-reconnect');
+
+  // 场景 2：已连接态下宿主意外退出，recheck 挂起在 hostInterrupted=true 期间用户点击断开（处于 Disconnecting）。
+  let notifyEntered2;
+  let releaseInterrupted2;
+  const entered2 = new Promise(resolve => { notifyEntered2 = resolve; });
+  const gate2 = new Promise(resolve => { releaseInterrupted2 = resolve; });
+  notifyEntered = notifyEntered2;
+  gatedClient.hostInterrupted = async (filesDir) => {
+    if (gateNext) {
+      gateNext = false;
+      const result = await session.client.hostInterrupted(filesDir);
+      notifyEntered2(result);
+      await gate2;
+      return result;
+    }
+    return session.client.hostInterrupted(filesDir);
+  };
+  reclaimHost(session.fixture, 'boot.race-disconnect');
+  gateNext = true;
+  const staleRecheckOnDisconnect = conn.recheck(session.context);
+  assert.equal(await entered2, true);
+
+  gateStatusRead = true;
+  const disconnecting = conn.disconnect(session.context);
+  assert.equal(conn.busy, true);
+  releaseInterrupted2();
+  await assert.rejects(staleRecheckOnDisconnect, /代理状态已变化/);
+  assert.equal(conn.busy, true, '过期 recheck 不得在 Disconnecting 完成前提前调用 applyStopped 释放 busy 锁');
+  releaseStatusRead();
+  await disconnecting;
+  assert.equal(conn.connected, false);
+  assert.equal(keep.wanted, false);
+});
+
 test('内核锁存 vpn_detach_failed 或处于 failed 清理态时，disconnect 升级停止扩展进程以解除死锁', async () => {
   const connection = new Connection();
   connection.restore(context);
