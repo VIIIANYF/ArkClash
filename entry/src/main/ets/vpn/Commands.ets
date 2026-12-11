@@ -1,6 +1,7 @@
 import core from 'libarkclash.so';
 import { errorString } from '../shared/profiles/Errors';
 import { UpdateEnv, UpdateScheduler } from '../shared/profiles/Updater';
+import { ConnectionAppRequest, ConnectionAppResolver } from './ConnectionApps';
 import { handleProfileCommand } from './ProfileCommands';
 
 export class VpnCommandError extends Error {
@@ -15,9 +16,11 @@ export class VpnCommandError extends Error {
 interface VpnCommandErrorReply { message: string; }
 
 async function routeCommand(scheduler: UpdateScheduler, env: UpdateEnv,
-  vpnHandler: (name: string, body: string) => Promise<Object>, name: string, body: string): Promise<Object> {
+  vpnHandler: (name: string, body: string) => Promise<Object>, connectionApps: ConnectionAppResolver,
+  name: string, body: string): Promise<Object> {
+  let parsed: Object;
   try {
-    const parsed = JSON.parse(body) as Object;
+    parsed = JSON.parse(body) as Object;
     if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
       throw new VpnCommandError(400, 'unsupported_input');
     }
@@ -34,6 +37,8 @@ async function routeCommand(scheduler: UpdateScheduler, env: UpdateEnv,
     case 'vpn/connect':
     case 'vpn/disconnect':
       return vpnHandler(name.substring('vpn/'.length), body);
+    case 'usage/connection-app':
+      return connectionApps.resolve(parsed as ConnectionAppRequest);
     default:
       throw new VpnCommandError(400, 'unsupported_input');
   }
@@ -41,8 +46,9 @@ async function routeCommand(scheduler: UpdateScheduler, env: UpdateEnv,
 
 export function serveCommands(scheduler: UpdateScheduler, env: UpdateEnv,
   vpnHandler: (name: string, body: string) => Promise<Object>): void {
+  const connectionApps = new ConnectionAppResolver();
   core.onCommand((id: number, name: string, body: string): void => {
-    routeCommand(scheduler, env, vpnHandler, name, body).then((result: Object): void => {
+    routeCommand(scheduler, env, vpnHandler, connectionApps, name, body).then((result: Object): void => {
       core.reply(id, 200, JSON.stringify(result));
     }).catch((error: Error): void => {
       let status = 500;

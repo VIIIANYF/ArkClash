@@ -1,0 +1,20 @@
+# 0055 在 VPN 进程异步识别流量来源应用
+
+## 状态
+
+已实现，权限、归因覆盖率和性能待真机验收。关联 [#184](https://github.com/VOD-Studio/ArkClash/issues/184)。
+
+## 背景
+
+流量统计按小时记录域名用量。同一域名可以由多个应用访问，连接关闭后需要保留所选时段的应用分布。
+
+## 决定
+
+- 用量记录器在 TUN 追踪器建立时采集原始 TCP 或 UDP 地址和端口，使用现有 NAPI 命令桥在 VPN 进程中调用 Network Kit `getConnectOwnerUid`，再调用 Bundle Manager `getBundleNameByUid`。Go 侧使用 32 槽队列、单 worker 和从入队起 750 毫秒的时限。发包和连接建立可继续执行。ArkTS 限制未完成的查询为两笔，按 UID 有界缓存包名。
+- 用量继续按现有小时桶归集。连接先关闭时，待解析的流量增量可在查询返回后补记到原来的桶。每小时至多保留 16 个域名的应用明细，每域名落盘前取流量最高的 8 个应用。只持久化包名与流量，沿用应用沙箱内的 `traffic-usage.json`、31 天保留期及现有明细接口。
+- 普通包声明 `GET_BUNDLE_INFO` 试验真机行为。三方应用的文档要求 `GET_BUNDLE_INFO_PRIVILEGED`。本机可用 `ARKCLASH_APP_ATTRIBUTION_ACL=1 make hap` 构建声明此 ACL 的通用包，安装所用签名 Profile 必须明确授予它。
+
+## 后果
+
+- 旧小时桶和无法获得包名的流量显示为「未知应用」。同一域名下保留的多个应用可在详情中查看。系统拒绝权限时，本轮采集停止尝试，日志仅保留失败阶段和错误码。
+- 真机使用同一配置分别以两个应用访问同一域名，核对 TCP、UDP、断开后历史和 7 天 / 30 天窗口。沿用 [#25](https://github.com/VOD-Studio/ArkClash/issues/25) 的同机方法测量冷启动、新连接首字节、8 小时待机耗电及 24 小时内核稳定性。

@@ -7249,6 +7249,14 @@
       "value": "CDN provider"
     },
     {
+      "name": "traffic_domain_apps",
+      "value": "Visiting apps"
+    },
+    {
+      "name": "traffic_domain_app_unknown",
+      "value": "Unknown app"
+    },
+    {
       "name": "traffic_total_note",
       "value": "Total %s"
     },
