@@ -532,6 +532,9 @@ export class Connection {
     try {
       await this.readyPending?.catch((): void => {});
       const host = await readCoreHostStatus(context);
+      if (generation !== this.generation) {
+        return;
+      }
       if (host.state === 'running' && host.status !== undefined) {
         try {
           const status = await disconnectVpn(context, host.status,
@@ -629,11 +632,14 @@ export class Connection {
       if (host.state === 'running' && host.status !== undefined) {
         this.applyStatus(host.status);
       } else {
-        if (this.wantConnected && !await hostInterrupted(context.filesDir)) {
+        if (this.wantConnected) {
+          const interrupted = await hostInterrupted(context.filesDir);
           if (generation !== this.generation || this.busy) {
             throw new Error('代理状态已变化，请重试');
           }
-          this.setWantConnected(false);
+          if (!interrupted) {
+            this.setWantConnected(false);
+          }
         }
         this.applyStopped();
       }
