@@ -1,0 +1,82 @@
+{
+  "unit": "internal/engine/",
+  "files": 38,
+  "fingerprint": "174e28f80df125a4",
+  "file_sha256": {
+    "internal/engine/added_rules_test.go": "84d203bb72df30f794b61f811adb61afb5a6d287f1b4b626654bfe2bb592d09d",
+    "internal/engine/backup.go": "cb93c90d4e2b1516271f85098a9b4f103341f26cfae3212b241efc0e009d2b20",
+    "internal/engine/backup_live_test.go": "521d1e6d4f1128f32ae032b04919e6e8186bf2d44217cd1ba85eb6d7090ae7be",
+    "internal/engine/core_test.go": "0d957cc88b8cca260139448c3becca5363e318ce43f977515dbc62628df3f2af",
+    "internal/engine/crash_reports.go": "7d0149a8755b793a07d3af0ef3008360f2e211d18201794f51e97fc5714412d3",
+    "internal/engine/crash_reports_test.go": "e6276b0adb8524037febbf4388fb9570bea590f0896817edaec87868b18efb53",
+    "internal/engine/delay.go": "dbd4ed6e30a5604e89fd64183f1fc2bd907d1a3bfebae58230f0c03f36afd696",
+    "internal/engine/delay_test.go": "4a97ba6bbf38ad8d0173be70169e5d23f01840476d6d7651b98bce7e664458bc",
+    "internal/engine/diagnostics_lifecycle_test.go": "2af2aef07af96a1bc606ad540994c4465796fcd52f3b8877346ff891750e61e6",
+    "internal/engine/disconnected_delay_test.go": "69c08a06954dc8f209544e4f6ef1edba79be9fa44b9429c75426885726eafb40",
+    "internal/engine/dns_overrides_test.go": "0529757064f4b22fef905f5aac5dd71e1f5e493e7b78b566096e559d13151ace",
+    "internal/engine/dns_rule_cache.go": "6b0c6085fe94491361ff320fe756d6940ce494de3672b77a8cbb0f1e1c7be9b1",
+    "internal/engine/engine.go": "dd04c4195557fd0a8f8bc83d649d03efa2917b4036052047ec79d90a8b684b7c",
+    "internal/engine/engine_test.go": "89200962b7e15e2fcb15ff8d150e25946018e3ee614d4c6e8a9edb4943a9d426",
+    "internal/engine/forwarding_lifecycle_test.go": "3bdf7cd18a65a30bc9143ccc8de433a07e21666fffa97b2f5434c77607d0352a",
+    "internal/engine/general_settings_test.go": "8a2c9ecddb40793c94262f7b4c254452f12acca771122785eea639420b227004",
+    "internal/engine/geo_scheduler_test.go": "b861a7978916751b7fa383e561468972d2d88e15359ee878de8ebde063da1934",
+    "internal/engine/geo_test.go": "06b70db4718054cb3cc341b29419f8f22c9c90d4f8ea142e5874be1f6beb1ee1",
+    "internal/engine/inbound.go": "1a0fe66dd44f0ff3113da29e5d76063adab630dc66539cf1518599a21f8953fd",
+    "internal/engine/inbound_test.go": "d754347420d4bb4d632bf83f5e0177b73c5062b3521e85b211cc82902b85f013",
+    "internal/engine/lifecycle.go": "2addfe9a60a3053b632e7b44f79e38060d88be78fa063b26274401d8a55bde2a",
+    "internal/engine/lifecycle_test.go": "81694a7e377038fab4e740e6d476820438ed67f4230ffdd960f305ae5a4b0e24",
+    "internal/engine/panel.go": "7f73c8c7da2b0cd143c456915feb6300ee5eb2c61799c8b722d596e56dbb7287",
+    "internal/engine/probe_test.go": "06469c523ec0532d3c08429ba98701163802ee49b5dccb80e43895d05b7b9cbf",
+    "internal/engine/profile_preview_test.go": "5df4aa491efb307ef75c7e265ebc40dc670adf0ea6a3787cd870ffa476562b87",
+    "internal/engine/profile_scripts_test.go": "fe9d1995b2de8cd9f48508b79ca579efe83c9c011310bee0ad687051d912a8f5",
+    "internal/engine/providers_test.go": "330f87c890d81e9ef03540c8edef247f4dce50b4b65d59817f47099ad193e683",
+    "internal/engine/proxies.go": "46d383e4f16c196eeeb9512acd35f8020dfe35fed3080ec0e417122303c63084",
+    "internal/engine/proxies_test.go": "ddcfa0eeeba0abc70e0c1287270d4d9a0db436d57e51a4e4934ad1065c701e77",
+    "internal/engine/rule_provider_reuse.go": "d09e45658dc099aa8a68ec3286385d25f43c91d12f5bf55c82a42ea49215abc2",
+    "internal/engine/rule_provider_reuse_test.go": "4e45909ecbc3853d0bf9828ab14016bedc4599c9a16843023c8387afffbdc0fb",
+    "internal/engine/rule_sets_test.go": "2e061b8790edeaeebe6f5278f339ac7ae9f1cf1e85597f8c31f2ea8bc94c44a6",
+    "internal/engine/runtime.go": "528aea5a1e4717e2024117496abe4812d91ed1b05bb630f0fd5dc446906b6002",
+    "internal/engine/runtime_lifecycle_test.go": "50a86492d4b91ea31605906811b5c570c5bcd182ec6970de4c7058d7085c6dfb",
+    "internal/engine/selection.go": "71ac94ffd17d1d8d0b87dc26326c628bd2a9dbd24c80b94f05090c301feb68fd",
+    "internal/engine/settings.go": "e8af6479dbf481d0fe409ab6b938e85780231d0d8aa1c7d8b59b601cf66a9407",
+    "internal/engine/tailscale.go": "ba759397e22c38b03fab9b6f61c9de855a88c79392440f2ed2655319fad99947",
+    "internal/engine/tun.go": "c6369ce0b9f5d6ffc29fdbf8fdde4b1d1060f21ec2f36c9011264ddfbd2a9050"
+  },
+  "closure": 2,
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false,
+    "no_messages": false
+  },
+  "time_zone": {
+    "TZ": null,
+    "localtime": "Asia/Shanghai"
+  },
+  "locale": {
+    "LC_ALL": "",
+    "LC_CTYPE": "en_US.UTF-8",
+    "LC_MESSAGES": "C",
+    "LANG": "C"
+  },
+  "cases": 474,
+  "cases_hash": "703cee8c7f0a2f33",
+  "generated": 474,
+  "dropped": 0,
+  "inapplicable": 0,
+  "explored": [],
+  "sources": true,
+  "runtime": {
+    "program": "go",
+    "version": "go version go1.26.5 darwin/arm64"
+  },
+  "invocation": {
+    "args": [
+      "record",
+      "core/rust/engine-rs",
+      "--inputs",
+      "/tmp/engine_inputs.jsonl"
+    ],
+    "cwd": "../../.."
+  }
+}

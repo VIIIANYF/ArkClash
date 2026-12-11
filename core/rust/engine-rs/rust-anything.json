@@ -1,0 +1,94 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "internal/engine/",
+  "language": "go",
+  "kind": "ffi",
+  "crate_name": "engine-rs",
+  "exports": [
+    {
+      "name": "SelectionPath",
+      "file": "internal/engine/selection.go",
+      "line": 49,
+      "params": [
+        {
+          "name": "home",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        },
+        {
+          "name": "profile",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(string)",
+      "prototype": "func SelectionPath(home, profile string) string"
+    },
+    {
+      "name": "ReadSelections",
+      "file": "internal/engine/selection.go",
+      "line": 53,
+      "params": [
+        {
+          "name": "home",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        },
+        {
+          "name": "profile",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "Record<string, string>",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(map[string]string, error)",
+      "prototype": "func ReadSelections(home, profile string) (map[string]string, error)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "New",
+      "file": "internal/engine/engine.go",
+      "line": 164,
+      "reason": "takes or returns a pointer (`*Engine`)"
+    },
+    {
+      "name": "ParseConfig",
+      "file": "internal/engine/lifecycle.go",
+      "line": 148,
+      "reason": "uses `corecfg.StartOptions` from another package"
+    },
+    {
+      "name": "SaveSelections",
+      "file": "internal/engine/selection.go",
+      "line": 68,
+      "reason": "mutates disk by writing profile selection file"
+    },
+    {
+      "name": "RestoreSelections",
+      "file": "internal/engine/selection.go",
+      "line": 90,
+      "reason": "takes or returns a pointer (`*config.Config`)"
+    }
+  ],
+  "end_state": "replace"
+}
