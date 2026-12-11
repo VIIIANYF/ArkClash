@@ -1,0 +1,27 @@
+---
+import { withBase } from '../../lib/paths';
+
+const features = [
+  { title: '订阅与配置', description: '支持扫码、相册识图、URL Scheme 和 age 加密订阅导入，也可从零组装代理组与规则。', link: '导入', path: '/guide/profiles/' },
+  { title: '覆写', description: '在 VPN 进程中执行 QuickJS 脚本，支持附加规则、命名出口和 DNS 覆写。', link: '进阶', path: '/advanced/overrides/' },
+  { title: '记录', description: '连接与 DNS 查询保留有界内存历史，运行事件可在应用内回看及导出。', link: '诊断', path: '/guide/diagnostics-and-geo/' },
+  { title: '服务探测', description: '对 13 项服务进行协议级探测，展示可用性、地区与访问限制。', link: '检测', path: '/guide/proxies/' },
+  { title: 'Geo 数据', description: '内置 MMDB、ASN、GEOIP 和 GEOSITE 数据，支持自动更新。', link: '数据', path: '/guide/diagnostics-and-geo/' },
+  { title: '备份', description: '通过 ZIP 快照或 WebDAV 备份，恢复时可选择合并或覆盖。', link: '同步', path: '/guide/theme-and-backup/' },
+];
+---
+
+<section id="features" class="landing-section" aria-labelledby="features-title">
+  <h2 id="features-title" class="section-title">平时三步即用，<br />深处都在手边。</h2>
+  <ul class="feature-list">
+    {features.map(({ title, description, link, path }) => (
+      <li>
+        <a class="feature-row" href={withBase(path)}>
+          <h3>{title}</h3>
+          <p>{description}</p>
+          <span class="feature-link" aria-hidden="true">{link} →</span>
+        </a>
+      </li>
+    ))}
+  </ul>
+</section>
