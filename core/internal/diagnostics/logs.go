@@ -72,7 +72,8 @@ type LogsFrame struct {
 	Logs []LogRecord `json:"logs"`
 }
 
-func truncateLogUTF8(s string, maxBytes int) string {
+// TruncateLogUTF8 在不超过 maxBytes 字节处按 UTF-8 码位边界安全截断字符串。
+func TruncateLogUTF8(s string, maxBytes int) string {
 	if len(s) <= maxBytes {
 		return s
 	}
@@ -86,6 +87,10 @@ func truncateLogUTF8(s string, maxBytes int) string {
 	return strings.Clone(s[:end])
 }
 
+func truncateLogUTF8(s string, maxBytes int) string {
+	return TruncateLogUTF8(s, maxBytes)
+}
+
 func cleanLogField(raw string, maxBytes int) string {
 	cleaned := strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {
@@ -95,7 +100,7 @@ func cleanLogField(raw string, maxBytes int) string {
 	}, raw)
 	cleaned = strings.Join(strings.Fields(cleaned), " ")
 	if len(cleaned) > maxBytes {
-		return truncateLogUTF8(cleaned, maxBytes) + "…"
+		return TruncateLogUTF8(cleaned, maxBytes) + "…"
 	}
 	return cleaned
 }
@@ -112,16 +117,31 @@ func maskCredentials(text string) string {
 	return logSecretKVPattern.ReplaceAllString(text, "${1}=…")
 }
 
-// 关闭脱敏时的原文：只遮凭据本身（键值形式的密码与令牌、Bearer、age 私钥、WireGuard 私钥配置），保留链接、域名和地址。
-func plainLogText(raw string, maxBytes int) string {
+// PlainLogText 返回关闭脱敏时的日志文本：只遮凭据本身（键值形式的密码与令牌、Bearer、age 私钥、WireGuard 私钥配置），保留链接、域名和地址。
+func PlainLogText(raw string, maxBytes int) string {
 	if wireGuardConfigDump(raw) {
 		return "WireGuard IPC config updated"
 	}
 	return cleanLogField(maskCredentials(raw), maxBytes)
 }
 
-// 脱敏自由文本中的链接、凭据、私钥、解析域名和裸 IP，避免代理服务器地址或订阅凭据进入日志与导出文件。
-func sanitizeLogText(raw string) string {
+func plainLogText(raw string, maxBytes int) string {
+	return PlainLogText(raw, maxBytes)
+}
+
+// SanitizeEventField 清理落盘事件字段：将沙箱目录折叠为 ~ 并按原文策略遮盖凭据。
+func SanitizeEventField(raw, homeDir string, limit int) string {
+	if raw == "" {
+		return ""
+	}
+	if homeDir != "" {
+		raw = strings.ReplaceAll(raw, homeDir, "~")
+	}
+	return PlainLogText(raw, limit)
+}
+
+// SanitizeLogText 脱敏自由文本中的链接、凭据、私钥、解析域名和裸 IP，避免代理服务器地址或订阅凭据进入日志与导出文件。
+func SanitizeLogText(raw string) string {
 	if wireGuardConfigDump(raw) {
 		return "WireGuard IPC config updated"
 	}
@@ -143,9 +163,13 @@ func sanitizeLogText(raw string) string {
 		return ""
 	}
 	if len(text) > 256 {
-		return truncateLogUTF8(text, 256) + "…"
+		return TruncateLogUTF8(text, 256) + "…"
 	}
 	return text
+}
+
+func sanitizeLogText(raw string) string {
+	return SanitizeLogText(raw)
 }
 
 func maskLogAddresses(text string) string {
@@ -178,8 +202,8 @@ func isLogIdentByte(b byte) bool {
 	return b == '_' || b >= '0' && b <= '9' || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z'
 }
 
-// 保留公共 DNS 上游协议与主机名，剥离凭据、查询参数和可能含私有 ID 的路径。
-func sanitizeDNSUpstream(raw string) string {
+// SanitizeDNSUpstream 保留公共 DNS 上游协议与主机名，剥离凭据、查询参数和可能含私有 ID 的路径。
+func SanitizeDNSUpstream(raw string) string {
 	trimmed := cleanLogField(raw, 192)
 	if trimmed == "" {
 		return ""
@@ -202,6 +226,10 @@ func sanitizeDNSUpstream(raw string) string {
 		return parsed.Scheme + "://" + parsed.Host + path
 	}
 	return logUserInfoPattern.ReplaceAllString(trimmed, "…")
+}
+
+func sanitizeDNSUpstream(raw string) string {
+	return SanitizeDNSUpstream(raw)
 }
 
 // 日志页「脱敏」开关：redact 为 false 时自由文本只遮凭据，保留链接、域名和地址（ADR-0047）。
@@ -556,9 +584,11 @@ func DescribeLog(event log.Event) LogText {
 	return describeLog(event, logPolicy{redact: true})
 }
 
-// describeLog 将连接、拨号和 DNS 模板解析为结构化字段；自由正文按 policy 处理，凭据始终遮盖。
-func describeLog(event log.Event, policy logPolicy) LogText {
-	switch event.Template {
+// DescribeLogText 将内核日志模板与原始载荷解析为结构化字段；staticLiteral 为构建期静态模板字面量，自由正文按 redact 策略脱敏。
+func DescribeLogText(template, payload, staticLiteral string, redact bool) LogText {
+	event := log.Event{Template: template, Payload: payload}
+	policy := logPolicy{redact: redact}
+	switch template {
 	case "[ArkClash] core started":
 		return LogText{Event: "core_started", Tag: "ArkClash", Message: event.Template}
 	case "[ArkClash] external controller port unavailable":
@@ -594,10 +624,15 @@ func describeLog(event log.Event, policy logPolicy) LogText {
 	if icmpLog, ok := parseICMPDiagnosticLog(event, policy); ok {
 		return icmpLog
 	}
-	if text := log.ArkClashStaticLogMessage(event.Template); text != "" {
-		return describeStaticTemplate(event.Template, text, event.Payload, policy)
+	if staticLiteral != "" {
+		return describeStaticTemplate(template, staticLiteral, payload, policy)
 	}
-	return describeComponentLog(event.Payload, policy)
+	return describeComponentLog(payload, policy)
+}
+
+// describeLog 将连接、拨号和 DNS 模板解析为结构化字段；自由正文按 policy 处理，凭据始终遮盖。
+func describeLog(event log.Event, policy logPolicy) LogText {
+	return DescribeLogText(event.Template, event.Payload, log.ArkClashStaticLogMessage(event.Template), policy.redact)
 }
 
 func diagnosticLogCause(payload string) string {
@@ -640,8 +675,10 @@ func (c *diagnosticCollector) collectLogs() {
 			case <-c.stop:
 				return
 			case event := <-input:
-				c.appendLog(LogRecord{ID: diagnosticID(), Time: time.Now().UnixMilli(),
-					Level: event.Type(), LogText: describeLog(event, logPolicy{redact: c.hub.redactLogs.Load()})})
+				c.appendLog(LogRecord{
+					ID: diagnosticID(), Time: time.Now().UnixMilli(),
+					Level: event.Type(), LogText: describeLog(event, logPolicy{redact: c.hub.redactLogs.Load()}),
+				})
 			}
 		}
 	}()

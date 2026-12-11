@@ -1,0 +1,57 @@
+{
+  "unit": "internal/diagnostics/",
+  "files": 13,
+  "fingerprint": "7ddb3b75a80fb123",
+  "file_sha256": {
+    "internal/diagnostics/connections.go": "ebaae6d0698dfec0bb6e980b326d26ae0a090ea619139e9241617d841980b9a7",
+    "internal/diagnostics/control_test.go": "28844727bc1febae52f0287237295bafb7e60f9c420774ef9d15139c39883e59",
+    "internal/diagnostics/crash_host.go": "f47d007e686c257fecd7509ed154e0191fa45f4400d1ff3431a2b2063d6f3bda",
+    "internal/diagnostics/diagnostics_test.go": "2bc50789c1173cce364e785d0653a7e5afde7735f11916f9864fc7dd0e4b4b01",
+    "internal/diagnostics/dns.go": "c1ef437e6ab6abe4656cf14512a4ca7c8ed12a3fa6b63d41b253e05959e5130f",
+    "internal/diagnostics/events.go": "b8c4024ae0d8292e35472c5d5fdb69e27846072acba323e8d322d44baf238ad4",
+    "internal/diagnostics/events_test.go": "37be479c78744eeea3a1a7cf11b386f28fca143d2ac8f2d58aa00cc710a97d26",
+    "internal/diagnostics/hub.go": "3fe740ee5e6ce2edf8b735123ba1f2b00e6f83b019a805e1c1b7227d0d7b7194",
+    "internal/diagnostics/logs.go": "41299e0a1175dcea1a572d3270b4e0dacbea82198073ad5a4c0a0326fdbc208c",
+    "internal/diagnostics/logs_test.go": "7d1291a4f37c909bc52b8912d39a378d43c2674065c279f942c45bfe1ffce19b",
+    "internal/diagnostics/stats.go": "d07fb33012eea67e14eb4a71da9730d2741733fb60fde34804099d1b04720834",
+    "internal/diagnostics/stream.go": "72778e4492f8d51f3e669b0bd337144168b020129778c4a8bf245f717080f074",
+    "internal/diagnostics/stream_test.go": "21f7b83c971d9c357d9e1bfc9e5ddca3e762d0c8605ec905f3faf1ea05d7a152"
+  },
+  "closure": 2,
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false,
+    "no_messages": false
+  },
+  "time_zone": {
+    "TZ": null,
+    "localtime": "Asia/Shanghai"
+  },
+  "locale": {
+    "LC_ALL": "",
+    "LC_CTYPE": "en_US.UTF-8",
+    "LC_MESSAGES": "C",
+    "LANG": "C"
+  },
+  "cases": 1647,
+  "cases_hash": "d80b8a07d9a0ccac",
+  "generated": 1647,
+  "dropped": 0,
+  "inapplicable": 0,
+  "explored": [],
+  "sources": true,
+  "runtime": {
+    "program": "go",
+    "version": "go version go1.26.5 darwin/arm64"
+  },
+  "invocation": {
+    "args": [
+      "record",
+      "core/rust/diagnostics-rs",
+      "--inputs",
+      "/tmp/diagnostics_inputs.jsonl"
+    ],
+    "cwd": "../../.."
+  }
+}

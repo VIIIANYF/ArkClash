@@ -217,13 +217,7 @@ func (l *EventLog) writeLocked(line eventLine, fields EventFields) {
 
 // 文件里存原文，只遮凭据并把沙箱路径缩成 ~；链接、IP 等是否抹掉由界面按「脱敏」开关在显示和导出时处理。
 func (l *EventLog) sanitizeLocked(raw string, limit int) string {
-	if raw == "" {
-		return ""
-	}
-	if l.homeDir != "" {
-		raw = strings.ReplaceAll(raw, l.homeDir, "~")
-	}
-	return plainLogText(raw, limit)
+	return SanitizeEventField(raw, l.homeDir, limit)
 }
 
 func (l *EventLog) appendLocked(data []byte) {

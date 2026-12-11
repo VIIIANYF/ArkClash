@@ -1,0 +1,207 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "internal/diagnostics/",
+  "language": "go",
+  "kind": "ffi",
+  "crate_name": "diagnostics-rs",
+  "exports": [
+    {
+      "name": "TruncateLogUTF8",
+      "file": "internal/diagnostics/logs.go",
+      "line": 76,
+      "params": [
+        {
+          "name": "s",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        },
+        {
+          "name": "maxBytes",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "int"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(string)",
+      "prototype": "func TruncateLogUTF8(s string, maxBytes int) string"
+    },
+    {
+      "name": "PlainLogText",
+      "file": "internal/diagnostics/logs.go",
+      "line": 121,
+      "params": [
+        {
+          "name": "raw",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        },
+        {
+          "name": "maxBytes",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "int"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(string)",
+      "prototype": "func PlainLogText(raw string, maxBytes int) string"
+    },
+    {
+      "name": "SanitizeEventField",
+      "file": "internal/diagnostics/logs.go",
+      "line": 133,
+      "params": [
+        {
+          "name": "raw",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        },
+        {
+          "name": "homeDir",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        },
+        {
+          "name": "limit",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "int"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(string)",
+      "prototype": "func SanitizeEventField(raw, homeDir string, limit int) string"
+    },
+    {
+      "name": "SanitizeLogText",
+      "file": "internal/diagnostics/logs.go",
+      "line": 144,
+      "params": [
+        {
+          "name": "raw",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(string)",
+      "prototype": "func SanitizeLogText(raw string) string"
+    },
+    {
+      "name": "SanitizeDNSUpstream",
+      "file": "internal/diagnostics/logs.go",
+      "line": 206,
+      "params": [
+        {
+          "name": "raw",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(string)",
+      "prototype": "func SanitizeDNSUpstream(raw string) string"
+    },
+    {
+      "name": "DescribeLogText",
+      "file": "internal/diagnostics/logs.go",
+      "line": 588,
+      "params": [
+        {
+          "name": "template",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        },
+        {
+          "name": "payload",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        },
+        {
+          "name": "staticLiteral",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        },
+        {
+          "name": "redact",
+          "ts_type": "boolean",
+          "optional": false,
+          "rest": false,
+          "native_type": "bool"
+        }
+      ],
+      "returns": "{ event: string; tag: string; message: string; reason: string; target: string; source: string; rule: string; proxy: string; detail: string }",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(LogText)",
+      "prototype": "func DescribeLogText(template, payload, staticLiteral string, redact bool) LogText"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "NewEventLog",
+      "file": "internal/diagnostics/events.go",
+      "line": 71,
+      "reason": "takes or returns a pointer (`*EventLog`)"
+    },
+    {
+      "name": "NewHub",
+      "file": "internal/diagnostics/hub.go",
+      "line": 141,
+      "reason": "takes or returns a pointer (`*Hub`)"
+    },
+    {
+      "name": "DescribeLog",
+      "file": "internal/diagnostics/logs.go",
+      "line": 583,
+      "reason": "uses `log.Event` from another package"
+    }
+  ],
+  "end_state": "replace"
+}
