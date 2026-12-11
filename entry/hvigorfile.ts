@@ -4,6 +4,7 @@ import { getNode, HvigorNode } from '@ohos/hvigor';
 import { hapTasks, OhosHapContext, OhosPluginId } from '@ohos/hvigor-ohos-plugin';
 
 const RESTRICTED_APP_PICKER_PERMISSION = 'ohos.permission.USE_FRAUD_APP_PICKER';
+const CONNECTION_APP_PERMISSION = 'ohos.permission.GET_BUNDLE_INFO_PRIVILEGED';
 
 // 内核版本只维护 core/go.mod 一处，构建期同步注入到 BuildProfile，供 UI 离线直连拉订阅时拼默认 User-Agent。
 function readMihomoVersion(): string {
@@ -24,6 +25,10 @@ getNode(__filename).afterNodeEvaluate((node: HvigorNode) => {
   const variant = process.env.VARIANT ?? 'default';
   if (variant !== 'default' && variant !== 'tablet-pc') {
     throw new Error(`不支持的 VARIANT：${variant}（仅支持 default、tablet-pc）`);
+  }
+  const appAttributionAcl = process.env.ARKCLASH_APP_ATTRIBUTION_ACL === '1';
+  if (appAttributionAcl && variant !== 'default') {
+    throw new Error('ARKCLASH_APP_ATTRIBUTION_ACL 需要 VARIANT=default');
   }
   const hapContext = node.getContext(OhosPluginId.OHOS_HAP_PLUGIN) as OhosHapContext;
   const profile = hapContext.getBuildProfileOpt();
@@ -55,6 +60,13 @@ getNode(__filename).afterNodeEvaluate((node: HvigorNode) => {
     moduleJson.module.requestPermissions = (moduleJson.module.requestPermissions ?? []).filter(
       (item) => item.name !== RESTRICTED_APP_PICKER_PERMISSION
     );
+    hapContext.setModuleJsonOpt(moduleJson);
+  } else if (appAttributionAcl) {
+    // 真机验收包需要签名 Profile 明确授予此 ACL，普通发行包沿用通用权限。
+    const moduleJson = hapContext.getModuleJsonOpt();
+    moduleJson.module.requestPermissions = [
+      ...(moduleJson.module.requestPermissions ?? []), { name: CONNECTION_APP_PERMISSION }
+    ];
     hapContext.setModuleJsonOpt(moduleJson);
   }
 });

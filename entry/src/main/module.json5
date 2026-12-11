@@ -98,6 +98,9 @@
         "name": "ohos.permission.GET_NETWORK_INFO"
       },
       {
+        "name": "ohos.permission.GET_BUNDLE_INFO"
+      },
+      {
         // 首页内网 IP 卡显示当前热点名称。
         "name": "ohos.permission.GET_WIFI_INFO"
       },

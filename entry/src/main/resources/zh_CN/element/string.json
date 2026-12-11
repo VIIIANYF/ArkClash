@@ -7229,6 +7229,14 @@
       "value": "CDN 服务商"
     },
     {
+      "name": "traffic_domain_apps",
+      "value": "访问应用"
+    },
+    {
+      "name": "traffic_domain_app_unknown",
+      "value": "未知应用"
+    },
+    {
       "name": "traffic_total_note",
       "value": "共 %s"
     },

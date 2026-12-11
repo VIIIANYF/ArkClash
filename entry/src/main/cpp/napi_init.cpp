@@ -2,6 +2,7 @@
 // worker pool so the ArkTS thread never blocks on the core.
 #include <cmath>
 #include <climits>
+#include <mutex>
 #include <string>
 
 #include "arkclash.h"
@@ -286,6 +287,7 @@ struct Command {
 };
 
 napi_threadsafe_function g_commandFn = nullptr;
+std::mutex g_commandMutex;
 
 // 在 ArkTS 线程上调用 onCommand 登记的回调：(id, name, body)。
 void CallCommand(napi_env env, napi_value callback, void *, void *data) {
@@ -305,13 +307,17 @@ void CallCommand(napi_env env, napi_value callback, void *, void *data) {
 // 由 Go 在它自己的线程上调用，name 和 body 在返回后失效，所以先复制。
 void OnCommand(long long id, const char *name, const char *body) {
   auto *c = new Command{id, name, body};
-  if (g_commandFn == nullptr ||
-      napi_call_threadsafe_function(g_commandFn, c, napi_tsfn_nonblocking) !=
-          napi_ok) {
-    delete c;
-    char msg[] = "{\"message\":\"command handler is not ready\"}";
-    ArkClashReply(id, 503, msg);
+  {
+    std::lock_guard<std::mutex> lock(g_commandMutex);
+    if (g_commandFn != nullptr &&
+        napi_call_threadsafe_function(g_commandFn, c, napi_tsfn_nonblocking) ==
+            napi_ok) {
+      return;
+    }
   }
+  delete c;
+  char msg[] = "{\"message\":\"command handler is not ready\"}";
+  ArkClashReply(id, 503, msg);
 }
 
 napi_value OnCommandJs(napi_env env, napi_callback_info info) {
@@ -326,6 +332,7 @@ napi_value OnCommandJs(napi_env env, napi_callback_info info) {
     return nullptr;
   }
   ArkClashSetCommandHandler(nullptr);
+  std::lock_guard<std::mutex> lock(g_commandMutex);
   if (g_commandFn != nullptr) {
     napi_release_threadsafe_function(g_commandFn, napi_tsfn_release);
     g_commandFn = nullptr;
