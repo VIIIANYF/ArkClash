@@ -41,6 +41,8 @@ type StartOptions struct {
 	Trace           string `json:"trace"` // 诊断关联号，只写入落盘事件日志（ADR-0047），空串 = 无
 	MuninAppVersion string `json:"muninAppVersion"`
 	MuninOSAPI      int    `json:"muninOSAPI"`
+	// VPN 进程确认系统已授权后才开启连接归因。
+	TrafficAppAttribution bool `json:"trafficAppAttribution"`
 	// Geo 设置只由原生启动流程从磁盘读取，不扩展 C ABI 或 ArkTS 参数。
 	Geo             geo.Settings        `json:"-"`
 	General         GeneralSettings     `json:"-"`

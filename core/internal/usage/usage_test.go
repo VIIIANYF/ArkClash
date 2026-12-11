@@ -41,7 +41,7 @@ func TestRecorderAccumulatesDeltasByHourAcrossRestarts(t *testing.T) {
 	home := t.TempDir()
 	m := &meter{upload: 1000, download: 5000, now: time.Unix(3600*500000, 0)}
 	r := m.recorder()
-	r.Start(home)
+	r.Start(home, false)
 	m.upload, m.download = 1300, 5900
 	r.session().snapshot()
 	m.now = m.now.Add(time.Hour)
@@ -54,7 +54,7 @@ func TestRecorderAccumulatesDeltasByHourAcrossRestarts(t *testing.T) {
 	}
 	// 内核停止期间累计值的变化不计入；重启后接着同一个小时累加。
 	m.upload, m.download = 9000, 9000
-	r.Start(home)
+	r.Start(home, false)
 	m.upload, m.download = 9001, 9002
 	r.Stop()()
 	hours = stored(t, home)
@@ -67,7 +67,7 @@ func TestRecorderTreatsSmallerTotalAsResetAndPrunesOldHours(t *testing.T) {
 	home := t.TempDir()
 	m := &meter{upload: 100, download: 100, now: time.Unix(3600*500000, 0)}
 	r := m.recorder()
-	r.Start(home)
+	r.Start(home, false)
 	m.upload, m.download = 150, 150
 	r.session().snapshot()
 	m.now = m.now.Add(retainHours * time.Hour)
@@ -83,7 +83,7 @@ func TestRecorderSkipsWritesWithoutTrafficAndRecoversFromDamagedFile(t *testing.
 	home := t.TempDir()
 	m := &meter{now: time.Unix(3600*500000, 0)}
 	r := m.recorder()
-	r.Start(home)
+	r.Start(home, false)
 	r.Stop()()
 	if _, err := os.Stat(filepath.Join(home, FileName)); !os.IsNotExist(err) {
 		t.Fatalf("idle recorder wrote the file: %v", err)
@@ -91,7 +91,7 @@ func TestRecorderSkipsWritesWithoutTrafficAndRecoversFromDamagedFile(t *testing.
 	if err := os.WriteFile(filepath.Join(home, FileName), []byte("{broken"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	r.Start(home)
+	r.Start(home, false)
 	m.download = 10
 	r.Stop()()
 	if hours := stored(t, home); len(hours) != 1 || hours[0].Download != 10 {
@@ -136,7 +136,7 @@ func TestRecorderTracksHourlyBreakdownWithoutDoubleCounting(t *testing.T) {
 		Now:           func() time.Time { return now },
 		FlushInterval: time.Hour,
 	})
-	r.Start(home)
+	r.Start(home, false)
 	snap := r.session().snapshot()
 	wantHour := now.Unix() / 3600
 	if len(snap.HourBreakdowns) != 1 || snap.HourBreakdowns[0].Hour != wantHour ||
@@ -232,7 +232,7 @@ func TestServeBreakdownIsolatesLocalTimezoneWindowAndKeepsLegacyFallback(t *test
 		t.Fatalf("stopped status = %d, want 503", recNotReady.Code)
 	}
 
-	r.Start(home)
+	r.Start(home, false)
 	defer func() { r.Stop()() }()
 
 	// 参数非法返回 400。
@@ -318,7 +318,7 @@ func TestRecorderIgnoresDuplicateCloseAndLeaveRace(t *testing.T) {
 		Now:           func() time.Time { return now },
 		FlushInterval: time.Hour,
 	})
-	r.Start(home)
+	r.Start(home, false)
 	defer func() { r.Stop()() }()
 
 	// 首次采样计入 100/1000。
@@ -365,7 +365,7 @@ func TestRecorderSkipsInternalDialerTrackers(t *testing.T) {
 		Now:            func() time.Time { return now },
 		FlushInterval:  time.Hour,
 	})
-	r.Start(home)
+	r.Start(home, false)
 	defer func() { r.Stop()() }()
 
 	_ = r.session().snapshot()

@@ -47,7 +47,8 @@ getNode(__filename).afterNodeEvaluate((node: HvigorNode) => {
   const arkOptions = buildOption.arkOptions ?? {};
   arkOptions.buildProfileFields = {
     ...(arkOptions.buildProfileFields ?? {}),
-    MIHOMO_VERSION: readMihomoVersion()
+    MIHOMO_VERSION: readMihomoVersion(),
+    TRAFFIC_APP_ATTRIBUTION_ACL: appAttributionAcl
   };
   buildOption.arkOptions = arkOptions;
   profile.buildOption = buildOption;

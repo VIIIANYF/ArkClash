@@ -127,7 +127,7 @@ func (e *Engine) start(opts corecfg.StartOptions, mark func(string)) error {
 			return errors.Join(err, e.cleanupFailure)
 		}
 		e.geo.Store(manager)
-		e.usage.Start(opts.HomeDir)
+		e.usage.Start(opts.HomeDir, opts.TrafficAppAttribution)
 		if opts.General.ControllerSecret != "" {
 			if err := e.setPanelControllerLocked(opts.General.ControllerSecret); err != nil {
 				log.Warnln("[ArkClash] external controller port unavailable")

@@ -9,6 +9,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import core from 'libarkclash.so';
 import { flushEventLog, initEventLog, logEvent } from '../shared/EventLog';
 import { hasFile } from '../shared/Files';
+import { hasTrafficAppPermission } from '../shared/TrafficAppPermission';
 import { newId, ProfileRecord, readList, readListAsync, validProfileId, withProfileStorage,
   yamlPath } from '../shared/profiles/Store';
 import { UpdateEnv, UpdateScheduler } from '../shared/profiles/Updater';
@@ -53,6 +54,7 @@ interface CoreOptions {
   muninTest: boolean;
   muninAppVersion?: string;
   muninOSAPI?: number;
+  trafficAppAttribution: boolean;
   trace: string; // 诊断关联号，内核只写进落盘事件日志
 }
 
@@ -370,6 +372,8 @@ export default class ClashVpnAbility extends VpnExtensionAbility {
     await connection.protectProcessNet();
     this.checkGeneration(generation);
 
+    const trafficAppAttribution = await hasTrafficAppPermission();
+    this.checkGeneration(generation);
     const options: CoreOptions = {
       homeDir: filesDir,
       configPath: profile === '' ? '' : yamlPath(filesDir, profile),
@@ -381,6 +385,7 @@ export default class ClashVpnAbility extends VpnExtensionAbility {
       muninTest: BuildProfile.DEBUG,
       muninAppVersion: BuildProfile.VERSION_NAME,
       muninOSAPI: deviceInfo.sdkApiVersion,
+      trafficAppAttribution: trafficAppAttribution,
       trace: this.run
     };
     const env: UpdateEnv = {

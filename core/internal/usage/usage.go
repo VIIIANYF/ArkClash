@@ -196,7 +196,7 @@ func New(options Options) *Recorder {
 }
 
 // Start 载入已有用量并开始记录；mihomo 的累计值跨内核启停不清零，以当前值为起点。
-func (r *Recorder) Start(home string) {
+func (r *Recorder) Start(home string, appAttribution bool) {
 	stored, sanitized := loadDocument(filepath.Join(home, FileName))
 	hourBreakdowns := hourBreakdownsFromDocument(stored.HourBreakdowns)
 	legacyDays := daysFromDocument(stored.Days)
@@ -219,6 +219,9 @@ func (r *Recorder) Start(home string) {
 		done:           make(chan struct{}),
 	}
 	s.upload, s.download = r.options.Total()
+	if appAttribution && s.useCloseHook && ctrl.Commands.HasDispatcher() {
+		s.startAppAttribution()
+	}
 	r.mu.Lock()
 	previous := r.current
 	r.current = s
@@ -228,9 +231,6 @@ func (r *Recorder) Start(home string) {
 		close(previous.stop)
 	}
 	if s.useCloseHook {
-		if ctrl.Commands.HasDispatcher() {
-			s.startAppAttribution()
-		}
 		var onOpen func(statistic.Tracker)
 		if s.attribution != nil {
 			onOpen = s.recordOpened

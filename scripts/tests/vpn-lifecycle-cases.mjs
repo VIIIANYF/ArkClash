@@ -357,6 +357,7 @@ test('VPN宿主预热不创建系统VPN，历史连接意图也不自动接管',
   assert.equal(options.muninTest, false);
   assert.equal(options.muninAppVersion, '0.7.3');
   assert.equal(options.muninOSAPI, 26);
+  assert.equal(options.trafficAppAttribution, false);
 });
 
 test('空配置可以预热，但不能创建系统VPN', async t => {
