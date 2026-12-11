@@ -1,0 +1,581 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "internal/config/",
+  "language": "go",
+  "kind": "ffi",
+  "crate_name": "config-rs",
+  "exports": [
+    {
+      "name": "HasSystemDNS",
+      "file": "internal/config/dns.go",
+      "line": 128,
+      "params": [
+        {
+          "name": "servers",
+          "ts_type": "string[]",
+          "optional": false,
+          "rest": false,
+          "native_type": "[]string"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(bool)",
+      "prototype": "func HasSystemDNS(servers []string) bool"
+    },
+    {
+      "name": "DNSOverridesPath",
+      "file": "internal/config/dns.go",
+      "line": 251,
+      "params": [
+        {
+          "name": "home",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(string)",
+      "prototype": "func DNSOverridesPath(home string) string"
+    },
+    {
+      "name": "ValidProxyFilterExpression",
+      "file": "internal/config/filters.go",
+      "line": 41,
+      "params": [
+        {
+          "name": "expression",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(bool)",
+      "prototype": "func ValidProxyFilterExpression(expression string) bool"
+    },
+    {
+      "name": "InvalidProxyFilterPart",
+      "file": "internal/config/filters.go",
+      "line": 45,
+      "params": [
+        {
+          "name": "expression",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "int",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(int)",
+      "prototype": "func InvalidProxyFilterPart(expression string) int"
+    },
+    {
+      "name": "GeneralSettingsPath",
+      "file": "internal/config/general.go",
+      "line": 232,
+      "params": [
+        {
+          "name": "home",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(string)",
+      "prototype": "func GeneralSettingsPath(home string) string"
+    },
+    {
+      "name": "ValidProfileID",
+      "file": "internal/config/options.go",
+      "line": 70,
+      "params": [
+        {
+          "name": "id",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(bool)",
+      "prototype": "func ValidProfileID(id string) bool"
+    },
+    {
+      "name": "CheckProfilePath",
+      "file": "internal/config/options.go",
+      "line": 75,
+      "params": [
+        {
+          "name": "home",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        },
+        {
+          "name": "path",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "void",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(error)",
+      "prototype": "func CheckProfilePath(home, path string) error"
+    },
+    {
+      "name": "ReadProfileTypes",
+      "file": "internal/config/options.go",
+      "line": 139,
+      "params": [
+        {
+          "name": "home",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "Record<string, string>",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(map[string]string, error)",
+      "prototype": "func ReadProfileTypes(home string) (map[string]string, error)"
+    },
+    {
+      "name": "ReadPreviewProfileMeta",
+      "file": "internal/config/options.go",
+      "line": 166,
+      "params": [
+        {
+          "name": "home",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        },
+        {
+          "name": "profile",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "{ Exists: boolean; Kind: string; ContentRevision: string; UpdatedAt: int }",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(PreviewProfileMeta, error)",
+      "prototype": "func ReadPreviewProfileMeta(home, profile string) (PreviewProfileMeta, error)"
+    },
+    {
+      "name": "BuiltinRuleTarget",
+      "file": "internal/config/rules.go",
+      "line": 220,
+      "params": [
+        {
+          "name": "name",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(bool)",
+      "prototype": "func BuiltinRuleTarget(name string) bool"
+    },
+    {
+      "name": "ValidRuleTargetName",
+      "file": "internal/config/rules.go",
+      "line": 229,
+      "params": [
+        {
+          "name": "name",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(bool)",
+      "prototype": "func ValidRuleTargetName(name string) bool"
+    },
+    {
+      "name": "ValidExitName",
+      "file": "internal/config/rules.go",
+      "line": 233,
+      "params": [
+        {
+          "name": "name",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(bool)",
+      "prototype": "func ValidExitName(name string) bool"
+    },
+    {
+      "name": "AddedRulesPath",
+      "file": "internal/config/rules.go",
+      "line": 252,
+      "params": [
+        {
+          "name": "home",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(string)",
+      "prototype": "func AddedRulesPath(home string) string"
+    },
+    {
+      "name": "ValidRuleSetRevision",
+      "file": "internal/config/rulesets.go",
+      "line": 54,
+      "params": [
+        {
+          "name": "revision",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(bool)",
+      "prototype": "func ValidRuleSetRevision(revision string) bool"
+    },
+    {
+      "name": "RuleSetCatalogPath",
+      "file": "internal/config/rulesets.go",
+      "line": 92,
+      "params": [
+        {
+          "name": "home",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(string)",
+      "prototype": "func RuleSetCatalogPath(home string) string"
+    },
+    {
+      "name": "ReadProfileScript",
+      "file": "internal/config/scripts.go",
+      "line": 108,
+      "params": [
+        {
+          "name": "home",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        },
+        {
+          "name": "profile",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "{ Identity: string; Source: string }",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(ProfileScript, error)",
+      "prototype": "func ReadProfileScript(home, profile string) (ProfileScript, error)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "BuildRawConfig",
+      "file": "internal/config/compose.go",
+      "line": 68,
+      "reason": "uses `context.Context` from another package"
+    },
+    {
+      "name": "BuildRawConfigWithHash",
+      "file": "internal/config/compose.go",
+      "line": 73,
+      "reason": "uses `context.Context` from another package"
+    },
+    {
+      "name": "ComposeRawConfig",
+      "file": "internal/config/compose.go",
+      "line": 98,
+      "reason": "takes or returns a pointer (`*mihomoConfig.RawConfig`)"
+    },
+    {
+      "name": "ApplyOverrides",
+      "file": "internal/config/compose.go",
+      "line": 122,
+      "reason": "takes or returns a pointer (`*mihomoConfig.RawConfig`)"
+    },
+    {
+      "name": "BuildPreview",
+      "file": "internal/config/compose.go",
+      "line": 298,
+      "reason": "uses `context.Context` from another package"
+    },
+    {
+      "name": "PreviewMatchesCurrent",
+      "file": "internal/config/compose.go",
+      "line": 367,
+      "reason": "uses the type `StartOptions`, which is not a struct of plain fields declared in this file"
+    },
+    {
+      "name": "SanitizePreviewBuildError",
+      "file": "internal/config/compose.go",
+      "line": 390,
+      "reason": "takes an `error` value"
+    },
+    {
+      "name": "SanitizePreviewError",
+      "file": "internal/config/compose.go",
+      "line": 407,
+      "reason": "takes an `error` value"
+    },
+    {
+      "name": "AppendSystemDNS",
+      "file": "internal/config/dns.go",
+      "line": 140,
+      "reason": "takes or returns a pointer (`*mihomoConfig.RawDNS`)"
+    },
+    {
+      "name": "ReadDNSOverrides",
+      "file": "internal/config/dns.go",
+      "line": 255,
+      "reason": "uses the type `DNSOverrideSettings`, which is not a struct of plain fields declared in this file"
+    },
+    {
+      "name": "ValidateLocalProxies",
+      "file": "internal/config/filters.go",
+      "line": 55,
+      "reason": "`any`: values of any type"
+    },
+    {
+      "name": "ValidateLocalProxy",
+      "file": "internal/config/filters.go",
+      "line": 65,
+      "reason": "`any`: values of any type"
+    },
+    {
+      "name": "EncodeLocalProxies",
+      "file": "internal/config/filters.go",
+      "line": 89,
+      "reason": "`any`: values of any type"
+    },
+    {
+      "name": "DecodeLocalProxies",
+      "file": "internal/config/filters.go",
+      "line": 93,
+      "reason": "`any`: values of any type"
+    },
+    {
+      "name": "SameBoolPtr",
+      "file": "internal/config/general.go",
+      "line": 171,
+      "reason": "takes or returns a pointer (`*bool`)"
+    },
+    {
+      "name": "SameStringPtr",
+      "file": "internal/config/general.go",
+      "line": 178,
+      "reason": "takes or returns a pointer (`*string`)"
+    },
+    {
+      "name": "ReadGeneralSettings",
+      "file": "internal/config/general.go",
+      "line": 234,
+      "reason": "uses the type `GeneralSettings`, which is not a struct of plain fields declared in this file"
+    },
+    {
+      "name": "CaptureGeneralBaseline",
+      "file": "internal/config/general.go",
+      "line": 321,
+      "reason": "takes or returns a pointer (`*mihomoConfig.RawConfig`)"
+    },
+    {
+      "name": "BuildMergedHosts",
+      "file": "internal/config/general.go",
+      "line": 426,
+      "reason": "`any`: values of any type"
+    },
+    {
+      "name": "BuildLiveDNSConfig",
+      "file": "internal/config/general.go",
+      "line": 484,
+      "reason": "uses the type `GeneralBaseline`, whose field `ready` is unexported, which JSON cannot carry"
+    },
+    {
+      "name": "DecodeSettings",
+      "file": "internal/config/options.go",
+      "line": 86,
+      "reason": "uses `io.Reader` from another package"
+    },
+    {
+      "name": "StageSettings",
+      "file": "internal/config/options.go",
+      "line": 99,
+      "reason": "`any`: values of any type"
+    },
+    {
+      "name": "LoadAll",
+      "file": "internal/config/options.go",
+      "line": 118,
+      "reason": "takes or returns a pointer (`*StartOptions`)"
+    },
+    {
+      "name": "PrependAddedRules",
+      "file": "internal/config/rules.go",
+      "line": 150,
+      "reason": "takes or returns a pointer (`*mihomoConfig.RawConfig`)"
+    },
+    {
+      "name": "ReadAddedRules",
+      "file": "internal/config/rules.go",
+      "line": 256,
+      "reason": "uses the type `AddedRulesSettings`, which is not a struct of plain fields declared in this file"
+    },
+    {
+      "name": "ValidateAddedRuleContent",
+      "file": "internal/config/rules.go",
+      "line": 272,
+      "reason": "uses the type `RuleSetCatalog`, which is not a struct of plain fields declared in this file"
+    },
+    {
+      "name": "ReadRuleSets",
+      "file": "internal/config/rulesets.go",
+      "line": 98,
+      "reason": "uses the type `RuleSetCatalog`, which is not a struct of plain fields declared in this file"
+    },
+    {
+      "name": "PrepareRuleSet",
+      "file": "internal/config/rulesets.go",
+      "line": 145,
+      "reason": "uses `context.Context` from another package"
+    },
+    {
+      "name": "RemoveRuleSetFiles",
+      "file": "internal/config/rulesets.go",
+      "line": 253,
+      "reason": "mutates disk by deleting rule-set source and compiled files"
+    },
+    {
+      "name": "DownloadRuleSet",
+      "file": "internal/config/rulesets.go",
+      "line": 258,
+      "reason": "uses `context.Context` from another package"
+    },
+    {
+      "name": "EnsureRuleSetCompiled",
+      "file": "internal/config/rulesets.go",
+      "line": 296,
+      "reason": "mutates disk by writing compiled rule-set file with O_EXCL"
+    },
+    {
+      "name": "SanitizeScriptBuildError",
+      "file": "internal/config/scripts.go",
+      "line": 54,
+      "reason": "takes an `error` value"
+    },
+    {
+      "name": "LoadProfileExtension",
+      "file": "internal/config/scripts.go",
+      "line": 90,
+      "reason": "takes or returns a pointer (`*StartOptions`)"
+    },
+    {
+      "name": "ScriptRawConfig",
+      "file": "internal/config/scripts.go",
+      "line": 146,
+      "reason": "uses `context.Context` from another package"
+    },
+    {
+      "name": "ReadScriptOutbounds",
+      "file": "internal/config/scripts.go",
+      "line": 233,
+      "reason": "uses `context.Context` from another package"
+    }
+  ],
+  "end_state": "replace"
+}

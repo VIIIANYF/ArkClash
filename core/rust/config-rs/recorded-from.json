@@ -1,0 +1,57 @@
+{
+  "unit": "internal/config/",
+  "files": 13,
+  "fingerprint": "a172be5a31ddb925",
+  "file_sha256": {
+    "internal/config/compose.go": "4d5bc86fdf0205af6a900524a50df40c68b99c14ba4ad12caeba8d4dc6f562a2",
+    "internal/config/compose_test.go": "623d6e3d53b054ba2731a1acda2537436599cfe96f293dc32a872af240973f30",
+    "internal/config/dns.go": "5c2aba17bbd1978fbbc928c49ff576453e329bfb83399600433106acff873d21",
+    "internal/config/dns_test.go": "2e7c356d40d919ae47469b40b8333b045dd3a12319acf4c086f65ed947f91dfe",
+    "internal/config/filters.go": "f673d1a6106bc8268dbcadbd71216aa90b26d3508490004f55913e048fe98f45",
+    "internal/config/filters_test.go": "a0e0d45af201f77ea1188e488da33b305bd69c3f781a3ec8ad3fd6922da2d0d6",
+    "internal/config/general.go": "68b118ab3b142e178db43154f436fa72fea0a463f12e06cc2c80bd94c3252d3e",
+    "internal/config/options.go": "784fd0e7c0145c2d6aac65e6e6c94ed63f3db58154aebdc5f4e2a20443e5046b",
+    "internal/config/rules.go": "ffa15f429f6fd6b3ac8fd56aa40e22ca13fcfe7ed8ad50694df6641763e7cc57",
+    "internal/config/rules_test.go": "8d3537c280f4623cb14cd3ee71152341d517c34abe7f6749a75f591b440cb5a0",
+    "internal/config/rulesets.go": "acfaa2ba7e058164528f2bbc0fef6e7fd9f6314f5bb97f094eeccd9cafd1f0e2",
+    "internal/config/scripts.go": "467057b444f25574e3bee7ab2fb5aa929605034c9246e415dabdd4466bc006a1",
+    "internal/config/scripts_test.go": "15d884bf5e0cf48bedeeacaee1723509c3cc2643af2684eb9186937bd6db5977"
+  },
+  "closure": 2,
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false,
+    "no_messages": false
+  },
+  "time_zone": {
+    "TZ": null,
+    "localtime": "Asia/Shanghai"
+  },
+  "locale": {
+    "LC_ALL": "",
+    "LC_CTYPE": "en_US.UTF-8",
+    "LC_MESSAGES": "C",
+    "LANG": "C"
+  },
+  "cases": 3607,
+  "cases_hash": "b88e20b2b99bada5",
+  "generated": 3607,
+  "dropped": 0,
+  "inapplicable": 0,
+  "explored": [],
+  "sources": true,
+  "runtime": {
+    "program": "go",
+    "version": "go version go1.26.5 darwin/arm64"
+  },
+  "invocation": {
+    "args": [
+      "record",
+      "core/rust/config-rs",
+      "--inputs",
+      "/tmp/config_inputs.jsonl"
+    ],
+    "cwd": "../../.."
+  }
+}
