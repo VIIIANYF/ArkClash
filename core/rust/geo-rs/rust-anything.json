@@ -1,0 +1,107 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "internal/geo/",
+  "language": "go",
+  "kind": "ffi",
+  "crate_name": "geo-rs",
+  "exports": [
+    {
+      "name": "ValidURL",
+      "file": "internal/geo/settings.go",
+      "line": 90,
+      "params": [
+        {
+          "name": "source",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(bool)",
+      "prototype": "func ValidURL(source string) bool"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "HandleEvents",
+      "file": "internal/geo/events.go",
+      "line": 14,
+      "reason": "takes or returns a function"
+    },
+    {
+      "name": "NewManager",
+      "file": "internal/geo/manager.go",
+      "line": 86,
+      "reason": "uses the type `Settings`, which is not a struct of plain fields declared in this file"
+    },
+    {
+      "name": "NewManagerWithClock",
+      "file": "internal/geo/manager.go",
+      "line": 92,
+      "reason": "uses the type `Settings`, which is not a struct of plain fields declared in this file"
+    },
+    {
+      "name": "RegisterRoutes",
+      "file": "internal/geo/manager.go",
+      "line": 404,
+      "reason": "uses `chi.Router` from another package"
+    },
+    {
+      "name": "HandleGet",
+      "file": "internal/geo/manager.go",
+      "line": 411,
+      "reason": "takes or returns a function"
+    },
+    {
+      "name": "HandlePostSettings",
+      "file": "internal/geo/manager.go",
+      "line": 422,
+      "reason": "takes or returns a function"
+    },
+    {
+      "name": "HandlePostUpdate",
+      "file": "internal/geo/manager.go",
+      "line": 441,
+      "reason": "takes or returns a function"
+    },
+    {
+      "name": "DefaultSettings",
+      "file": "internal/geo/settings.go",
+      "line": 59,
+      "reason": "uses the type `Settings`, which is not a struct of plain fields declared in this file"
+    },
+    {
+      "name": "ValidateSettings",
+      "file": "internal/geo/settings.go",
+      "line": 103,
+      "reason": "uses the type `Settings`, which is not a struct of plain fields declared in this file"
+    },
+    {
+      "name": "ReadSettings",
+      "file": "internal/geo/settings.go",
+      "line": 179,
+      "reason": "uses the type `Settings`, which is not a struct of plain fields declared in this file"
+    },
+    {
+      "name": "Path",
+      "file": "internal/geo/settings.go",
+      "line": 273,
+      "reason": "uses the type `ResourceID`, which is not a struct of plain fields declared in this file"
+    },
+    {
+      "name": "SetURLs",
+      "file": "internal/geo/settings.go",
+      "line": 314,
+      "reason": "uses the type `Settings`, which is not a struct of plain fields declared in this file"
+    }
+  ],
+  "end_state": "replace"
+}

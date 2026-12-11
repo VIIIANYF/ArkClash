@@ -1,0 +1,55 @@
+{
+  "unit": "internal/geo/",
+  "files": 11,
+  "fingerprint": "d4426dda0d848ceb",
+  "file_sha256": {
+    "internal/geo/download.go": "9fda55ec58738be3681a7a1480c5264090968e91b5e65c537af6fb5caaa5bf30",
+    "internal/geo/download_test.go": "6caae55fd82ace9ed3381be83c8bcf915b0fb6288ccee334e8c73b8595134243",
+    "internal/geo/events.go": "1cce2130c30e3863a30c7d9a09854a837d6e637dd2b865ded023d59e4f6dbe80",
+    "internal/geo/manager.go": "f65e31879d1c65fb6961600903ad6f73f0ec4a1fa68ded9337c2f5a057fea824",
+    "internal/geo/reader_test.go": "0ae809789b631fa40d3ab1a13fbf5542d6290f3650a29cf12010b6cd38afdbeb",
+    "internal/geo/settings.go": "3597b80fdb7f7663099e82553d6f35568b480f0a179eed6eb54c59d75165f91c",
+    "internal/geo/settings_test.go": "2bb5295fe0008ebd1b7d97386245cdcb81f1bf846462d73071ee66c516c048d6",
+    "internal/geo/testdata/geo/GeoIP2-Country-Test.mmdb": "193804a14d910a522ad09b6d4824d42eb63f0cd68a3a18416afd8c6a404e89d9",
+    "internal/geo/testdata/geo/GeoLite2-ASN-Test.mmdb": "971de84f39bae250548d7262078450d491370cec7f04bfd4c82ab0232188b6ed",
+    "internal/geo/testdata/geo/LICENSE": "bfee06753068397e716bd0c2b168d0962ee347c2baf6151f22cdbb5dd0e09175",
+    "internal/geo/testdata/geo/SOURCE": "4f0bbe89232dde904715499b33748c071e3cec251e13050b0d207e2960e0ea14"
+  },
+  "closure": 2,
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false,
+    "no_messages": false
+  },
+  "time_zone": {
+    "TZ": null,
+    "localtime": "Asia/Shanghai"
+  },
+  "locale": {
+    "LC_ALL": "",
+    "LC_CTYPE": "en_US.UTF-8",
+    "LC_MESSAGES": "C",
+    "LANG": "C"
+  },
+  "cases": 262,
+  "cases_hash": "4f1818dadc2b52bc",
+  "generated": 262,
+  "dropped": 0,
+  "inapplicable": 0,
+  "explored": [],
+  "sources": true,
+  "runtime": {
+    "program": "go",
+    "version": "go version go1.26.5 darwin/arm64"
+  },
+  "invocation": {
+    "args": [
+      "record",
+      "core/rust/geo-rs",
+      "--inputs",
+      "/tmp/geo_inputs.jsonl"
+    ],
+    "cwd": "../../.."
+  }
+}

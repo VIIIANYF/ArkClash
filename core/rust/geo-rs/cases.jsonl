@@ -1,0 +1,262 @@
+{"args":["HELLO"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["😀"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["trailing."],"fn":"ValidURL","ok":false,"post":true}
+{"args":["﻿bom"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["tab\tseparated"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["a:b:c"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["a😀b😀c  padded  "],"fn":"ValidURL","ok":false,"post":true}
+{"args":["./x/**/*.jsonHello World"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["key_name-1a:b:c"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["ΣΊΣΥΦΟΣ"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["key_name-1"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["abc"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["İstanbul"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["ab"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["  padded  "],"fn":"ValidURL","ok":false,"post":true}
+{"args":["key_name-1日本語のテキスト"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["./x/**/*.json"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["a..b"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["a..bΣΊΣΥΦΟΣ"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["é"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["ns:key.path"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["a😀b😀c"],"fn":"ValidURL","ok":false,"post":true}
+{"args":[""],"fn":"ValidURL","ok":false,"post":true}
+{"args":[":﻿bom"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["emoji 👍🏽 mix"],"fn":"ValidURL","ok":false,"post":true}
+{"args":[".leading  padded  "],"fn":"ValidURL","ok":false,"post":true}
+{"args":["src/a/b.ts"],"fn":"ValidURL","ok":false,"post":true}
+{"args":[".leading"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["{name} has {count} items"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["日本語のテキストa.b.c"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["Hello World😀"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["日本語のテキスト"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["hello{name} has {count} items"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["Hello World"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["hello"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["key_name-1İstanbul"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["a"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["😀abc"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["hello world"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["ünïcödé"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["a.b.c日本語のテキスト"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["line1\nline2é"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["﻿bom😀"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["HELLO:"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["key_name-1HELLO"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["line1\nline2"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["a😀b😀chello"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["a.b.c"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["{name} has {count} itemsabc"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["ΣΊΣΥΦΟΣtab\tseparated"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["straße"],"fn":"ValidURL","ok":false,"post":true}
+{"args":[":"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["Hello World:"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["  padded  😀"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["src/a/b.ts  padded  "],"fn":"ValidURL","ok":false,"post":true}
+{"args":["ΣΊΣΥΦΟΣİstanbul"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["abns:key.path"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["./x/**/*.json./x/**/*.json"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["line1\nline2straße"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["a..bstraße"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["Hello Worldtrailing."],"fn":"ValidURL","ok":false,"post":true}
+{"args":["İstanbula.b.c"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["straßestraße"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["{name} has {count} items./x/**/*.json"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["HELLO{name} has {count} items"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["{name} has {count} itemshello world"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["tab\tseparated  padded  "],"fn":"ValidURL","ok":false,"post":true}
+{"args":["a..ba"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["  padded  ab"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["HELLOkey_name-1"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["hello worldhello world"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["a.b.cΣΊΣΥΦΟΣ"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["ΣΊΣΥΦΟΣkey_name-1"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["﻿bomkey_name-1"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["日本語のテキストtab\tseparated"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["  padded  a😀b😀c"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["😀{name} has {count} items"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["{name} has {count} itemshello"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["İstanbulns:key.path"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["a:b:cİstanbul"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["a:b:chello"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["hello worldstraße"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["abchello world"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["abΣΊΣΥΦΟΣ"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["ΣΊΣΥΦΟΣhello"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["abc😀"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["./x/**/*.jsona😀b😀c"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["abünïcödé"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["ΣΊΣΥΦΟΣsrc/a/b.ts"],"fn":"ValidURL","ok":false,"post":true}
+{"args":[":é"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["a😀b😀c日本語のテキスト"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["ns:key.pathline1\nline2"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["a..bhello"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["emoji 👍🏽 mixa:b:c"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["Hello Worldünïcödé"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["😀a"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["emoji 👍🏽 mix  padded  "],"fn":"ValidURL","ok":false,"post":true}
+{"args":["straßekey_name-1"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["hello worldé"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["é./x/**/*.json"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["  padded  hello world"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["日本語のテキストns:key.path"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["ΣΊΣΥΦΟΣ  padded  "],"fn":"ValidURL","ok":false,"post":true}
+{"args":["akey_name-1"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["  padded    padded  "],"fn":"ValidURL","ok":false,"post":true}
+{"args":["a😀b😀chello world"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["abkey_name-1"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["ns:key.pathsrc/a/b.ts"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["a😀b😀cünïcödé"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["ΣΊΣΥΦΟΣünïcödé"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["a日本語のテキスト"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["a..bsrc/a/b.ts"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["  padded  emoji 👍🏽 mix"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["a:b:cé"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["{name} has {count} itemsa:b:c"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["a.b.cab"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["a.b.cns:key.path"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["hello worlda..b"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["a:b:cline1\nline2"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["hellokey_name-1"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["{name} has {count} itemsHello World"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["abcabc"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["emoji 👍🏽 mix./x/**/*.json"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["İstanbulHello World"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["Hello Worldemoji 👍🏽 mix"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["ünïcödé﻿bom"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["hello.leading"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["İstanbula😀b😀c"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["a:b:ckey_name-1"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["abca.b.c"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["src/a/b.tshello"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["aline1\nline2"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["ünïcödé  padded  "],"fn":"ValidURL","ok":false,"post":true}
+{"args":["HELLOabc"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["Hello Worldhello"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["ΣΊΣΥΦΟΣ.leading"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["key_name-1emoji 👍🏽 mix"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["straßeemoji 👍🏽 mix"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["İstanbulsrc/a/b.ts"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["ΣΊΣΥΦΟΣa:b:c"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["ünïcödétab\tseparated"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["ΣΊΣΥΦΟΣa.b.c"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["HELLO  padded  "],"fn":"ValidURL","ok":false,"post":true}
+{"args":["key_name-1:"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["trailing.日本語のテキスト"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["😀line1\nline2"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["a.b.cabc"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["İstanbulkey_name-1"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["straßesrc/a/b.ts"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["abtab\tseparated"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["😀é"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["a:b:chello world"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["src/a/b.tsünïcödé"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["﻿bomünïcödé"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["a.leading"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["ns:key.pathhello"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["éhello"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["a😀b😀ca..b"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["ünïcödéhello"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["line1\nline2emoji 👍🏽 mix"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["ünïcödéline1\nline2"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["a:b:c.leading"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["helloé"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["a..btrailing."],"fn":"ValidURL","ok":false,"post":true}
+{"args":[":./x/**/*.json"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["日本語のテキストHELLO"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["hello worldtab\tseparated"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["trailing.hello"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["astraße"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["line1\nline2line1\nline2"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["İstanbulline1\nline2"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["ab日本語のテキスト"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["hello worldline1\nline2"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["日本語のテキストhello"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["HELLOé"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["a:b:cünïcödé"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["./x/**/*.jsonΣΊΣΥΦΟΣ"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["ünïcödétrailing."],"fn":"ValidURL","ok":false,"post":true}
+{"args":["straßens:key.path"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["Hello Worldhello world"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["ΣΊΣΥΦΟΣa"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["key_name-1😀"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["trailing.﻿bom"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["emoji 👍🏽 mixstraße"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["hello worldsrc/a/b.ts"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["straßeab"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["tab\tseparatedHELLO"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["a😀b😀ca😀b😀c"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["abctab\tseparated"],"fn":"ValidURL","ok":false,"post":true}
+{"args":[".leading日本語のテキスト"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["src/a/b.tsstraße"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["日本語のテキストa..b"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["emoji 👍🏽 mixa"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["日本語のテキストHello World"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["asrc/a/b.ts"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["key_name-1./x/**/*.json"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["é日本語のテキスト"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["ΣΊΣΥΦΟΣhello world"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["abca:b:c"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["ünïcödéünïcödé"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["héllo wörld"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["👍🏽 thumbs"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["日本語"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["ılık ırmak"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["👨‍👩‍👧 family"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["a b"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["a😀b"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["a²b x½ y①"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["aⅠb Ⅻ"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["a𐐀b 𝐀bc"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["कि ٣٤"],"fn":"ValidURL","ok":false,"post":true}
+{"args":["https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.metadb"],"fn":"ValidURL","ok":true,"post":true,"from":{"source":"inputs","line":1,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["http://example.com/geoip.dat"],"fn":"ValidURL","ok":true,"post":true,"from":{"source":"inputs","line":2,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["HTTP://EXAMPLE.COM/a"],"fn":"ValidURL","ok":true,"post":true,"from":{"source":"inputs","line":3,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["HTTPS://example.com:8443/path/to/file?x=1\u0026y=%zz#frag"],"fn":"ValidURL","ok":true,"post":true,"from":{"source":"inputs","line":4,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["https://example.com/?%zz"],"fn":"ValidURL","ok":true,"post":true,"from":{"source":"inputs","line":5,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["https://example.com/#%zz"],"fn":"ValidURL","ok":false,"post":true,"from":{"source":"inputs","line":6,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["https://example.com/%zz"],"fn":"ValidURL","ok":false,"post":true,"from":{"source":"inputs","line":7,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["https://example.com/a%20b"],"fn":"ValidURL","ok":true,"post":true,"from":{"source":"inputs","line":8,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["https://@example.com/a"],"fn":"ValidURL","ok":false,"post":true,"from":{"source":"inputs","line":9,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["https://user@example.com/a"],"fn":"ValidURL","ok":false,"post":true,"from":{"source":"inputs","line":10,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["https://user:pass@example.com/a"],"fn":"ValidURL","ok":false,"post":true,"from":{"source":"inputs","line":11,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["http:example.com/a"],"fn":"ValidURL","ok":false,"post":true,"from":{"source":"inputs","line":12,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["http://"],"fn":"ValidURL","ok":false,"post":true,"from":{"source":"inputs","line":13,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["http:///a"],"fn":"ValidURL","ok":false,"post":true,"from":{"source":"inputs","line":14,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["https://:8080/a"],"fn":"ValidURL","ok":false,"post":true,"from":{"source":"inputs","line":15,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["https://example.com:/a"],"fn":"ValidURL","ok":true,"post":true,"from":{"source":"inputs","line":16,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["https://example.com:80/a"],"fn":"ValidURL","ok":true,"post":true,"from":{"source":"inputs","line":17,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["https://example.com:999999/a"],"fn":"ValidURL","ok":true,"post":true,"from":{"source":"inputs","line":18,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["https://example.com:abc/a"],"fn":"ValidURL","ok":false,"post":true,"from":{"source":"inputs","line":19,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["https://[::1]/a"],"fn":"ValidURL","ok":true,"post":true,"from":{"source":"inputs","line":20,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["https://[::1]:/a"],"fn":"ValidURL","ok":true,"post":true,"from":{"source":"inputs","line":21,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["https://[::1]:8080/a"],"fn":"ValidURL","ok":true,"post":true,"from":{"source":"inputs","line":22,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["https://[::1]:abc/a"],"fn":"ValidURL","ok":false,"post":true,"from":{"source":"inputs","line":23,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["https://[]/a"],"fn":"ValidURL","ok":false,"post":true,"from":{"source":"inputs","line":24,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["https://[:80]/a"],"fn":"ValidURL","ok":false,"post":true,"from":{"source":"inputs","line":25,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["https://[::1%25eth0]/a"],"fn":"ValidURL","ok":true,"post":true,"from":{"source":"inputs","line":26,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["https://[::1%25%zz]/a"],"fn":"ValidURL","ok":false,"post":true,"from":{"source":"inputs","line":27,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["https://[::1%20]/a"],"fn":"ValidURL","ok":false,"post":true,"from":{"source":"inputs","line":28,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["https://[fe80::1%eth0]/a"],"fn":"ValidURL","ok":false,"post":true,"from":{"source":"inputs","line":29,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["https://exa_mple.com/a"],"fn":"ValidURL","ok":true,"post":true,"from":{"source":"inputs","line":30,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["https://example.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],"fn":"ValidURL","ok":true,"post":true,"from":{"source":"inputs","line":31,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["https://example.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],"fn":"ValidURL","ok":true,"post":true,"from":{"source":"inputs","line":32,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["https://example.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],"fn":"ValidURL","ok":false,"post":true,"from":{"source":"inputs","line":33,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["https://例子.测试/geo.dat"],"fn":"ValidURL","ok":true,"post":true,"from":{"source":"inputs","line":34,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["https://example.com/中文"],"fn":"ValidURL","ok":true,"post":true,"from":{"source":"inputs","line":35,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["https://ex%61mple.com/a"],"fn":"ValidURL","ok":false,"post":true,"from":{"source":"inputs","line":36,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["https://ex%zzmple.com/a"],"fn":"ValidURL","ok":false,"post":true,"from":{"source":"inputs","line":37,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["https://ex\u003cample.com/a"],"fn":"ValidURL","ok":true,"post":true,"from":{"source":"inputs","line":38,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["https://ex\"ample.com/a"],"fn":"ValidURL","ok":true,"post":true,"from":{"source":"inputs","line":39,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["https://ex`ample.com/a"],"fn":"ValidURL","ok":false,"post":true,"from":{"source":"inputs","line":40,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["https://ex{ample}.com/a"],"fn":"ValidURL","ok":false,"post":true,"from":{"source":"inputs","line":41,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["https://ex|ample.com/a"],"fn":"ValidURL","ok":false,"post":true,"from":{"source":"inputs","line":42,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["https://ex^ample.com/a"],"fn":"ValidURL","ok":false,"post":true,"from":{"source":"inputs","line":43,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["https://example.com/a\\b"],"fn":"ValidURL","ok":false,"post":true,"from":{"source":"inputs","line":44,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["https://example.com/a b"],"fn":"ValidURL","ok":false,"post":true,"from":{"source":"inputs","line":45,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["https://example.com/ab"],"fn":"ValidURL","ok":false,"post":true,"from":{"source":"inputs","line":46,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["ftp://example.com/a"],"fn":"ValidURL","ok":false,"post":true,"from":{"source":"inputs","line":47,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":[""],"fn":"ValidURL","ok":false,"post":true,"from":{"source":"inputs","line":48,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["https://[a]b/c"],"fn":"ValidURL","ok":false,"post":true,"from":{"source":"inputs","line":49,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["https://a[b]/c"],"fn":"ValidURL","ok":false,"post":true,"from":{"source":"inputs","line":50,"file":"/tmp/geo_inputs.jsonl"}}
+{"args":["https://a:b:c/d"],"fn":"ValidURL","ok":false,"post":true,"from":{"source":"inputs","line":51,"file":"/tmp/geo_inputs.jsonl"}}
