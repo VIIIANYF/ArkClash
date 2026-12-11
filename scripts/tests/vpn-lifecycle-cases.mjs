@@ -802,6 +802,7 @@ for (const failure of ['stop', 'destroy']) {
     f.instance.onDestroy();
     await assert.rejects(f.instance.cleanupPending);
     assert.equal(f.receipt(), undefined);
+    assert.equal(f.runtime().vpnIntent, 'stopped', '系统销毁扩展时即使清理报错也应复位磁盘连接意图，避免误当崩溃重连');
     assert.ok(f.count('stop') >= 1);
     assert.ok(f.count('destroy') >= 1);
     await f.shutdown();

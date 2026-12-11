@@ -85,6 +85,7 @@ const kits = {
       state.startupStage?.secret === secret ? state.startupStage.stage : undefined,
     readRuntime: async () => state.runtime,
     readRuntimeInstance: async () => state.instance,
+    wasRuntimeStopped: async (_filesDir, secret) => state.receipt !== undefined && state.receipt === secret,
     takeCoreError: async () => undefined,
     readHostEvidence: async () => ({ others: state.active ? 1 : 0, instance: true, receipt: state.receipt !== undefined }),
     writeRuntime: async (_filesDir, runtime) => {
@@ -1422,6 +1423,99 @@ test('打开应用时连接：预热期间用户主动断开时取消自动连�
   await interrupted.setAutoConnect(true);
   assert.equal(interrupted.autoConnect, true);
   assert.equal(state.saved.autoConnect, true);
+});
+
+test('未开启打开应用时连接：划掉应用或重启留下的历史连接意图在冷启动时不自动连接，仅同会话后台回收才恢复', async () => {
+  state.saved.autoConnect = false;
+  // 首次会话连接后进程直接被系统或用户划卡结束：留下 vpnIntent=started 且无停止回执。
+  const firstSession = await connectedConsumers();
+  const prevRuntime = await firstSession.runtime.readRuntime('/fixture');
+  assert.equal(prevRuntime.vpnIntent, 'started');
+  assert.equal(await firstSession.runtime.wasRuntimeStopped('/fixture', prevRuntime.secret), false);
+
+  // 新一次冷启动打开应用（复用同一沙箱文件，旧 VPN 进程已退出），autoConnect 为 false。
+  firstSession.fixture.processes = [{ pid: 41 }];
+  state.commands.length = 0;
+  state.status = warmStatus('boot.cold');
+  const { Connection: ColdConnection } = loadConsumer('../../entry/src/main/ets/client/Connection.ets', {
+    '@kit.AbilityKit': {}, '@kit.BasicServicesKit': {},
+    '@kit.NetworkKit': { connection: {
+      NetBearType: { BEARER_VPN: 4 },
+      async getDefaultNet() { return { netId: 1 }; },
+      async getNetCapabilities() { return { bearerTypes: [1] }; },
+      createNetConnection: () => ({ on() {}, register(done) { done(); }, unregister() {} })
+    } },
+    '../shared/EventLog': eventLog,
+    '@kit.ArkData': { preferences: { getPreferencesSync: () => prefs } },
+    './Controller': {}, './ControllerSocket': { ControllerSocket: class { start() {} stop() {} } },
+    './CoreClient': firstSession.client, './Proxies': { flushProxySelections: async () => {} },
+    './Traffic': { traffic: { reset() {} } }, '../shared/Runtime': firstSession.runtime,
+    './VpnHostBinding': { vpnHostBinding: hostBinding }, './BackgroundKeep': { backgroundKeep: keep },
+    '../shared/GeoResources': geoSettings
+  });
+  const cold = new ColdConnection();
+  cold.restore(firstSession.context);
+  assert.equal(cold.autoConnect, false);
+  cold.observe(firstSession.context, true);
+  await cold.ensureReady(firstSession.context, true);
+  await settle(() => false);
+  assert.equal(cold.coreReady, true);
+  assert.equal(cold.connected, false, '未开启「打开应用时连接」时冷启动不得自动连接');
+  assert.equal(state.commands.some(command => command.url.endsWith('/connect')), false);
+
+  // 同一存活 UI 会话内用户主动连接后退后台（未开后台保活），VPN 进程被系统低内存回收，切回前台应恢复该会话连接。
+  await cold.connect(firstSession.context);
+  assert.equal(cold.connected, true);
+  cold.observe(firstSession.context, false);
+  reclaimHost(firstSession.fixture, 'boot.resumed');
+  hostBinding.listener('boot.cold');
+  state.commands.length = 0;
+  cold.observe(firstSession.context, true);
+  await cold.ensureReady(firstSession.context, true);
+  await settle(() => cold.connected && cold.bootId === 'boot.resumed');
+  assert.equal(cold.connected, true, '同一存活会话后台 VPN 被回收后回前台应恢复连接');
+  assert.equal(keep.wanted, true);
+
+  // 同一存活会话退后台期间若用户在系统设置断开 VPN（留下停止回执或复位了 vpnIntent），切回前台不得重连并应释放保活意图。
+  cold.observe(firstSession.context, false);
+  const activeInst = await firstSession.runtime.readRuntimeInstance('/fixture');
+  await firstSession.runtime.writeRuntimeStopped('/fixture', activeInst.secret, activeInst.instance);
+  firstSession.fixture.processes = [{ pid: 41 }];
+  state.commands.length = 0;
+  state.status = warmStatus('boot.after-system-stop');
+  cold.observe(firstSession.context, true);
+  await cold.ensureReady(firstSession.context, true);
+  await settle(() => false);
+  assert.equal(cold.connected, false, '系统设置断开后回前台不得自动重连');
+  assert.equal(keep.wanted, false, '系统设置断开后回前台应释放保活期望');
+  assert.equal(state.commands.some(command => command.url.endsWith('/connect')), false);
+  cold.observe(firstSession.context, false);
+});
+
+test('宿主已退出或失联时用户主动断开也会落盘清除 vpnIntent，不残留启动意图', async () => {
+  const deadHost = await connectedConsumers();
+  reclaimHost(deadHost.fixture, 'boot.after-dead-disconnect');
+  await deadHost.connection.disconnect(deadHost.context);
+  assert.equal((await deadHost.runtime.readRuntime('/fixture')).vpnIntent, 'stopped');
+  assert.equal(await deadHost.client.hostInterrupted('/fixture'), false);
+
+  const unknownHost = await connectedConsumers();
+  unknownHost.fixture.stopCleans = false;
+  state.status = undefined;
+  assert.equal((await unknownHost.client.readCoreHostStatus(unknownHost.context)).state, 'unknown');
+  // 模拟 stopVpnExtensionAbility 期间扩展由看门狗直接退出进程（进程消失但未写 runtime-stopped.json）
+  let checks = 0;
+  const origProcesses = unknownHost.fixture.processes;
+  unknownHost.fixture.duringQuery = async () => {
+    if (++checks >= 2) {
+      unknownHost.fixture.processes = [{ pid: 41 }];
+    }
+  };
+  await unknownHost.connection.disconnect(unknownHost.context);
+  assert.equal(origProcesses.length, 2);
+  assert.equal(unknownHost.fixture.stops, 1);
+  assert.equal((await unknownHost.runtime.readRuntime('/fixture')).vpnIntent, 'stopped');
+  assert.equal(await unknownHost.client.hostInterrupted('/fixture'), false);
 });
 
 test('内核锁存 vpn_detach_failed 或处于 failed 清理态时，disconnect 升级停止扩展进程以解除死锁', async () => {

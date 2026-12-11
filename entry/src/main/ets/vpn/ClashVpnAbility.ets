@@ -210,10 +210,36 @@ export default class ClashVpnAbility extends VpnExtensionAbility {
       new process.ProcessManager().exit(0);
     };
     const timer = setTimeout(exit, EXIT_FLUSH_MS);
-    flushEventLog().then((): void => {
+    Promise.all<void>([this.clearDestroyIntent(), flushEventLog()]).then((): void => {
+      clearTimeout(timer);
+      exit();
+    }, (): void => {
       clearTimeout(timer);
       exit();
     });
+  }
+
+  // onDestroy 代表系统或用户正式停止扩展（含系统设置断开、其他 VPN 接管），
+  // 即使后续资源释放报错或超时不能写停止回执，也须清除本实例的 started 意图，避免存活 UI 误判为崩溃重连。
+  private async clearDestroyIntent(): Promise<void> {
+    if (this.runtimeSecret === '') {
+      return;
+    }
+    const filesDir = this.context.filesDir;
+    const secret = this.runtimeSecret;
+    try {
+      await withProfileStorage<void>(filesDir, async (): Promise<void> => {
+        const runtime = await readRuntime(filesDir);
+        if (runtime === undefined || runtime.secret !== secret || runtime.vpnIntent === 'stopped') {
+          return;
+        }
+        runtime.vpnIntent = 'stopped';
+        runtime.vpnOperation = newId('vpn.');
+        await writeRuntime(filesDir, runtime);
+      });
+    } catch (_error) {
+      // 销毁阶段写盘失败不阻塞资源回收或看门狗退出。
+    }
   }
 
   private invalidateHost(): void {
@@ -698,6 +724,9 @@ export default class ClashVpnAbility extends VpnExtensionAbility {
         result.errors.push('vpn_destroy_failed');
       }
       await this.observeCleanup(operation, result);
+    }
+    if (forceStopped) {
+      await this.clearDestroyIntent();
     }
     if (this.nativeInitialized) {
       let intent: VpnIntent = 'stopped';
