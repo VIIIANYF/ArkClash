@@ -6,6 +6,8 @@ import HeroSection from '../components/landing/HeroSection.astro';
 import BaselineStrip from '../components/landing/BaselineStrip.astro';
 import BentoFeatures from '../components/landing/BentoFeatures.astro';
 import ArchitectureSection from '../components/landing/ArchitectureSection.astro';
+import CapabilitiesSection from '../components/landing/CapabilitiesSection.astro';
+import DocumentationSection from '../components/landing/DocumentationSection.astro';
 import QuickStartSection from '../components/landing/QuickStartSection.astro';
 import SiteFooter from '../components/landing/SiteFooter.astro';
 
@@ -21,7 +23,7 @@ const pageDesc =
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{pageTitle}</title>
     <meta name="description" content={pageDesc} />
-    <meta name="theme-color" content="#007AFF" />
+    <meta name="theme-color" content="#F1F3F7" />
     <link rel="icon" type="image/png" href={withBase('/favicon.png')} />
     <meta property="og:type" content="website" />
     <meta property="og:title" content={pageTitle} />
@@ -43,13 +45,18 @@ const pageDesc =
   </head>
   <body>
     <SiteHeader />
-    <main>
+    <main id="main" tabindex="-1">
       <HeroSection />
       <BaselineStrip />
       <BentoFeatures />
       <ArchitectureSection />
+      <CapabilitiesSection />
+      <DocumentationSection />
       <QuickStartSection />
     </main>
     <SiteFooter />
+    <script>
+      import '../lib/landing-demo';
+    </script>
   </body>
 </html>

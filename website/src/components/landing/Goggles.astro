@@ -1,0 +1,45 @@
+---
+import { MASK_OUTLINE, MASK_SWOOSH, MASK_NOSE, MASK_WAVE } from '../../lib/mask-paths';
+
+interface Props {
+  id: string;
+}
+
+const { id } = Astro.props;
+const shape = `${id}-shape`;
+const glass = `${id}-glass`;
+const liquid = `${id}-liquid`;
+const rim = `${id}-rim`;
+---
+
+<button class="goggles" type="button" data-connect data-demo-control disabled aria-label="模拟连接" aria-pressed="false">
+  <svg viewBox="0 0 328 132" aria-hidden="true" focusable="false">
+    <defs>
+      <path id={shape} d={MASK_OUTLINE} />
+      <clipPath id={`${id}-clip`}><use href={`#${shape}`} /></clipPath>
+      <linearGradient id={glass} x2="0" y2="1">
+        <stop class="goggles-glass-top" />
+        <stop class="goggles-glass-bottom" offset="1" />
+      </linearGradient>
+      <linearGradient id={liquid} x2="0" y2="1">
+        <stop class="goggles-liquid-top" />
+        <stop class="goggles-liquid-bottom" offset="1" />
+      </linearGradient>
+      <linearGradient id={rim} x2="0" y2="1">
+        <stop class="goggles-rim-dark" />
+        <stop class="goggles-rim-light" offset="1" />
+      </linearGradient>
+    </defs>
+    <use href={`#${shape}`} fill={`url(#${glass})`} />
+    <g clip-path={`url(#${id}-clip)`}>
+      <g class="goggles-liquid">
+        <path class="goggles-wave" d={MASK_WAVE} />
+        <path d="M0 15H328V158H0Z" fill={`url(#${liquid})`} />
+      </g>
+      <use class="goggles-cavity" href={`#${shape}`} fill="none" stroke={`url(#${rim})`} stroke-width="6" />
+      <path class="goggles-swoosh" d={MASK_SWOOSH} transform="translate(16.4 20) scale(.9 .68)" />
+    </g>
+    <use class="goggles-rim" href={`#${shape}`} fill="none" stroke-width="1" />
+    <path class="goggles-nose" d={MASK_NOSE} />
+  </svg>
+</button>

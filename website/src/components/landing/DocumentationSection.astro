@@ -1,0 +1,52 @@
+---
+import { withBase } from '../../lib/paths';
+
+const groups = [
+  { title: '快速开始', links: [
+    ['简介与系统要求', '/getting-started/introduction/'],
+    ['安装与签名', '/getting-started/installation/'],
+    ['首次连接', '/getting-started/first-connection/'],
+  ] },
+  { title: '使用指南', links: [
+    ['订阅与配置', '/guide/profiles/'],
+    ['代理与服务探测', '/guide/proxies/'],
+    ['诊断与 Geo 资源', '/guide/diagnostics-and-geo/'],
+    ['主题外观与备份恢复', '/guide/theme-and-backup/'],
+  ] },
+  { title: '进阶配置', links: [
+    ['覆写机制与优先级', '/advanced/overrides/'],
+    ['JavaScript 覆写脚本', '/advanced/scripts/'],
+    ['附加规则与自定义资源', '/advanced/rules-and-resources/'],
+    ['网络、DNS 与常规设置', '/advanced/network-and-dns/'],
+  ] },
+  { title: '开发与架构', links: [
+    ['从源码构建', '/developer/build-from-source/'],
+    ['系统架构', '/developer/architecture/'],
+    ['鸿蒙平台陷阱与补丁', '/developer/platform-pitfalls/'],
+    ['架构决策记录（ADR）', '/developer/adr/'],
+    ['更新日志', '/developer/changelog/'],
+  ] },
+];
+---
+
+<section id="docs" class="landing-section" aria-labelledby="docs-title">
+  <div class="section-intro">
+    <div>
+      <h2 id="docs-title" class="section-title">文档</h2>
+      <p class="section-copy docs-summary">从安装签名到 QuickJS 覆写，从系统架构到每篇决策记录。</p>
+    </div>
+    <a class="text-link docs-entry" href={withBase('/getting-started/introduction/')}>从这里开始 <span aria-hidden="true">→</span></a>
+  </div>
+  <div class="docs-grid">
+    {groups.map(({ title, links }) => (
+      <article class="docs-card">
+        <h3>{title}</h3>
+        <ul>
+          {links.map(([label, path]) => (
+            <li><a href={withBase(path)}>{label} <span aria-hidden="true">→</span></a></li>
+          ))}
+        </ul>
+      </article>
+    ))}
+  </div>
+</section>
