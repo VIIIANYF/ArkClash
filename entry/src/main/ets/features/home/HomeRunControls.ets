@@ -36,6 +36,7 @@ export function homeRunFailureMessage(message: string | undefined, cleanupPendin
   switch (message) {
     case 'vpn_no_profile': return $r('app.string.dash_vpn_no_profile');
     case 'vpn_authorization_denied': return $r('app.string.dash_vpn_authorization_denied');
+    case 'vpn_already_exists': return $r('app.string.dash_vpn_already_exists');
     case 'vpn_create_failed': return $r('app.string.dash_vpn_create_failed');
     case 'vpn_attach_failed': return $r('app.string.dash_vpn_attach_failed');
     default: return fallback;
