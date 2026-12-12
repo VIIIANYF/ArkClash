@@ -159,7 +159,7 @@ gh run download <运行编号> -R VOD-Studio/ArkClash -n hap-debug
 3. （可选）合入发版 PR 前，在 `docs/releases/v<版本>.md` 写入面向用户的纯文本商店级更新说明（见 `docs/releases/README.md`，不使用表情）。
 4. 审核并合并发版 PR。该提交改动了 `.release-please-manifest.json`，自动触发 `release.yml`：
    - 构建任务以 `fetch-depth: 0` 拉取完整历史并执行 `node scripts/tools/gen-about-data.mjs --strict` 刷新贡献者与开源组件清单，再复用经 SHA-256 校验的 NDK / CLT 工具链下载缓存（`fresh-tools: false`），但**不复用任何编译产物缓存**（`fresh-build: true`），同机干净构建一次 release 模式的未签名包；
-   - 生成 **Draft Release**（`draft: true`），上传 `ArkClash-<版本>-unsigned.hap`、`ArkClash-<版本>-tablet-pc-unsigned.hap`、`SHA256SUMS` 与来源证明；
+   - 生成 **Draft Release**（`draft: true`），上传 `ArkClash-<版本>-ohos-arm64-unsigned.hap`、`ArkClash-<版本>-ohos-tablet-2in1-arm64-unsigned.hap`、`SHA256SUMS` 与来源证明；
    - 发布说明由 `scripts/ci/format-release-notes.py` 自动排版为双层结构：顶部为纯文本「新增功能 / 体验优化 / 问题修复」（优先采用 `docs/releases/v<版本>.md`，否则自动去除英文 scope、commit SHA 链接与内部项），底部以 `<details>` 折叠保留原始技术变更与校验命令；
    - 维护者在 GitHub Releases 页面预览草稿确认无误后，点击 **Publish release** 正式公开并创建 `v<版本>` tag。
 5. 补传或演练：

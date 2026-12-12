@@ -68,8 +68,8 @@
 
 | Package | Target | Notes |
 | :--- | :--- | :--- |
-| `ArkClash-<version>-unsigned.hap` | Phone / Universal | Sign with a matching bundle ID, certificate, and device debug profile (including `USE_FRAUD_APP_PICKER`). |
-| `ArkClash-<version>-tablet-pc-unsigned.hap` | Tablet / PC (`2in1`) | Omits the `phone` declaration and restricted ACL so it can be self-signed without restricted permissions. |
+| `ArkClash-<version>-ohos-arm64-unsigned.hap` | Phone / Universal | Sign with a matching bundle ID, certificate, and device debug profile (including `USE_FRAUD_APP_PICKER`). |
+| `ArkClash-<version>-ohos-tablet-2in1-arm64-unsigned.hap` | Tablet / `2in1` | Omits the `phone` declaration and restricted ACL so it can be self-signed without restricted permissions. |
 
 Verify downloads against the matching `SHA256SUMS` file in each release. See [Signing & Installation](docs/usage.md#安装发布包) for step-by-step instructions.
 

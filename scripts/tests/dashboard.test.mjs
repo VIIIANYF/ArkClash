@@ -291,7 +291,28 @@ try {
     'ArkClash-0.6.5-tablet-pc-unsigned.hap',
     'ArkClash-0.6.5-tablet-pc-debug-signed.hap'
   ]);
+  // 0.7.3 起跨平台命名（ohos-arm64-unsigned / ohos-tablet-2in1-arm64-unsigned）在两类安装包上均正确匹配。
+  const modernTabletCheck = updates.check(updateContext);
+  await flush();
+  respond(requests.at(-1), { tag_name: 'v0.7.3', assets: [
+    { name: 'ArkClash-0.7.3-ohos-arm64-unsigned.hap', digest: `sha256:${digest}`, size: packageBytes.length },
+    { name: 'ArkClash-0.7.3-ohos-tablet-2in1-arm64-unsigned.hap', digest: `sha256:${digest}`, size: packageBytes.length }
+  ] });
+  await modernTabletCheck;
+  assert.deepEqual(plain(updates.release.assets.map((item) => item.name)), [
+    'ArkClash-0.7.3-ohos-tablet-2in1-arm64-unsigned.hap'
+  ]);
   updateDeviceTypes = ['phone', 'tablet', '2in1'];
+  const modernPhoneCheck = updates.check(updateContext);
+  await flush();
+  respond(requests.at(-1), { tag_name: 'v0.7.3', assets: [
+    { name: 'ArkClash-0.7.3-ohos-arm64-unsigned.hap', digest: `sha256:${digest}`, size: packageBytes.length },
+    { name: 'ArkClash-0.7.3-ohos-tablet-2in1-arm64-unsigned.hap', digest: `sha256:${digest}`, size: packageBytes.length }
+  ] });
+  await modernPhoneCheck;
+  assert.deepEqual(plain(updates.release.assets.map((item) => item.name)), [
+    'ArkClash-0.7.3-ohos-arm64-unsigned.hap'
+  ]);
   requests.length = 0;
   timers.clear();
   const runControls = load(path.join(homeSource, 'HomeRunControls.ets'));

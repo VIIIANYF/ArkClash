@@ -123,12 +123,14 @@ function collectReleaseAssets(release: AppReleaseResponse, variants: string[]): 
 
 function releaseAssets(release: AppReleaseResponse, tabletPc: boolean): AppReleaseAsset[] {
   if (tabletPc) {
-    const dedicated = collectReleaseAssets(release, ['tablet-pc-unsigned', 'tablet-pc-debug-signed']);
+    const dedicated = collectReleaseAssets(release, [
+      'ohos-tablet-2in1-arm64-unsigned', 'tablet-pc-unsigned', 'tablet-pc-debug-signed'
+    ]);
     if (dedicated.length > 0) {
       return dedicated;
     }
   }
-  return collectReleaseAssets(release, ['unsigned', 'debug-signed']);
+  return collectReleaseAssets(release, ['ohos-arm64-unsigned', 'unsigned', 'debug-signed']);
 }
 
 // 预发布通道从所有非草稿发布中按 SemVer 选最高版本：避免旧分支稳定热修晚发布时掩盖更高的预发布版，

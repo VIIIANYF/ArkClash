@@ -17,7 +17,7 @@ Release 仅提供未签名包，按下一节完成签名后即可通过 `hdc` �
 
 ### 给未签名 HAP 签名
 
-校验 `ArkClash-<版本>-unsigned.hap`（平板或 PC 推荐下载不含 `phone` 声明与受限 ACL 的 `ArkClash-<版本>-tablet-pc-unsigned.hap`）后，准备调试密钥库（`.p12`）、签名证书（`.cer`）和调试 Profile（`.p7b`）。Profile 需匹配包名 `com.vodstudio.arkclash` 与签名证书，并包含目标设备的 UDID。仅手机通用包需要在受限权限中勾选 `ohos.permission.USE_FRAUD_APP_PICKER`（「从已安装应用选择」用到，缺少时安装会报 `9568289`）；平板/PC 专用包无需勾选受限权限，可在 `2in1` 与平板上直接自签。[华为调试 Profile 指南](https://developer.huawei.com/consumer/cn/doc/App/agc-help-debug-profile-0000002248181278/)
+校验 `ArkClash-<版本>-ohos-arm64-unsigned.hap`（平板或 `2in1` 推荐下载不含 `phone` 声明与受限 ACL 的 `ArkClash-<版本>-ohos-tablet-2in1-arm64-unsigned.hap`）后，准备调试密钥库（`.p12`）、签名证书（`.cer`）和调试 Profile（`.p7b`）。Profile 需匹配包名 `com.vodstudio.arkclash` 与签名证书，并包含目标设备的 UDID。仅通用包需要在受限权限中勾选 `ohos.permission.USE_FRAUD_APP_PICKER`（「从已安装应用选择」用到，缺少时安装会报 `9568289`）；平板/`2in1` 专用包无需勾选受限权限，可在 `2in1` 与平板上直接自签。[华为调试 Profile 指南](https://developer.huawei.com/consumer/cn/doc/App/agc-help-debug-profile-0000002248181278/)
 
 `hap-sign-tool.jar` 位于 `hdc` 同目录下的 `lib/` 中。将示例路径、版本和密钥别名换成实际值，在终端执行并按提示输入密码。[华为命令行签名指南](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-Guides/ide-hmos-command-line-building-app/)
 
@@ -26,7 +26,7 @@ java -jar "/path/to/hap-sign-tool.jar" sign-app \
   -mode localSign -signAlg SHA256withECDSA -compatibleVersion 26 -pwdInputMode 1 \
   -keystoreFile "/path/to/debug.p12" -keyAlias "debugKey" \
   -appCertFile "/path/to/debug.cer" -profileFile "/path/to/debug.p7b" \
-  -inFile "/path/to/ArkClash-<版本>-unsigned.hap" \
+  -inFile "/path/to/ArkClash-<版本>-ohos-arm64-unsigned.hap" \
   -outFile "ArkClash-<版本>-signed.hap"
 ```
 
