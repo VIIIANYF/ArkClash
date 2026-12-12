@@ -1000,6 +1000,14 @@ try {
   assert.equal(coreMemory.corePssSwapBytes, 0);
   const memory = new UiMemoryStats(); await memory.refresh();
   assert.equal(memory.pssSwapBytes, 11 * 1024); assert.equal(memory.rssBytes, 17 * 1024);
+
+  const maskPaths = load(path.join(homeSource, 'DashboardMaskPaths.ets'));
+  assert.equal(maskPaths.MASK_WAVE_WIDTH, maskPaths.MASK_VIEW_WIDTH * 2);
+  assert.equal(maskPaths.MASK_WAVE_HEIGHT, 152, '波浪轮廓须覆盖整块液身高度，避免与液身拼接');
+  assert.ok(maskPaths.MASK_WAVE.startsWith(`M0 ${maskPaths.MASK_WAVE_HEIGHT} L0 8.0 `));
+  assert.ok(maskPaths.MASK_WAVE.includes(` L${maskPaths.MASK_VIEW_WIDTH} 8.0 `));
+  assert.ok(maskPaths.MASK_WAVE.endsWith(` L${maskPaths.MASK_WAVE_WIDTH} 8.0 L${maskPaths.MASK_WAVE_WIDTH} ${maskPaths.MASK_WAVE_HEIGHT}Z`));
+  assert.equal(maskPaths.scalePath('M0 152 L656 152Z', 2), 'M0.00 304.00 L1312.00 304.00Z');
   console.log('dashboard host: defaults, lossless migration, atomic failure, conflict recovery, traffic gaps, cancellation and route isolation passed');
 } finally {
   for (const handle of handles.values()) { await handle.close(); }
