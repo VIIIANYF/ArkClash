@@ -166,8 +166,8 @@ def format_release_notes(tag: str, repo: str, raw_body: str, custom_notes: str |
         "### 校验",
         "",
         "- 文件完整性：`sha256sum -c SHA256SUMS`",
-        f"- 来源证明（通用包）：`gh attestation verify ArkClash-{version}-unsigned.hap -R {repo}`",
-        f"- 来源证明（平板 / PC 专用包）：`gh attestation verify ArkClash-{version}-tablet-pc-unsigned.hap -R {repo}`",
+        f"- 来源证明（通用包）：`gh attestation verify ArkClash-{version}-ohos-arm64-unsigned.hap -R {repo}`",
+        f"- 来源证明（平板 / 2in1 专用包）：`gh attestation verify ArkClash-{version}-ohos-tablet-2in1-arm64-unsigned.hap -R {repo}`",
     ])
     detail_blocks.append(verify_block)
 

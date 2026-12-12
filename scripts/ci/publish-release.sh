@@ -11,11 +11,13 @@ TAG="$2"
 VERSION="${TAG#v}"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 OUT="$ROOT/dist/release"
+MAIN_HAP="ArkClash-${VERSION}-ohos-arm64-unsigned.hap"
+TABLET_HAP="ArkClash-${VERSION}-ohos-tablet-2in1-arm64-unsigned.hap"
 repo="${GITHUB_REPOSITORY:-VOD-Studio/ArkClash}"
 
 upload_prerelease() {
   local previous_tag="$1" release assets file digest remote_digest tag_status
-  local -a files=(./*.hap SHA256SUMS) missing=()
+  local -a files=("$MAIN_HAP" "$TABLET_HAP" SHA256SUMS) missing=()
 
   # 已公开后撤回草稿的版本仍保留 tag，同一编号不能重发。
   tag_status=0
@@ -59,16 +61,16 @@ case "$STEP" in
   prepare)
     rm -rf "$OUT"
     mkdir -p "$OUT"
-    cp "$ROOT/dist/ArkClash-${VERSION}-release-unsigned.hap" "$OUT/ArkClash-${VERSION}-unsigned.hap"
-    cp "$ROOT/dist/ArkClash-${VERSION}-release-tablet-pc-unsigned.hap" "$OUT/ArkClash-${VERSION}-tablet-pc-unsigned.hap"
-    (cd "$OUT" && sha256sum ./*.hap > SHA256SUMS && cat SHA256SUMS)
+    cp "$ROOT/dist/ArkClash-${VERSION}-release-unsigned.hap" "$OUT/$MAIN_HAP"
+    cp "$ROOT/dist/ArkClash-${VERSION}-release-tablet-pc-unsigned.hap" "$OUT/$TABLET_HAP"
+    (cd "$OUT" && sha256sum "$MAIN_HAP" "$TABLET_HAP" > SHA256SUMS && cat SHA256SUMS)
     ;;
   upload|prerelease)
     cd "$OUT"
     if [[ "$STEP" == 'prerelease' ]]; then
       upload_prerelease "$3"
     else
-      gh release upload "$TAG" ./*.hap SHA256SUMS --clobber
+      gh release upload "$TAG" "$MAIN_HAP" "$TABLET_HAP" SHA256SUMS --clobber
     fi
     raw_file="$(mktemp)"
     notes_file="$(mktemp)"

@@ -22,8 +22,8 @@ test('预发布草稿绑定构建提交，只续传缺失文件并拒绝重用�
   const sha = 'a'.repeat(40);
   const tag = 'v0.7.3-beta.1';
   const version = tag.slice(1);
-  const hap = `ArkClash-${version}-unsigned.hap`;
-  const tablet = `ArkClash-${version}-tablet-pc-unsigned.hap`;
+  const hap = `ArkClash-${version}-ohos-arm64-unsigned.hap`;
+  const tablet = `ArkClash-${version}-ohos-tablet-2in1-arm64-unsigned.hap`;
   const script = path.join(scripts, 'publish-release.sh');
   const state = path.join(dir, 'state.json');
   const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, GITHUB_SHA: sha, BETA_STATE: state, GITHUB_STEP_SUMMARY: '' };
@@ -65,6 +65,12 @@ if (args[0] === 'api') {
     save({ assets: [], uploads: [] });
     assert.equal(run(['prepare', tag]).status, 0);
 
+    const shaLines = readFileSync(path.join(dir, 'dist', 'release', 'SHA256SUMS'), 'utf8').trim().split('\n');
+    assert.equal(shaLines.length, 2);
+    assert.ok(shaLines[0].endsWith(`  ${hap}`), 'SHA256SUMS 应将通用主包排在第一位');
+    assert.ok(shaLines[1].endsWith(`  ${tablet}`), 'SHA256SUMS 应将平板/2in1 专用包排在第二位');
+    assert.ok(hap.toLowerCase() < tablet.toLowerCase(), '主包文件名按字母序须排在平板/2in1 专用包之前');
+
     const publish = ['prerelease', tag, 'v0.7.2'];
     const first = run(publish);
     assert.equal(first.status, 0, first.stderr);
@@ -72,12 +78,12 @@ if (args[0] === 'api') {
     assert.ok(draft.create.includes('--draft') && draft.create.includes('--prerelease') && draft.create.includes('--latest=false'));
     assert.equal(draft.release.targetCommitish, sha);
     assert.equal(draft.create.at(-1), 'v0.7.2');
-    assert.deepEqual(draft.uploads, [[`./${tablet}`, `./${hap}`, 'SHA256SUMS']]);
+    assert.deepEqual(draft.uploads, [[hap, tablet, 'SHA256SUMS']]);
 
     draft.assets = [{ name: hap, digest: `sha256:${createHash('sha256').update('default').digest('hex')}` }];
     save(draft);
     assert.equal(run(publish).status, 0);
-    assert.deepEqual(load().uploads.at(-1), [`./${tablet}`, 'SHA256SUMS']);
+    assert.deepEqual(load().uploads.at(-1), [tablet, 'SHA256SUMS']);
 
     draft.assets[0].digest = 'sha256:mismatch';
     save(draft);
@@ -236,8 +242,8 @@ test('format-release-notes.py 自动清洗 scope、SHA 链接、内部项与重�
   // 底部折叠保留完整技术变更与两个未签名包校验命令。
   assert.match(out, /<summary>完整技术变更与校验方式<\/summary>/);
   assert.match(out, /toolchain/);
-  assert.match(out, /ArkClash-0\.7\.0-unsigned\.hap/);
-  assert.match(out, /ArkClash-0\.7\.0-tablet-pc-unsigned\.hap/);
+  assert.match(out, /ArkClash-0\.7\.0-ohos-arm64-unsigned\.hap/);
+  assert.match(out, /ArkClash-0\.7\.0-ohos-tablet-2in1-arm64-unsigned\.hap/);
   assert.doesNotMatch(out, /debug-signed/);
 
   // 幂等：重复执行不二次嵌套。
