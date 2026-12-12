@@ -12,8 +12,9 @@ const SHAKE_DELAY = 150;
 // 失败描边闪红时长，略长于延迟加晃动总耗时，结束后回到常态描边。
 const FAILED_RIM_MS = 750;
 // 液体容器高 152（设计坐标），未连接沉到眼罩下方，连接中半满，已连接把波浪推出上沿。
-const LIQUID_HEIGHT = 152;
+const LIQUID_HEIGHT = MASK_WAVE_HEIGHT;
 const LIQUID_BODY_TOP = 15;
+const LIQUID_GRADIENT_START = LIQUID_BODY_TOP / LIQUID_HEIGHT;
 const LIQUID_OFF = 152;
 const LIQUID_BUSY = 64;
 const LIQUID_ON = -19;
@@ -37,31 +38,34 @@ const ENTER_NOSE_DELAY = 500;
 // 波浪匀速平移，60 帧已经顺滑；不限帧时首页静止着也按 120Hz 一直重画。
 const WAVE_FRAME_RATE: ExpectedFrameRateRange = { min: 0, max: 60, expected: 60 };
 
-/** 液面波浪：每个实例只按一种速度循环，速度变化时由父组件换实例，避免改写进行中的无限动画。 */
+/** 液面与液身：单一渐变节点按完整波浪轮廓裁剪，避免半透明时波浪与液身重叠出横线；速度变化时由父组件换实例。 */
 @ComponentV2
 struct MaskWave {
   @Param duration: number = 0;
   @Param unit: number = 1;
   @Param commands: string = '';
-  @Param color: ResourceColor = Color.Transparent;
+  @Param topColor: ResourceColor = Color.Transparent;
+  @Param bottomColor: ResourceColor = Color.Transparent;
   @Local private looping: boolean = false;
 
   build() {
-    Path()
-      .commands(this.commands)
-      .fill(this.color)
-      .strokeWidth(0)
+    Column()
       .width(MASK_WAVE_WIDTH * this.unit)
       .height(MASK_WAVE_HEIGHT * this.unit)
+      .linearGradient({
+        angle: 180,
+        colors: [[this.topColor, 0], [this.topColor, LIQUID_GRADIENT_START], [this.bottomColor, 1]]
+      })
+      .clipShape(new PathShape({ commands: this.commands }))
       .translate({ x: this.looping ? -MASK_VIEW_WIDTH * this.unit : 0 })
-    .animation({
-      duration: this.looping ? this.duration : 0,
-      curve: Curve.Linear,
-      iterations: this.looping ? -1 : 1,
-      expectedFrameRateRange: WAVE_FRAME_RATE
-    })
-    .onAppear((): void => { this.looping = this.duration > 0; })
-    .onDisAppear((): void => { this.looping = false; })
+      .animation({
+        duration: this.looping ? this.duration : 0,
+        curve: Curve.Linear,
+        iterations: this.looping ? -1 : 1,
+        expectedFrameRateRange: WAVE_FRAME_RATE
+      })
+      .onAppear((): void => { this.looping = this.duration > 0; })
+      .onDisAppear((): void => { this.looping = false; })
   }
 }
 
@@ -163,7 +167,7 @@ export struct DashboardMask {
   }
 
   // 与连接状态无关的配色单独缓存：连接切换时，只读这些颜色的节点（凹槽底、外沿、刻痕、液体、笔触）不重算，
-  // 其中凹槽和笔触各带一个 PathShape 裁剪，重算一次就要重建一遍裁剪路径。
+  // 其中凹槽、液体和笔触各带一个 PathShape 裁剪，重算一次就要重建一遍裁剪路径。
   @Computed
   get base(): MaskColors {
     return maskColors(this.appStyle.palette.brand, this.appStyle.isDark);
@@ -192,11 +196,20 @@ export struct DashboardMask {
   @Builder
   Wave() {
     if (this.waveDuration() === 1400) {
-      MaskWave({ duration: 1400, unit: this.unit(), commands: this.wavePath, color: this.base.liquidTop })
+      MaskWave({
+        duration: 1400, unit: this.unit(), commands: this.wavePath,
+        topColor: this.base.liquidTop, bottomColor: this.base.liquidBottom
+      })
     } else if (this.waveDuration() === 2400) {
-      MaskWave({ duration: 2400, unit: this.unit(), commands: this.wavePath, color: this.base.liquidTop })
+      MaskWave({
+        duration: 2400, unit: this.unit(), commands: this.wavePath,
+        topColor: this.base.liquidTop, bottomColor: this.base.liquidBottom
+      })
     } else {
-      MaskWave({ duration: 0, unit: this.unit(), commands: this.wavePath, color: this.base.liquidTop })
+      MaskWave({
+        duration: 0, unit: this.unit(), commands: this.wavePath,
+        topColor: this.base.liquidTop, bottomColor: this.base.liquidBottom
+      })
     }
   }
 
@@ -204,24 +217,18 @@ export struct DashboardMask {
   Liquid() {
     Stack({ alignContent: Alignment.TopStart }) {
       this.Wave()
-      Stack() {
-        // 液体中下部一团柔光，让液面有厚度
-        Column()
-          .width(this.maskWidth * 0.84)
-          .height(this.maskWidth * 0.84)
-          .radialGradient({
-            center: ['50%', '50%'],
-            radius: this.maskWidth * 0.42,
-            colors: [[this.base.liquidGlow, 0], [clearColor(this.base.liquidGlow), 0.7]]
-          })
-          .scale({ y: (LIQUID_HEIGHT - LIQUID_BODY_TOP) * this.unit() * 0.49 / (this.maskWidth * 0.42) })
-          .position({ x: this.maskWidth * 0.08,
-            y: (LIQUID_HEIGHT - LIQUID_BODY_TOP) * this.unit() * 0.75 - this.maskWidth * 0.42 })
-      }
-      .width('100%')
-      .height((LIQUID_HEIGHT - LIQUID_BODY_TOP) * this.unit())
-      .margin({ top: LIQUID_BODY_TOP * this.unit() })
-      .linearGradient({ angle: 180, colors: [[this.base.liquidTop, 0], [this.base.liquidBottom, 1]] })
+      // 液体中下部一团柔光，让液面有厚度；区域在液身下段，不触碰波浪沿。
+      Column()
+        .width(this.maskWidth * 0.84)
+        .height(this.maskWidth * 0.84)
+        .radialGradient({
+          center: ['50%', '50%'],
+          radius: this.maskWidth * 0.42,
+          colors: [[this.base.liquidGlow, 0], [clearColor(this.base.liquidGlow), 0.7]]
+        })
+        .scale({ y: (LIQUID_HEIGHT - LIQUID_BODY_TOP) * this.unit() * 0.49 / (this.maskWidth * 0.42) })
+        .position({ x: this.maskWidth * 0.08,
+          y: LIQUID_BODY_TOP * this.unit() + (LIQUID_HEIGHT - LIQUID_BODY_TOP) * this.unit() * 0.75 - this.maskWidth * 0.42 })
     }
     .width(this.maskWidth)
     .height(LIQUID_HEIGHT * this.unit())
