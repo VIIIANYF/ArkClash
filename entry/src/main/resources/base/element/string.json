@@ -1089,6 +1089,10 @@
       "value": "VPN permission was denied. Tap Connect to request it again."
     },
     {
+      "name": "dash_vpn_already_exists",
+      "value": "Another VPN is active. Disconnect it first, then try again."
+    },
+    {
       "name": "dash_vpn_create_failed",
       "value": "Couldn’t create the VPN. Tap Connect to retry."
     },

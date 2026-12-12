@@ -1069,6 +1069,10 @@
       "value": "VPN 授权未通过，点击连接可重新授权"
     },
     {
+      "name": "dash_vpn_already_exists",
+      "value": "已有其他 VPN 正在运行，请先断开后再连接"
+    },
+    {
       "name": "dash_vpn_create_failed",
       "value": "创建 VPN 失败，点击连接可重试"
     },

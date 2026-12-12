@@ -29,6 +29,9 @@ const TAG = 'ClashVpnAbility';
 
 const FAMILY_IPV4 = 1;
 const FAMILY_IPV6 = 2;
+// 鸿蒙 NetworkVpnService 错误码（@ohos.net.vpnExtension.d.ts）：2203002 为已有激活 VPN，2200002 在非创建者 destroy 时返回。
+const VPN_ERROR_OPERATION_FAILED = 2200002;
+const VPN_ERROR_ALREADY_EXISTS = 2203002;
 // 内核就绪后再补齐其他配置的 rule-provider，不和启动抢资源。
 const PREFETCH_DELAY_MS = 10000;
 // UI 发出停止后最多等 5 秒确认宿主退出（CoreClient.stopRuntimeResources）。清理超过这个时间多半卡在
@@ -91,6 +94,17 @@ class HostBinding extends rpc.RemoteObject {
 interface VpnCleanupResult {
   errors: string[];
   canceled?: VpnCommandError;
+}
+
+class PlatformVpnError extends Error {
+  readonly code: number;
+  readonly commandError: VpnCommandError;
+
+  constructor(message: string, code: number, commandError: VpnCommandError) {
+    super(message);
+    this.code = code;
+    this.commandError = commandError;
+  }
 }
 
 export default class ClashVpnAbility extends VpnExtensionAbility {
@@ -566,8 +580,7 @@ export default class ClashVpnAbility extends VpnExtensionAbility {
       const network = normalizeVpnNetworkSettings(runtime.network ?? defaults, this.context.applicationInfo.name, true);
       const config = this.vpnConfig(network);
       phase = 'vpn_create_failed';
-      this.platformNeedsCleanup = true;
-      const tunFd = await connection.create(config);
+      const tunFd = await this.createPlatformVpn(connection, config, operation);
       this.vpnCreated = true;
       await this.checkOperation(operation);
       phase = 'vpn_state_failed';
@@ -590,19 +603,62 @@ export default class ClashVpnAbility extends VpnExtensionAbility {
       }
       return ready;
     } catch (error) {
+      const platformError = error instanceof PlatformVpnError ? error : undefined;
       const message = (error as Error).message;
-      const code = (error as BusinessError).code;
+      const code = platformError !== undefined ? platformError.code : (error as BusinessError).code;
       logEvent('warning', 'vpn_tun_failed', { run: this.run, msg: message,
         kv: { 'phase': phase, 'code': typeof code === 'number' ? code : -1 } });
       const nativeConflict = phase === 'vpn_attach_failed' &&
         (message === 'conflict' || message === 'stale_attach_identity');
-      const failure = error instanceof VpnCommandError ? error :
-        new VpnCommandError(nativeConflict ? 409 : 500, nativeConflict ? 'conflict' : phase);
+      const failure = platformError !== undefined ? platformError.commandError :
+        (error instanceof VpnCommandError ? error :
+          new VpnCommandError(nativeConflict ? 409 : 500, nativeConflict ? 'conflict' : phase));
       const cleanup = await this.cleanupForwarding(operation);
       if (cleanup.errors.length !== 0) {
         throw new VpnCommandError(500, `${failure.message};${cleanup.errors.join(';')}`);
       }
       throw cleanup.canceled ?? failure;
+    }
+  }
+
+  private async createPlatformVpn(connection: vpnExtension.VpnConnection, config: vpnExtension.VpnConfig,
+    operation: VpnQueuedOperation): Promise<number> {
+    this.platformNeedsCleanup = true;
+    try {
+      return await connection.create(config);
+    } catch (error) {
+      if ((error as BusinessError).code !== VPN_ERROR_ALREADY_EXISTS) {
+        throw error as Error;
+      }
+      // 2203002 在系统创建新 TUN 前即被拦截：先尝试清理本应用可能残留的 VPN 并重试一次；
+      // 仍报 2203002 或 destroy 因非本应用 VPN 返回 2200002 时确认他方占用，不滞留清理标志。
+      const firstMessage = (error as Error).message;
+      this.platformNeedsCleanup = false;
+      await this.checkOperation(operation);
+      try {
+        await connection.destroy();
+      } catch (destroyError) {
+        if ((destroyError as BusinessError).code === VPN_ERROR_OPERATION_FAILED) {
+          throw new PlatformVpnError(firstMessage, VPN_ERROR_ALREADY_EXISTS,
+            new VpnCommandError(409, 'vpn_already_exists'));
+        }
+        this.platformNeedsCleanup = true;
+        throw destroyError as Error;
+      }
+      await this.checkOperation(operation);
+      this.platformNeedsCleanup = true;
+      try {
+        const recoveredFd = await connection.create(config);
+        hilog.warn(DOMAIN, TAG, 'recovered residual VPN before create');
+        return recoveredFd;
+      } catch (retryError) {
+        if ((retryError as BusinessError).code === VPN_ERROR_ALREADY_EXISTS) {
+          this.platformNeedsCleanup = false;
+          throw new PlatformVpnError((retryError as Error).message, VPN_ERROR_ALREADY_EXISTS,
+            new VpnCommandError(409, 'vpn_already_exists'));
+        }
+        throw retryError as Error;
+      }
     }
   }
 

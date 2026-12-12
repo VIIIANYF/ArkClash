@@ -326,6 +326,10 @@ try {
   assert.equal(runControls.homeRunFailureMessage('vpn_no_profile', false, fallback), 'app.string.dash_vpn_no_profile');
   assert.equal(runControls.homeRunFailureMessage('vpn_authorization_denied', false, fallback),
     'app.string.dash_vpn_authorization_denied');
+  assert.equal(runControls.homeRunFailureMessage('vpn_already_exists', false, fallback),
+    'app.string.dash_vpn_already_exists');
+  assert.equal(runControls.homeRunFailureMessage('vpn_already_exists', true, fallback),
+    'app.string.dash_cleanup_required');
   assert.equal(runControls.homeRunFailureMessage('vpn_create_failed', false, fallback),
     'app.string.dash_vpn_create_failed');
   assert.equal(runControls.homeRunFailureMessage('vpn_attach_failed', false, fallback),
