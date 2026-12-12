@@ -251,9 +251,11 @@ function fixture(t, { empty = false, historicalIntent = 'stopped' } = {}) {
     get platformCreated() { return platformCreated; },
     runtime,
     intent(intent, operationId) { json(runtimePath, { ...runtime(), vpnIntent: intent, vpnOperation: operationId }); },
-    fail(name, message = `fixture ${name} failure`) {
+    fail(name, message = `fixture ${name} failure`, code = undefined) {
       if (!failures.has(name)) failures.set(name, []);
-      failures.get(name).push(new Error(message));
+      const error = new Error(message);
+      if (code !== undefined) error.code = code;
+      failures.get(name).push(error);
     },
     hold(name) {
       assert.equal(holds.has(name), false, `duplicate fixture gate ${name}`);
@@ -922,4 +924,85 @@ test('正常销毁在看门狗之前完成清理，写停止回执且不结束�
   assert.ok(f.receipt());
   const names = f.events().map(event => event.ev);
   assert.ok(names.includes('vpn_core_ready') && names.includes('vpn_cleanup_done'), names.join(','));
+});
+
+test('create报2203002且属于本应用残留时，自动销毁并重试一次可恢复连接', async t => {
+  const f = fixture(t);
+  await f.warm();
+  f.fail('create', 'VPN exist already, please execute destroy first', 2203002);
+  await connect(f, 'recover-residual');
+  assert.equal(f.count('create'), 2);
+  assert.equal(f.count('destroy'), 1);
+  assert.equal(f.count('attachTun'), 1);
+});
+
+test('create报2203002且destroy后仍冲突时返回vpn_already_exists，不滞留清理态且后续可重连', async t => {
+  const f = fixture(t);
+  await f.warm();
+  f.fail('create', 'VPN exist already, please execute destroy first', 2203002);
+  f.fail('create', 'VPN exist already, please execute destroy first', 2203002);
+  const reply = await f.request('connect', 'other-vpn-active').result;
+  assert.equal(reply.status, 409);
+  assert.equal(reply.body.message, 'vpn_already_exists');
+  assert.equal(f.count('create'), 2);
+  assert.equal(f.count('destroy'), 1);
+  assert.equal(f.count('attachTun'), 0);
+  assertWarm(f);
+  assert.equal(f.runtime().vpnIntent, 'stopped');
+  const tunFailed = f.events().find(event => event.ev === 'vpn_tun_failed');
+  assert.ok(tunFailed);
+  assert.equal(tunFailed.kv.phase, 'vpn_create_failed');
+  assert.equal(tunFailed.kv.code, 2203002);
+  await connect(f, 'after-other-vpn-stopped');
+});
+
+test('create报2203002且destroy返回2200002时确认为他方VPN占用，不锁死为待清理态', async t => {
+  const f = fixture(t);
+  await f.warm();
+  f.fail('create', 'VPN exist already, please execute destroy first', 2203002);
+  f.fail('destroy', 'Operation failed', 2200002);
+  const reply = await f.request('connect', 'other-vpn-destroy-denied').result;
+  assert.equal(reply.status, 409);
+  assert.equal(reply.body.message, 'vpn_already_exists');
+  assert.equal(f.count('create'), 1);
+  assert.equal(f.count('destroy'), 1);
+  assert.equal(f.count('attachTun'), 0);
+  assertWarm(f);
+  assert.equal(f.runtime().vpnIntent, 'stopped');
+  const tunFailed = f.events().find(event => event.ev === 'vpn_tun_failed');
+  assert.ok(tunFailed);
+  assert.equal(tunFailed.kv.code, 2203002);
+  await connect(f, 'retry-after-other-vpn');
+});
+
+test('create报2203002且destroy返回2200003内部错误时保留待清理态，重试停止后可恢复', async t => {
+  const f = fixture(t);
+  await f.warm();
+  f.fail('create', 'VPN exist already, please execute destroy first', 2203002);
+  f.fail('destroy', 'System internal error', 2200003);
+  f.fail('destroy', 'System internal error', 2200003);
+  const reply = await f.request('connect', 'residual-destroy-internal-error').result;
+  assert.equal(reply.status, 500);
+  assert.equal(reply.body.message, 'vpn_create_failed;vpn_destroy_failed');
+  assert.equal(f.snapshot().forward, 'failed');
+  assert.equal(f.runtime().vpnIntent, 'started');
+  assert.equal((await f.request('disconnect', 'retry-stop-cleanup').result).status, 200);
+  assertWarm(f);
+  await connect(f, 'connect-after-cleanup');
+});
+
+test('2203002自恢复destroy期间收到新连接，旧请求返回409且不覆盖新连接意图', async t => {
+  const f = fixture(t);
+  await f.warm();
+  f.fail('create', 'VPN exist already, please execute destroy first', 2203002);
+  const cleanup = f.hold('destroy');
+  const first = f.request('connect', 'old-2203002');
+  await cleanup.entered;
+  const second = f.request('connect', 'new-connect-during-2203002');
+  cleanup.release();
+  assert.equal((await first.result).status, 409);
+  assert.equal((await second.result).status, 200);
+  assertConnected(f);
+  assert.equal(f.runtime().vpnIntent, 'started');
+  assert.equal(f.runtime().vpnOperation, 'new-connect-during-2203002');
 });
