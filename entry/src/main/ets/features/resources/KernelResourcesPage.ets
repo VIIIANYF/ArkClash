@@ -4,7 +4,7 @@ import { pasteboard } from '@kit.BasicServicesKit';
 import { Connection, connection } from '../../client/Connection';
 import { GeneralSettingsState, generalSettingsState } from '../../client/GeneralSettings';
 import {
-  diagnosticHeader, DiagnosticState, exportDiagnostics, LogRecord, redactLogRecord
+  diagnosticHeader, DiagnosticState, exportDiagnostics, fetchDiagnosticLogSnapshot, LogRecord, redactLogRecord
 } from '../../client/Logs';
 import { ObjectActionSheet, SheetActionItem, SheetObjectHeader } from '../../components/ActionSheet';
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
@@ -541,8 +541,10 @@ export struct KernelResourcesPage {
           frame: crash.frame,
           text: redactDiagnosticLines(crash.text)
         } : crash);
-      const emptyLogs: LogRecord[] = [];
-      const coreLogs = redact ? emptyLogs.map(redactLogRecord) : emptyLogs;
+      const snapshot = this.conn.coreReady && this.general.saved.captureLogs
+        ? await fetchDiagnosticLogSnapshot(ctx.filesDir, this.conn.bootId)
+        : [];
+      const coreLogs = redact ? snapshot.map(redactLogRecord) : snapshot;
       if (await exportDiagnostics(ctx, header, redact ? events.map(redactAppEvent) : events, coreLogs, crashes)) {
         this.toast($r('app.string.logs_exported'));
       }

@@ -84,6 +84,44 @@ export function logStream(bootId: string, onFrame: (frame: LogFrame) => void,
   return socket;
 }
 
+/** 一次性拉取当前运行核心缓冲的内核日志快照；用于未保持日志页订阅时的诊断导出。 */
+export function fetchDiagnosticLogSnapshot(filesDir: string, bootId: string,
+  timeoutMs: number = 1500): Promise<LogRecord[]> {
+  if (filesDir === '' || bootId.trim() === '') {
+    return Promise.resolve([]);
+  }
+  return new Promise<LogRecord[]>((resolve: (logs: LogRecord[]) => void): void => {
+    let settled = false;
+    let timer = -1;
+    let socket: ControllerSocket | undefined = undefined;
+    const finish = (logs: LogRecord[]): void => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      if (timer !== -1) {
+        clearTimeout(timer);
+        timer = -1;
+      }
+      socket?.stop();
+      resolve(logs);
+    };
+    socket = logStream(bootId, (frame: LogFrame): void => {
+      if (frame.kind === 'snapshot' || frame.kind === 'reset') {
+        finish(frame.logs.slice());
+      }
+    }, (state: ControllerSocketState): void => {
+      if (state === 'failed' || state === 'closed' || state === 'retrying') {
+        finish([]);
+      }
+    });
+    timer = setTimeout((): void => {
+      finish([]);
+    }, timeoutMs);
+    socket.start(filesDir);
+  });
+}
+
 export async function clearDiagnosticLogs(filesDir: string, bootId: string): Promise<void> {
   if (filesDir === '' || bootId.trim() === '') {
     throw new Error('diagnostics_invalid_request');
