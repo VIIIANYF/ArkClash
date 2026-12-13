@@ -72,11 +72,22 @@ function validListen(text: string): boolean {
     return true;
   }
   const match = /^([^:\s/?#@]*|\[[0-9a-fA-F:.]+\]):(\d{1,5})$/.exec(text);
-  if (match === null || text.length > 320 || Number(match[2]) < 1 || Number(match[2]) > 65535) {
+  if (match === null || text.length > 320 || !/^[1-9]\d{3,4}$/.test(match[2])) {
+    return false;
+  }
+  const port = Number(match[2]);
+  if (port < 1024 || port > 65535) {
+    return false;
+  }
+  const host = match[1];
+  if (host === '' || host === 'localhost' || ipv4Literal(host)) {
+    return true;
+  }
+  if (!host.startsWith('[')) {
     return false;
   }
   try {
-    return match[1] === '' || url.URL.parseURL(`http://${match[1]}`).hostname !== '';
+    return url.URL.parseURL(`http://${host}`).hostname.startsWith('[');
   } catch (_error) {
     return false;
   }

@@ -258,15 +258,17 @@
 +}
 --- a/dns/server.go
 +++ b/dns/server.go
-@@ -3,6 +3,7 @@
+@@ -3,6 +3,9 @@
  import (
  	"context"
++	"errors"
++	"fmt"
  	"net"
-+ "sync"
++	"sync"
  
  	"github.com/metacubex/mihomo/common/sockopt"
  	"github.com/metacubex/mihomo/component/resolver"
-@@ -13,14 +14,18 @@
+@@ -13,14 +16,18 @@
  )
  
  var (
@@ -287,7 +289,7 @@
  	tcpServer *D.Server
  	udpServer *D.Server
  }
-@@ -32,7 +37,10 @@
+@@ -32,7 +39,10 @@
  
  // ServeDNS implement D.Handler ServeDNS
  func (s serverHandler) ServeDNS(w D.ResponseWriter, r *D.Msg) {
@@ -299,7 +301,7 @@
  	if err != nil {
  		m := new(D.Msg)
  		m.SetRcode(r, D.RcodeServerFailure)
-@@ -58,73 +66,55 @@
+@@ -58,73 +68,62 @@
  }
  
  func (s *Server) SetService(service resolver.Service) {
@@ -324,33 +326,40 @@
 + if err := arkClashCloseServer(); err != nil { log.Errorln("DNS cleanup failed: %s", err); return }
 + server = &Server{service: service}
 + address = ""
++ arkClashDNSListenError = nil
 + if addr == "" || lc == nil || service == nil { return }
 + _, port, err := net.SplitHostPort(addr)
-+ if port == "0" || port == "" || err != nil { return }
++ if port == "0" || port == "" || err != nil { if err != nil { arkClashDNSListenError = err } else { arkClashDNSListenError = fmt.Errorf("invalid dns listen address %q", addr) }; return }
 + address = addr
++ var listenErrs []error
 + p, err := lc.ListenPacket(context.Background(), "udp", addr)
 + if err != nil {
++  listenErrs = append(listenErrs, fmt.Errorf("udp: %w", err))
 +  log.Errorln("Start DNS server(UDP) error: %s", err)
 + } else {
 +  if err := sockopt.UDPReuseaddr(p); err != nil { log.Warnln("Failed to Reuse UDP Address: %s", err) }
 +  ready, done := make(chan struct{}), make(chan struct{})
++  var serveErr error
 +  p = &arkClashPacketConn{PacketConn: p}
 +  ds := &D.Server{Addr: addr, PacketConn: p, Handler: server.UDPHandler(), NotifyStartedFunc: func() { close(ready) }}
 +  server.udpServer, server.udpDone = ds, done
-+  go func() { defer close(done); _ = ds.ActivateAndServe() }()
-+  select { case <-ready: case <-done: if err := p.Close(); err != nil { arkClashDNSError = err } else { server.udpServer = nil } }
++  go func() { defer close(done); serveErr = ds.ActivateAndServe() }()
++  select { case <-ready: case <-done: if serveErr != nil { listenErrs = append(listenErrs, fmt.Errorf("udp: %w", serveErr)) }; if err := p.Close(); err != nil { arkClashDNSError = err } else { server.udpServer = nil } }
 + }
 + l, err := lc.Listen(context.Background(), "tcp", addr)
 + if err != nil {
++  listenErrs = append(listenErrs, fmt.Errorf("tcp: %w", err))
 +  log.Errorln("Start DNS server(TCP) error: %s", err)
 + } else {
 +  ready, done := make(chan struct{}), make(chan struct{})
++  var serveErr error
 +  l = &arkClashListener{Listener: l}
 +  ds := &D.Server{Addr: addr, Listener: l, Handler: server.TCPHandler(), NotifyStartedFunc: func() { close(ready) }}
 +  server.tcpServer, server.tcpDone = ds, done
-+  go func() { defer close(done); _ = ds.ActivateAndServe() }()
-+  select { case <-ready: case <-done: if err := l.Close(); err != nil { arkClashDNSError = err } else { server.tcpServer = nil } }
++  go func() { defer close(done); serveErr = ds.ActivateAndServe() }()
++  select { case <-ready: case <-done: if serveErr != nil { listenErrs = append(listenErrs, fmt.Errorf("tcp: %w", serveErr)) }; if err := l.Close(); err != nil { arkClashDNSError = err } else { server.tcpServer = nil } }
 + }
++ arkClashDNSListenError = errors.Join(listenErrs...)
 +}
  
 -	if server.tcpServer != nil {
@@ -422,7 +431,7 @@
  }
 --- /dev/null
 +++ b/dns/arkclash.go
-@@ -0,0 +1,53 @@
+@@ -0,0 +1,60 @@
 +package dns
 +
 +import (
@@ -452,6 +461,7 @@
 +}
 +
 +var arkClashDNSError error
++var arkClashDNSListenError error
 +
 +func arkClashCloseServer() error {
 + if arkClashDNSError != nil { return arkClashDNSError }
@@ -467,7 +477,7 @@
 +  if err != nil { errs = append(errs, err) } else { server.udpServer = nil }
 + }
 + arkClashDNSError = errors.Join(errs...)
-+ if arkClashDNSError == nil { address = "" }
++ if arkClashDNSError == nil { address = ""; arkClashDNSListenError = nil }
 + return arkClashDNSError
 +}
 +
@@ -475,4 +485,10 @@
 + serverMu.Lock()
 + defer serverMu.Unlock()
 + return arkClashCloseServer()
++}
++
++func ArkClashLastListenError() error {
++ serverMu.Lock()
++ defer serverMu.Unlock()
++ return arkClashDNSListenError
 +}

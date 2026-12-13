@@ -56,7 +56,7 @@ func (tx *stateTx) CommitSettingsFile(next corecfg.StartOptions, path string, va
 		if err != nil {
 			return corecfg.ErrSettingsInvalid
 		}
-		if e.tun != nil && !e.dnsListenerAvailableLocked(nextInbound.dnsListen, nextInbound.dnsMark) {
+		if e.tun != nil && nextInbound.dnsListenExplicit && !e.dnsListenerAvailableLocked(nextInbound.dnsListen, nextInbound.dnsMark) {
 			return corecfg.ErrSettingsListen
 		}
 	}
@@ -110,7 +110,10 @@ func parseProfileSettingsConfig(options *corecfg.StartOptions, inbounds *inbound
 }
 
 func (e *Engine) dnsListenerAvailableLocked(address string, mark int) bool {
-	if address == "" || address == e.desiredInbound.dnsListen {
+	if address == "" {
+		return true
+	}
+	if tcp, udp := dns.ArkClashServerSnapshot(); tcp != "" && udp != "" && address == e.activeDNSListen {
 		return true
 	}
 	lc := inbound.NewListenConfig()
@@ -456,7 +459,7 @@ func (e *Engine) ApplyProfileScript(ctx context.Context, request corecfg.ScriptA
 			}
 			return corecfg.ErrScriptConfig
 		}
-		if e.tun != nil && !e.dnsListenerAvailableLocked(inbounds.dnsListen, inbounds.dnsMark) {
+		if e.tun != nil && inbounds.dnsListenExplicit && !e.dnsListenerAvailableLocked(inbounds.dnsListen, inbounds.dnsMark) {
 			return corecfg.ErrScriptConfig
 		}
 		if _, err := tx.CommitReload(reloadPlan{Next: next, Cfg: cfg, Inbound: inbounds}); err != nil {
@@ -545,8 +548,11 @@ func (e *Engine) applyLiveDNSLocked(c *config.DNS, generalIPv6 bool, target inbo
 		resolver.ProxyServerHostResolver = nil
 		resolver.DirectHostResolver = nil
 		e.updateDNSRuleCacheResolverLocked(nil)
-		if e.tun != nil && target.dnsListen != "" {
+		if e.tun != nil && target.dnsListen != "" && e.activeDNSListen != "" {
 			dns.ReCreateServer("", nil, nil)
+			if tcp, udp := dns.ArkClashServerSnapshot(); tcp == "" && udp == "" {
+				e.activeDNSListen = ""
+			}
 		}
 		return
 	}
@@ -608,10 +614,10 @@ func (e *Engine) applyLiveDNSLocked(c *config.DNS, generalIPv6 bool, target inbo
 		resolver.DirectHostResolver = r.Resolver
 	}
 
-	if e.tun != nil && target.dnsListen != "" {
+	if e.tun != nil && target.dnsListen != "" && e.activeDNSListen != "" {
 		lc := inbound.NewListenConfig()
 		lc.SetRouteMark(target.dnsMark)
-		dns.ReCreateServer(target.dnsListen, lc, s)
+		dns.ReCreateServer(e.activeDNSListen, lc, s)
 	}
 }
 
@@ -623,10 +629,10 @@ func (e *Engine) restoreDNSRuntimeLocked(snap dnsRuntimeSnapshot, target inbound
 	resolver.ProxyServerHostResolver = snap.proxyHostResolver
 	resolver.DirectHostResolver = snap.directHostResolver
 	e.updateDNSRuleCacheResolverLocked(snap.defaultResolver)
-	if e.tun != nil && target.dnsListen != "" {
+	if e.tun != nil && target.dnsListen != "" && e.activeDNSListen != "" {
 		lc := inbound.NewListenConfig()
 		lc.SetRouteMark(target.dnsMark)
-		dns.ReCreateServer(target.dnsListen, lc, snap.defaultService)
+		dns.ReCreateServer(e.activeDNSListen, lc, snap.defaultService)
 	}
 }
 
@@ -838,7 +844,7 @@ func (e *Engine) UpdateGeneralSettings(request corecfg.SettingsRequest[corecfg.G
 			authStore.Default.SetAuthenticator(oldAuth)
 			inbound.SetSkipAuthPrefixes(previousInbound.inbound.SkipAuthPrefixes)
 			if rollbackErr := e.applyGeneralListenersLocked(previousInbound, nil); rollbackErr != nil {
-				e.cleanupFailure = errors.Join(e.cleanupFailure, closeBusinessInbounds(), e.stopTunLocked(), rollbackErr)
+				e.cleanupFailure = errors.Join(e.cleanupFailure, e.closeBusinessInboundsLocked(), e.stopTunLocked(), rollbackErr)
 			}
 		}
 		if e.setPanelControllerLocked(old.General.ControllerSecret) != nil {

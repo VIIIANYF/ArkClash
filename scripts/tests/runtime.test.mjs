@@ -232,6 +232,9 @@ test('DNS 覆写离线按版本提交，在线超时只凭落盘版本确认', a
   await assert.rejects(dns.saveDnsOverrides(context, initial.revision, { nameserver: [] }), /dns_override_invalid/);
   await assert.rejects(dns.saveDnsOverrides(context, initial.revision, { 'fake-ip-range6': '198.18.0.1/16' }),
     /dns_override_invalid/);
+  await assert.rejects(dns.saveDnsOverrides(context, initial.revision, { listen: '0.0.0.0:53' }), /dns_override_invalid/);
+  await assert.rejects(dns.saveDnsOverrides(context, initial.revision, { listen: 'router.lan:1053' }),
+    /dns_override_invalid/);
   const policy = dns.parseDnsPolicyText('+.example.test = 1.1.1.1\n+.other.test = 9.9.9.9\n' +
     '+.example.test = https://dns.example.test/dns-query?flag=1');
   assert.throws(() => dns.parseDnsPolicyText('+.example.test'), /dns_override_invalid/);

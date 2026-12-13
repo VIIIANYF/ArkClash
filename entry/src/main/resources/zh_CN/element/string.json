@@ -6229,6 +6229,10 @@
       "value": "TUN 接入失败"
     },
     {
+      "name": "event_dns_listen_skipped",
+      "value": "已跳过配置 DNS 监听"
+    },
+    {
       "name": "event_tun_detach",
       "value": "TUN 已断开"
     },
