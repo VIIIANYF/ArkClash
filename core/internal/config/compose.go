@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -145,6 +146,8 @@ func ApplyOverrides(rawCfg *mihomoConfig.RawConfig, opts StartOptions) {
 	rawCfg.ExternalControllerTLS = ""
 	rawCfg.ExternalControllerUnix = ""
 	rawCfg.ExternalControllerPipe = ""
+	rawCfg.ExternalControllerRoutingMark = 0
+	rawCfg.ExternalDohServer = ""
 	rawCfg.ExternalUI = ""
 	rawCfg.ExternalUIName = ""
 	rawCfg.ExternalUIURL = ""
@@ -152,6 +155,7 @@ func ApplyOverrides(rawCfg *mihomoConfig.RawConfig, opts StartOptions) {
 	// 鸿蒙禁用了 netlink，也不能按外置网卡/路由标记绑定或改系统时钟（见 platform-pitfalls.md）。
 	rawCfg.Interface = ""
 	rawCfg.RoutingMark = 0
+	rawCfg.DNS.ListenRoutingMark = 0
 	rawCfg.NTP.WriteToSystem = false
 
 	// 把越界、Windows 风格或同 URL 碰撞的 HTTP provider 路径收敛到沙箱内，避免 IsSafePath 拒载。
@@ -174,8 +178,11 @@ func ApplyOverrides(rawCfg *mihomoConfig.RawConfig, opts StartOptions) {
 	if opts.Profile != "" && opts.DNS.IsEnabled() {
 		opts.DNS.Entries.Apply(&rawCfg.DNS)
 	}
-	if (!opts.DNS.IsEnabled() || opts.DNS.Entries.Listen == nil) && rawCfg.DNS.Listen != "" && !validUnprivilegedListen(rawCfg.DNS.Listen) {
-		rawCfg.DNS.Listen = ""
+	if (!opts.DNS.IsEnabled() || opts.DNS.Entries.Listen == nil) && rawCfg.DNS.Listen != "" {
+		reserved := reservedInboundPorts(rawCfg, opts.General.ControllerSecret != "")
+		if port, ok := unprivilegedListenPort(rawCfg.DNS.Listen); !ok || reserved[port] {
+			rawCfg.DNS.Listen = ""
+		}
 	}
 	ensureDNSBaseline(&rawCfg.DNS)
 	if opts.Profile != "" && opts.General.AppendSystemDNS {
@@ -273,13 +280,69 @@ func sanitizeProfilePorts(rawCfg *mihomoConfig.RawConfig, reservePanelPort bool)
 	}
 }
 
-func validUnprivilegedListen(address string) bool {
-	_, portText, err := net.SplitHostPort(address)
+func reservedInboundPorts(rawCfg *mihomoConfig.RawConfig, reservePanelPort bool) map[int]bool {
+	reserved := map[int]bool{19090: true}
+	if reservePanelPort {
+		reserved[PanelPort] = true
+	}
+	for _, port := range []int{rawCfg.MixedPort, rawCfg.Port, rawCfg.SocksPort} {
+		if port > 0 {
+			reserved[port] = true
+		}
+	}
+	for _, mapping := range rawCfg.Listeners {
+		if port, ok := parsePortValue(mapping["port"]); ok && port > 0 {
+			reserved[port] = true
+		}
+	}
+	for _, tunnelItem := range rawCfg.Tunnels {
+		if _, portText, err := net.SplitHostPort(tunnelItem.Address); err == nil {
+			if port, err := strconv.Atoi(portText); err == nil && port > 0 {
+				reserved[port] = true
+			}
+		}
+	}
+	return reserved
+}
+
+func parsePortValue(raw any) (int, bool) {
+	switch v := raw.(type) {
+	case int:
+		return v, true
+	case int64:
+		return int(v), true
+	case uint64:
+		return int(v), true
+	case float64:
+		return int(v), float64(int(v)) == v
+	case string:
+		port, err := strconv.Atoi(strings.TrimSpace(v))
+		return port, err == nil
+	default:
+		return 0, false
+	}
+}
+
+func unprivilegedListenPort(address string) (int, bool) {
+	host, portText, err := net.SplitHostPort(address)
 	if err != nil {
-		return false
+		return 0, false
+	}
+	if host != "" && host != "localhost" {
+		if _, err := netip.ParseAddr(host); err != nil {
+			return 0, false
+		}
 	}
 	port, err := strconv.Atoi(portText)
-	return err == nil && port >= 1024 && port <= 65535
+	if err != nil || port < 1024 || port > 65535 {
+		return 0, false
+	}
+	return port, true
+}
+
+func validUnprivilegedListen(address string) bool {
+	_, ok := unprivilegedListenPort(address)
+	return ok
 }
 
 func ensureDNSBaseline(raw *mihomoConfig.RawDNS) {

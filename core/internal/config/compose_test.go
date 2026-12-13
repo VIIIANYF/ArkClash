@@ -212,3 +212,44 @@ func TestComposeRawConfigReservesPanelPortWhenEnabled(t *testing.T) {
 		t.Fatalf("port %d should be preserved when panel is disabled, got %d", PanelPort, rawWithoutPanel.MixedPort)
 	}
 }
+
+func TestComposeRawConfigSanitizesDNSListenConflictsAndMarks(t *testing.T) {
+	cases := []struct {
+		name        string
+		mixedPort   int
+		panelSecret string
+		listen      string
+		wantListen  string
+	}{
+		{name: "mixed-port conflict", mixedPort: 7890, listen: "0.0.0.0:7890", wantListen: ""},
+		{name: "controller port conflict", mixedPort: 7890, listen: "127.0.0.1:19090", wantListen: ""},
+		{name: "panel port conflict", mixedPort: 7890, panelSecret: "panel-secret", listen: "0.0.0.0:9090", wantListen: ""},
+		{name: "non-ip hostname", mixedPort: 7890, listen: "router.lan:1053", wantListen: ""},
+		{name: "valid localhost", mixedPort: 7890, listen: "localhost:1053", wantListen: "localhost:1053"},
+		{name: "valid ipv6 loopback", mixedPort: 7890, listen: "[::1]:1053", wantListen: "[::1]:1053"},
+		{name: "valid wildcard port", mixedPort: 7890, listen: ":1053", wantListen: ":1053"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rawCfg := mihomoConfig.DefaultRawConfig()
+			rawCfg.MixedPort = tc.mixedPort
+			rawCfg.DNS.Listen = tc.listen
+			rawCfg.DNS.ListenRoutingMark = 6666
+			rawCfg.ExternalControllerRoutingMark = 7777
+			rawCfg.ExternalDohServer = "/dns-query"
+			ApplyOverrides(rawCfg, StartOptions{
+				HomeDir: t.TempDir(),
+				Profile: "p1",
+				General: GeneralSettings{ControllerSecret: tc.panelSecret},
+				Geo:     geo.DefaultSettings(),
+			})
+			if rawCfg.DNS.Listen != tc.wantListen {
+				t.Fatalf("dns.listen = %q, want %q", rawCfg.DNS.Listen, tc.wantListen)
+			}
+			if rawCfg.DNS.ListenRoutingMark != 0 || rawCfg.ExternalControllerRoutingMark != 0 || rawCfg.ExternalDohServer != "" {
+				t.Fatalf("unsafe DNS/controller fields not cleared: dnsMark=%d ctrlMark=%d doh=%q",
+					rawCfg.DNS.ListenRoutingMark, rawCfg.ExternalControllerRoutingMark, rawCfg.ExternalDohServer)
+			}
+		})
+	}
+}

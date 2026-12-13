@@ -6249,6 +6249,10 @@
       "value": "TUN attach failed"
     },
     {
+      "name": "event_dns_listen_skipped",
+      "value": "Profile DNS listener skipped"
+    },
+    {
       "name": "event_tun_detach",
       "value": "TUN detached"
     },

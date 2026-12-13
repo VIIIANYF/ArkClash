@@ -112,6 +112,7 @@ type Engine struct {
 
 	// 2. 平台与入口资源
 	desiredInbound    inboundSettings
+	activeDNSListen   string
 	cleanupFailure    error
 	tun               TunHandle
 	tunIPv6           bool
@@ -338,7 +339,7 @@ func (tx *stateTx) CommitReload(plan reloadPlan) (bool, error) {
 	e.providers.Invalidate()
 	attached := e.tun != nil
 	// 始终先屏蔽，避免 executor 接管平台 TUN，也避免失败时暴露部分入口。
-	if err := closeBusinessInbounds(); err != nil {
+	if err := e.closeBusinessInboundsLocked(); err != nil {
 		e.cleanupFailure = errors.Join(e.cleanupFailure, err, e.stopTunLocked())
 		resolver.ResetConnection()
 		e.publishRuntimeLocked()
@@ -368,7 +369,7 @@ func (tx *stateTx) CommitReload(plan reloadPlan) (bool, error) {
 			return true, inboundErr
 		}
 		if inboundErr != nil {
-			e.cleanupFailure = errors.Join(e.cleanupFailure, closeBusinessInbounds(), e.stopTunLocked())
+			e.cleanupFailure = errors.Join(e.cleanupFailure, e.closeBusinessInboundsLocked(), e.stopTunLocked())
 		}
 	}
 	e.publishRuntimeLocked()
@@ -391,7 +392,7 @@ func (tx *stateTx) RollbackReload(previous corecfg.StartOptions, fallbackInbound
 		})
 	}
 	if parseErr != nil {
-		e.cleanupFailure = errors.Join(e.cleanupFailure, closeBusinessInbounds(), e.stopTunLocked(), parseErr)
+		e.cleanupFailure = errors.Join(e.cleanupFailure, e.closeBusinessInboundsLocked(), e.stopTunLocked(), parseErr)
 		e.setCurrentLocked(previous)
 		return parseErr
 	}
