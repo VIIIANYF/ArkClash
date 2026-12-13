@@ -1388,6 +1388,34 @@ test('日志中文搜索、详情快照和单条复制独立于完整实时导�
   } finally { h.cleanup(); }
 });
 
+test('诊断导出按需拉取核心日志快照并在收到首帧或失败后立即关闭连接', async () => {
+  const h = createToolsHarness({ '@kit.ArkTS': {}, '@kit.CoreFileKit': {} });
+  try {
+    const { fetchDiagnosticLogSnapshot } = h.load('client/Logs.ets');
+    const pending = fetchDiagnosticLogSnapshot(h.context.filesDir, 'boot-a', 500);
+    await h.flush();
+    const first = h.sockets.at(-1);
+    assert.ok(first.address.includes('/arkclash/diagnostics/logs?expectedBootId=boot-a'));
+    first.open();
+    first.emit(toolFrame('logs', 'snapshot', 1, {
+      logs: [{ id: 'l1', time: 1700000000000, level: 'error', message: 'Start DNS server(UDP) error: address already in use' }]
+    }));
+    const logs = await pending;
+    assert.equal(logs.length, 1);
+    assert.equal(logs[0].message, 'Start DNS server(UDP) error: address already in use');
+    assert.equal(first.closed, true);
+
+    const failing = fetchDiagnosticLogSnapshot(h.context.filesDir, 'boot-a', 500);
+    await h.flush();
+    const second = h.sockets.at(-1);
+    second.error('refused');
+    assert.deepEqual(await failing, []);
+    assert.equal(second.closed, true);
+
+    assert.deepEqual(await fetchDiagnosticLogSnapshot(h.context.filesDir, '', 500), []);
+  } finally { h.cleanup(); }
+});
+
 test('诊断头记录安装包变体、签名类型、分发方式与设备 ABI', async () => {
   let deviceTypes = ['phone', 'tablet'];
   let provisionType = 'debug';

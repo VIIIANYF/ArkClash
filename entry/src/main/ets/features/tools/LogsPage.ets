@@ -4,8 +4,8 @@ import { Connection, connection } from '../../client/Connection';
 import { ControllerSocket, ControllerSocketState } from '../../client/ControllerSocket';
 import { GeneralSettingsState, generalSettingsState } from '../../client/GeneralSettings';
 import {
-  clearDiagnosticLogs, diagnosticHeader, DiagnosticState, exportDiagnostics, LogFrame, LogRecord, logStream, LOG_LIMIT,
-  redactLogRecord
+  clearDiagnosticLogs, diagnosticHeader, DiagnosticState, exportDiagnostics, fetchDiagnosticLogSnapshot, LogFrame,
+  LogRecord, logStream, LOG_LIMIT, redactLogRecord
 } from '../../client/Logs';
 import { ObjectActionSheet, SheetActionItem, SheetObjectHeader } from '../../components/ActionSheet';
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
@@ -623,8 +623,7 @@ export struct LogsPage {
   private async saveFile(redact: boolean): Promise<void> {
     if (this.isExporting) { return; }
     this.isExporting = true;
-    // 导出未过滤的完整快照：内核日志取当前已收到的，运行事件重新从文件读。
-    const snapshot = this.history.window.latest().map((row: LogListRow): LogRecord => row.record);
+    // 导出未过滤的完整快照：优先取当前页面已收到的内核日志，为空时按需向运行中的核心拉取缓冲快照。
     const state: DiagnosticState = {
       hostState: this.conn.hostState, coreReady: this.conn.coreReady, forward: this.conn.forward,
       vpnCreated: this.conn.vpnCreated, tunAttached: this.conn.tunAttached, coreVersion: this.conn.coreVersion,
@@ -639,6 +638,10 @@ export struct LogsPage {
       const crashes = (await readCoreCrashes(context.filesDir)).map((crash: CoreCrashReport): CoreCrashReport =>
         redact ? { t: crash.t, name: crash.name, message: sanitizeDiagnosticText(crash.message, '', Number.MAX_SAFE_INTEGER),
           frame: crash.frame, text: redactDiagnosticLines(crash.text) } : crash);
+      let snapshot = this.history.window.latest().map((row: LogListRow): LogRecord => row.record);
+      if (snapshot.length === 0 && this.conn.coreReady && this.settings.saved.captureLogs) {
+        snapshot = await fetchDiagnosticLogSnapshot(context.filesDir, this.conn.bootId);
+      }
       const coreLogs = redact ? snapshot.map(redactLogRecord) : snapshot;
       if (await exportDiagnostics(context, header, redact ? events.map(redactAppEvent) : events, coreLogs, crashes)) {
         this.toast($r('app.string.logs_exported'));
