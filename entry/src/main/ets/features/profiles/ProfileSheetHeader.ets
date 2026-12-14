@@ -17,14 +17,21 @@ export struct ProfileSheetHeader {
 
   build() {
     Row({ space: HEADER_GAP }) {
-      Button({ type: ButtonType.Circle, buttonStyle: ButtonStyleMode.TEXTUAL, stateEffect: true }) {
+      Button({ type: ButtonType.Circle }) {
         SymbolIcon({ symbol: $r('sys.symbol.xmark'), iconSize: HEADER_ICON_SIZE, iconColor: $r('sys.color.font_primary') })
+          .opacity(this.saving ? 0.38 : 1)
       }
       .attributeModifier(HEADER_ACTION)
       .systemMaterial(this.appStyle.headerMaterial())
-      .enabled(!this.saving)
+      // 沉浸材质按钮初始禁用后恢复 .enabled(true) 会残留在置灰态，用命中拦截与图标透明度控制可用态。
+      .stateEffect(!this.saving)
+      .hitTestBehavior(this.saving ? HitTestMode.None : HitTestMode.Default)
       .accessibilityText($r('app.string.action_cancel'))
-      .onClick((): void => this.onClose())
+      .onClick((): void => {
+        if (!this.saving) {
+          this.onClose();
+        }
+      })
       Text(this.titleText)
         .fontFamily(this.appStyle.fontFamily)
         .fontSize(COMPACT_TITLE_SIZE).lineHeight(COMPACT_TITLE_LINE_HEIGHT).fontWeight(600)
@@ -32,18 +39,24 @@ export struct ProfileSheetHeader {
         .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
         .textAlign(TextAlign.Center).layoutWeight(1)
       this.actions()
-      Button({ type: ButtonType.Circle, buttonStyle: ButtonStyleMode.TEXTUAL, stateEffect: true }) {
+      Button({ type: ButtonType.Circle }) {
         if (this.saving) {
           LoadingProgress().width(HEADER_ICON_SIZE).height(HEADER_ICON_SIZE).color(this.appStyle.palette.brand)
         } else {
           SymbolIcon({ symbol: $r('sys.symbol.checkmark'), iconSize: HEADER_ICON_SIZE, iconColor: this.appStyle.palette.brand })
+            .opacity(this.canSave ? 1 : 0.38)
         }
       }
       .attributeModifier(HEADER_ACTION)
       .systemMaterial(this.appStyle.headerMaterial())
-      .enabled(this.canSave && !this.saving)
+      .stateEffect(this.canSave && !this.saving)
+      .hitTestBehavior(this.canSave && !this.saving ? HitTestMode.Default : HitTestMode.None)
       .accessibilityText(uiResourceText(this.getUIContext(), this.confirmLabel))
-      .onClick((): void => this.onSave())
+      .onClick((): void => {
+        if (this.canSave && !this.saving) {
+          this.onSave();
+        }
+      })
     }
     .width('100%').height(SHEET_HEADER_HEIGHT).padding({ left: PAGE_GUTTER, right: PAGE_GUTTER })
   }
