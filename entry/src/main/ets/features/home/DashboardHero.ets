@@ -17,7 +17,9 @@ import { MaskPower } from './DashboardHeroColors';
 import { connectionPower, dashboardLink, DashboardLink } from './DashboardLink';
 import { PulseDots } from '../../components/PulseDots';
 import { DashboardMask } from './DashboardMask';
-import { displayNodeText, NodeNameParts, nodeRegionCode, nodeRegionName, splitNodeTag } from '../../components/NodeRegion';
+import {
+  displayNodeText, EMPTY_NODE_PARTS, NodeNameParts, nodeRegionCode, nodeRegionName, splitNodeTag
+} from '../../components/NodeRegion';
 import { MASK_VIEW_HEIGHT, MASK_VIEW_WIDTH } from './DashboardMaskPaths';
 import { NODE_BADGE, NODE_BADGE_VIEW } from '../../components/LeafShape';
 import { HeroScrollState, PARALLAX_SHRINK, parallaxProgress, parallaxShift } from './DashboardParallax';
@@ -519,10 +521,10 @@ export struct DashboardHero {
     .accessibilityLevel('no')
   }
 
-  // 名称拆出倍率前缀；占位文案（Resource）不拆。
+  // 名称拆出倍率/标签；占位文案（Resource）不拆。
   private nodeParts(): NodeNameParts {
     const name = this.nodeName();
-    return typeof name === 'string' ? splitNodeTag(name) : { name: '', tag: '', multiplier: 0 };
+    return typeof name === 'string' ? splitNodeTag(name) : EMPTY_NODE_PARTS;
   }
 
   private nodeTitle(): ResourceStr {
