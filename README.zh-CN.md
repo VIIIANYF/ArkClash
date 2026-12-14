@@ -68,7 +68,7 @@
 
 | 文件 | 适用设备 | 说明 |
 | :--- | :--- | :--- |
-| `ArkClash-<版本>-ohos-arm64-unsigned.hap` | 手机 / 通用 | 需使用匹配包名、证书与设备的调试 Profile（含 `USE_FRAUD_APP_PICKER`）签名后安装 |
+| `ArkClash-<版本>-ohos-arm64-unsigned.hap` | 手机 / 通用 | 需使用匹配包名、证书与设备的调试 Profile（含 `USE_FRAUD_APP_PICKER` 与 `KEEP_BACKGROUND_RUNNING_SYSTEM`）签名后安装 |
 | `ArkClash-<版本>-ohos-tablet-2in1-arm64-unsigned.hap` | 平板 / `2in1` | 不含 `phone` 声明与受限 ACL，免受限权限即可自行签名安装 |
 
 下载后可使用同版本的 `SHA256SUMS` 校验完整性。详见 [发布包签名与安装](docs/usage.md#安装发布包)。
