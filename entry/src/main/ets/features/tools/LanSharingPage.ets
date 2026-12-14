@@ -128,7 +128,12 @@ export struct LanSharingPage {
   }
 
   private configuredPort(): number {
-    return this.general.saved.ports?.mixed ?? (this.activeMixedPort > 0 ? this.activeMixedPort : 7890);
+    return this.general.saved.ports?.mixed ?? (this.mixedPortBusy() ? this.conn.skippedMixedPort :
+      this.activeMixedPort > 0 ? this.activeMixedPort : 7890);
+  }
+
+  private mixedPortBusy(): boolean {
+    return this.conn.connected && this.conn.skippedMixedPort > 0;
   }
 
   private proxyActive(): boolean {
@@ -136,6 +141,9 @@ export struct LanSharingPage {
   }
 
   private proxyAddress(): ResourceStr {
+    if (this.mixedPortBusy()) {
+      return $r('app.string.lan_sharing_mixed_busy', this.conn.skippedMixedPort);
+    }
     if (!this.allowEnabled()) {
       return $r('app.string.lan_sharing_off');
     }
@@ -149,6 +157,15 @@ export struct LanSharingPage {
   }
 
   private proxyProtocol(): ResourceStr {
+    if (this.mixedPortBusy()) {
+      if (!this.allowEnabled()) {
+        return $r('app.string.lan_sharing_mixed_busy_off');
+      }
+      if (this.proxyActive() && this.lanAddress !== '') {
+        return $r('app.string.lan_sharing_mixed_busy_http', `${this.lanAddress}:${this.activePort}`);
+      }
+      return $r('app.string.lan_sharing_mixed_busy_hint');
+    }
     if (!this.proxyActive()) {
       return $r('app.string.lan_sharing_off_hint');
     }
@@ -169,7 +186,7 @@ export struct LanSharingPage {
     this.stopDevicesStream();
   }
 
-  @Monitor('foreground', 'conn.state', 'conn.forward', 'conn.coreReady', 'conn.allowLan', 'conn.bootId',
+  @Monitor('foreground', 'conn.state', 'conn.forward', 'conn.coreReady', 'conn.allowLan', 'conn.bootId', 'conn.skippedMixedPort',
     'conn.configRevision')
   onStateChanged(): void {
     if (!this.shown || !this.foreground) {
@@ -381,8 +398,12 @@ export struct LanSharingPage {
       this.authExpanded = this.general.saved.authentication?.enabled === true;
       await this.refreshProxy();
       return true;
-    } catch (_error) {
-      this.toast($r('app.string.network_save_failed'));
+    } catch (error) {
+      if (this.sheetKind === 'port' && (error as Error).message.includes('general_settings_port_busy')) {
+        this.sheetError = $r('app.string.general_port_busy');
+      } else {
+        this.toast($r('app.string.network_save_failed'));
+      }
       return false;
     } finally {
       this.settingsSaving = false;
@@ -429,6 +450,10 @@ export struct LanSharingPage {
     const port = this.validatePort(this.portDraft);
     if (port === 0) {
       this.sheetError = $r('app.string.lan_sharing_port_invalid');
+      return;
+    }
+    if (this.mixedPortBusy() && port === this.conn.skippedMixedPort) {
+      this.sheetError = $r('app.string.lan_sharing_mixed_busy', port);
       return;
     }
     const draft = cloneGeneralForLan(this.general.saved);
@@ -526,10 +551,15 @@ export struct LanSharingPage {
   AddressHeroCard() {
     Row({ space: 14 }) {
       Stack() {
-        SymbolIcon({ symbol: $r('sys.symbol.nearby_devices'), iconSize: 26, iconColor: this.allowEnabled() ? this.appStyle.palette.brand : $r('sys.color.icon_secondary') })
+        SymbolIcon({ symbol: this.mixedPortBusy() ? $r('sys.symbol.exclamationmark_triangle') :
+          $r('sys.symbol.nearby_devices'), iconSize: this.mixedPortBusy() ? 23 : 26,
+          iconColor: this.mixedPortBusy() ? $r('app.color.warning') :
+            this.allowEnabled() ? this.appStyle.palette.brand : $r('sys.color.icon_secondary') })
       }
       .width(44)
       .height(44)
+      .borderRadius(15)
+      .backgroundColor(this.mixedPortBusy() ? $r('app.color.warning_soft') : Color.Transparent)
       .flexShrink(0)
 
       Column({ space: 3 }) {
@@ -551,7 +581,22 @@ export struct LanSharingPage {
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
 
-      if (this.allowEnabled() && this.lanAddress !== '') {
+      if (this.mixedPortBusy() && (!this.proxyActive() || this.lanAddress === '')) {
+        Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL }) {
+          Text($r('app.string.lan_sharing_change_port'))
+            .fontFamily(this.appStyle.fontFamily)
+            .fontSize(13)
+            .fontWeight(600)
+            .fontColor($r('app.color.warning'))
+            .maxLines(1)
+        }
+        .height(40)
+        .padding({ left: 12, right: 12 })
+        .backgroundColor($r('app.color.warning_soft'))
+        .enabled(!this.settingsSaving)
+        .accessibilityText(uiResourceText(this.getUIContext(), $r('app.string.lan_sharing_change_port')))
+        .onClick((): void => { this.openPortSheet(); })
+      } else if (this.allowEnabled() && this.lanAddress !== '') {
         Button({ type: ButtonType.Circle, buttonStyle: ButtonStyleMode.NORMAL }) {
           SymbolIcon({ symbol: $r('sys.symbol.rectangle_on_rectangle'), iconSize: 18, iconColor: this.appStyle.palette.brand })
         }
@@ -655,7 +700,7 @@ export struct LanSharingPage {
           .fontFamily(this.appStyle.fontFamily)
           .fontSize(14)
           .fontFeature('"tnum" on')
-          .fontColor($r('sys.color.font_secondary'))
+          .fontColor(this.mixedPortBusy() ? $r('app.color.warning') : $r('sys.color.font_secondary'))
         SymbolIcon({ symbol: $r('sys.symbol.chevron_right'), iconSize: 14, iconColor: $r('sys.color.icon_secondary') })
       }
       .width('100%')

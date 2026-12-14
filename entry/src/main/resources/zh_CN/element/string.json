@@ -7377,6 +7377,26 @@
       "value": "与其他代理端口冲突"
     },
     {
+      "name": "lan_sharing_mixed_busy",
+      "value": "端口 %d 已被占用"
+    },
+    {
+      "name": "lan_sharing_mixed_busy_hint",
+      "value": "VPN 已连接 · 共享不可用"
+    },
+    {
+      "name": "lan_sharing_mixed_busy_off",
+      "value": "VPN 已连接 · 共享关闭"
+    },
+    {
+      "name": "lan_sharing_mixed_busy_http",
+      "value": "HTTP 可用 · %s"
+    },
+    {
+      "name": "lan_sharing_change_port",
+      "value": "更换端口"
+    },
+    {
       "name": "lan_sharing_auth",
       "value": "需要认证"
     },

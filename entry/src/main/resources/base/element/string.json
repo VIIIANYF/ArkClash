@@ -7397,6 +7397,26 @@
       "value": "Conflicts with another configured port"
     },
     {
+      "name": "lan_sharing_mixed_busy",
+      "value": "Port %d is already in use"
+    },
+    {
+      "name": "lan_sharing_mixed_busy_hint",
+      "value": "VPN on · No LAN proxy"
+    },
+    {
+      "name": "lan_sharing_mixed_busy_off",
+      "value": "VPN on · Sharing off"
+    },
+    {
+      "name": "lan_sharing_mixed_busy_http",
+      "value": "HTTP available · %s"
+    },
+    {
+      "name": "lan_sharing_change_port",
+      "value": "Change port"
+    },
+    {
       "name": "lan_sharing_auth",
       "value": "Require authentication"
     },
