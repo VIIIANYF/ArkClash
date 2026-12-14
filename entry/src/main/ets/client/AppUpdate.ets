@@ -89,8 +89,13 @@ function comparePrerelease(before: string, after: string): number {
   return afterParts.length - beforeParts.length;
 }
 
+// HarmonyOS 包内版本名只允许纯数字，四段 x.y.z.N 在界面展示和比较时还原为 x.y.z-beta.N。
+export function formatDisplayVersion(versionName: string): string {
+  return releaseVersionFromBundle(versionName);
+}
+
 export function isNewerRelease(installed: string, release: string): boolean {
-  const before = VERSION.exec(releaseVersionFromBundle(installed));
+  const before = VERSION.exec(formatDisplayVersion(installed));
   const after = VERSION.exec(release);
   if (before === null || after === null) { throw new Error('app_update_version'); }
   for (let index = 1; index <= 3; index++) {
