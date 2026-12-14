@@ -5665,6 +5665,18 @@
       "value": "PiP"
     },
     {
+      "name": "run_keep_notice_type",
+      "value": "Notice type"
+    },
+    {
+      "name": "run_keep_notice_computing",
+      "value": "Computing"
+    },
+    {
+      "name": "run_keep_notice_download",
+      "value": "Download"
+    },
+    {
       "name": "run_keep_preview_audio_sub",
       "value": "Silent mix · Media session"
     },

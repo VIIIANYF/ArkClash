@@ -1,7 +1,8 @@
 import { common } from '@kit.AbilityKit';
 import { LengthMetrics } from '@kit.ArkUI';
 import {
-  BACKGROUND_KEEP_MODES, BackgroundKeep, backgroundKeep, BackgroundKeepMode
+  BACKGROUND_KEEP_MODES, BACKGROUND_NOTICE_CHANNELS, BackgroundKeep, backgroundKeep, BackgroundKeepChannel,
+  BackgroundKeepMode
 } from '../../client/BackgroundKeep';
 import { Connection, connection } from '../../client/Connection';
 import { TrustedWifiState, trustedWifiState, normalizeWifiSsid } from '../../client/TrustedWifi';
@@ -23,6 +24,11 @@ const KEEP_MODE_OPTIONS: CapsuleSegOption[] = [
   { key: 'audio', label: $r('app.string.run_keep_mode_audio') },
   { key: 'location', label: $r('app.string.run_keep_mode_location') },
   { key: 'pip', label: $r('app.string.run_keep_mode_pip') }
+];
+
+const NOTICE_CHANNEL_OPTIONS: CapsuleSegOption[] = [
+  { key: 'taskKeeping', label: $r('app.string.run_keep_notice_computing') },
+  { key: 'dataTransfer', label: $r('app.string.run_keep_notice_download') }
 ];
 
 // 与 backgroundTaskManager.ContinuousTaskSuspendReason（API 20 / 26）数值对齐。
@@ -106,6 +112,26 @@ export struct RunPage {
     this.keepSaving = true;
     try {
       await this.keep.setMode(this.context(), next);
+    } catch (_error) {
+      this.toast($r('app.string.network_save_failed'));
+    } finally {
+      this.keepSaving = false;
+    }
+  }
+
+  private noticeChannelIndex(): number {
+    const index = BACKGROUND_NOTICE_CHANNELS.indexOf(this.keep.channel);
+    return index >= 0 ? index : 0;
+  }
+
+  private async changeNoticeChannel(index: number): Promise<void> {
+    const next: BackgroundKeepChannel = BACKGROUND_NOTICE_CHANNELS[index] ?? 'taskKeeping';
+    if (this.keepSaving || next === this.keep.channel) {
+      return;
+    }
+    this.keepSaving = true;
+    try {
+      await this.keep.setNoticeChannel(this.context(), next);
     } catch (_error) {
       this.toast($r('app.string.network_save_failed'));
     } finally {
@@ -420,6 +446,33 @@ export struct RunPage {
   }
 
   @Builder
+  KeepNoticeTypePicker() {
+    Row({ space: 12 }) {
+      Text($r('app.string.run_keep_notice_type'))
+        .fontFamily(this.appStyle.fontFamily)
+        .fontSize(15)
+        .fontWeight(FontWeight.Medium)
+        .fontColor($r('sys.color.font_primary'))
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .layoutWeight(1)
+      Row() {
+        CapsuleSeg({
+          options: NOTICE_CHANNEL_OPTIONS,
+          selectedIndex: this.noticeChannelIndex(),
+          reduceMotion: this.reduceMotion,
+          onSelect: (index: number): void => { this.changeNoticeChannel(index); }
+        })
+      }
+      .width(196)
+    }
+    .width('100%')
+    .padding({ left: 16, right: 16, top: 0, bottom: 12 })
+    .alignItems(VerticalAlign.Center)
+    .enabled(!this.keepSaving)
+  }
+
+  @Builder
   KeepPreviewBadge(symbol: Resource) {
     Row() {
       SymbolIcon({ symbol: symbol, iconSize: 18, iconColor: this.appStyle.palette.brand })
@@ -568,6 +621,7 @@ export struct RunPage {
             }
             .alignItems(HorizontalAlign.Start)
             .layoutWeight(1)
+            this.KeepPreviewBadge($r('sys.symbol.bolt'))
           }
           .width('100%')
           .alignItems(VerticalAlign.Center)
@@ -650,6 +704,9 @@ export struct RunPage {
   KeepExpandedBody() {
     this.Rule()
     this.KeepModePicker()
+    if (this.keep.mode === 'notice' && this.keep.taskKeepingSupported) {
+      this.KeepNoticeTypePicker()
+    }
     this.KeepPreview()
     if (this.hasKeepIssue()) {
       this.Rule()

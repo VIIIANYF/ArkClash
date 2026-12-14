@@ -4,6 +4,7 @@ import { getNode, HvigorNode } from '@ohos/hvigor';
 import { hapTasks, OhosHapContext, OhosPluginId } from '@ohos/hvigor-ohos-plugin';
 
 const RESTRICTED_APP_PICKER_PERMISSION = 'ohos.permission.USE_FRAUD_APP_PICKER';
+const RESTRICTED_TASK_KEEPING_PERMISSION = 'ohos.permission.KEEP_BACKGROUND_RUNNING_SYSTEM';
 const CONNECTION_APP_PERMISSION = 'ohos.permission.GET_BUNDLE_INFO_PRIVILEGED';
 
 // 内核版本只维护 core/go.mod 一处，构建期同步注入到 BuildProfile，供 UI 离线直连拉订阅时拼默认 User-Agent。
@@ -54,20 +55,22 @@ getNode(__filename).afterNodeEvaluate((node: HvigorNode) => {
   profile.buildOption = buildOption;
   hapContext.setBuildProfileOpt(profile);
 
-  // 平板/PC 专用包去掉 phone 声明与仅限手机/平板的受限 ACL 权限（ADR-0046、#139）。
+  // 平板/PC 专用包去掉 phone 声明与所有受限 ACL 权限（ADR-0046、ADR-0059、#139）。
   if (variant === 'tablet-pc') {
     const moduleJson = hapContext.getModuleJsonOpt();
     moduleJson.module.deviceTypes = ['tablet', '2in1'];
     moduleJson.module.requestPermissions = (moduleJson.module.requestPermissions ?? []).filter(
-      (item) => item.name !== RESTRICTED_APP_PICKER_PERMISSION
+      (item) => item.name !== RESTRICTED_APP_PICKER_PERMISSION && item.name !== RESTRICTED_TASK_KEEPING_PERMISSION
     );
     hapContext.setModuleJsonOpt(moduleJson);
   } else if (appAttributionAcl) {
     // 真机验收包需要签名 Profile 明确授予此 ACL，普通发行包沿用通用权限。
     const moduleJson = hapContext.getModuleJsonOpt();
-    moduleJson.module.requestPermissions = [
-      ...(moduleJson.module.requestPermissions ?? []), { name: CONNECTION_APP_PERMISSION }
-    ];
+    const permissions = [...(moduleJson.module.requestPermissions ?? [])];
+    if (!permissions.some((item) => item.name === CONNECTION_APP_PERMISSION)) {
+      permissions.push({ name: CONNECTION_APP_PERMISSION });
+    }
+    moduleJson.module.requestPermissions = permissions;
     hapContext.setModuleJsonOpt(moduleJson);
   }
 });

@@ -65,6 +65,7 @@ function createKeepFixture(options = {}) {
     pipStartOk: options.pipStartOk ?? true,
     saved: { ...(options.saved ?? {}) },
     startedModes: [],
+    startedRequests: [],
     stopCount: 0,
     wantAgents: [],
     published: [],
@@ -255,8 +256,19 @@ function createKeepFixture(options = {}) {
         BackgroundTaskMode: { MODE_TASK_KEEPING: 9 },
         BackgroundTaskSubmode: { SUBMODE_NORMAL_NOTIFICATION: 2 },
         ContinuousTaskCancelReason: { USER_CANCEL: 1, USER_CANCEL_REMOVE_NOTIFICATION: 2, SYSTEM_CANCEL: 3 },
-        async startBackgroundRunning(_ctx, modes) {
-          env.startedModes.push([...modes]);
+        async startBackgroundRunning(_ctx, modesOrRequest) {
+          let modes;
+          if (modesOrRequest instanceof ContinuousTaskRequest) {
+            env.startedRequests.push({
+              modes: Array.from(modesOrRequest.backgroundTaskModes),
+              submodes: Array.from(modesOrRequest.backgroundTaskSubmodes),
+              hasWantAgent: modesOrRequest.wantAgent !== undefined
+            });
+            modes = Array.from(modesOrRequest.backgroundTaskModes, (m) => (m === 9 ? 'taskKeeping' : String(m)));
+          } else {
+            modes = Array.from(modesOrRequest);
+          }
+          env.startedModes.push(modes);
           env.audioEvents.push(`bg:start:${modes.join(',')}`);
           if ((modes.includes('taskKeeping') && env.taskKeepingRefused) ||
             modes.some(m => env.refusedModes.has(m))) {
@@ -351,25 +363,118 @@ function createKeepFixture(options = {}) {
   return { env, keep, context: abilityContext, pipHost, mod };
 }
 
-test('支持 MODE_TASK_KEEPING 时直接走计算任务，无需通知权限也不起实况窗定时器', async () => {
-  const { env, keep, context } = createKeepFixture({
+test('默认开启后台保活且支持 MODE_TASK_KEEPING 时直接走计算任务，无需通知权限也不起实况窗定时器', async () => {
+  const { env, keep } = createKeepFixture({
     taskKeepingSupported: true,
     notificationEnabled: false
   });
   await flushQueue();
+  assert.equal(keep.enabled, true);
   assert.equal(keep.mode, 'notice');
   assert.equal(keep.channel, 'taskKeeping');
   assert.equal(keep.needsNotification, false);
 
-  await keep.setEnabled(context, true);
   keep.sync(true);
   await flushQueue();
 
   assert.deepEqual(env.startedModes, [['taskKeeping']]);
+  assert.deepEqual(env.startedRequests, [{ modes: [9], submodes: [2], hasWantAgent: true }]);
+  assert.equal(keep.taskKeepingSupported, true);
+  assert.equal(keep.noticeChannel, 'taskKeeping');
   assert.equal(keep.state, 'active');
   assert.equal(keep.running, true);
   assert.equal(env.published.length, 0);
   assert.equal(env.intervals.length, 0);
+});
+
+test('用户显式关闭后台保活时保持关闭，不启动任何长时任务', async () => {
+  const { env, keep } = createKeepFixture({
+    taskKeepingSupported: true,
+    saved: { backgroundKeep: false }
+  });
+  await flushQueue();
+  assert.equal(keep.enabled, false);
+  assert.equal(keep.state, 'off');
+
+  keep.sync(true);
+  await flushQueue();
+  assert.equal(env.startedModes.length, 0);
+  assert.equal(keep.state, 'off');
+  assert.equal(keep.running, false);
+});
+
+test('支持计算任务时可在通知设置中手动切换计算任务与下载实况窗，持久化并无缝重建任务', async () => {
+  const { env, keep, context } = createKeepFixture({
+    taskKeepingSupported: true,
+    notificationEnabled: true,
+    saved: { backgroundKeep: true }
+  });
+  await flushQueue();
+  keep.sync(true);
+  await flushQueue();
+
+  assert.equal(keep.channel, 'taskKeeping');
+  assert.equal(keep.state, 'active');
+  assert.deepEqual(env.startedModes, [['taskKeeping']]);
+
+  // 切换到下载（dataTransfer）时先停计算任务，再启实况窗进度与 5 分钟定时器。
+  await keep.setNoticeChannel(context, 'dataTransfer');
+  await flushQueue();
+  assert.equal(env.saved.backgroundKeepNoticeChannel, 'dataTransfer');
+  assert.equal(keep.noticeChannel, 'dataTransfer');
+  assert.equal(keep.channel, 'dataTransfer');
+  assert.equal(keep.needsNotification, true);
+  assert.equal(env.stopCount, 1);
+  assert.deepEqual(env.startedModes, [['taskKeeping'], ['dataTransfer']]);
+  assert.equal(env.published.length, 1);
+  assert.equal(env.intervals.length, 1);
+  assert.equal(keep.state, 'active');
+
+  // 切回计算任务时停掉下载任务并清掉进度定时器。
+  await keep.setNoticeChannel(context, 'taskKeeping');
+  await flushQueue();
+  assert.equal(env.saved.backgroundKeepNoticeChannel, 'taskKeeping');
+  assert.equal(keep.channel, 'taskKeeping');
+  assert.equal(keep.needsNotification, false);
+  assert.equal(env.stopCount, 2);
+  assert.deepEqual(env.startedModes, [['taskKeeping'], ['dataTransfer'], ['taskKeeping']]);
+  assert.ok(env.clearedIntervals.includes(env.intervals[0].id));
+  assert.equal(keep.state, 'active');
+});
+
+test('已保存通知偏好为下载时重启恢复遵循用户选择，缺通知权限时进入待授权且不支持计算任务的设备不能切到计算任务', async () => {
+  const { env, keep, context } = createKeepFixture({
+    taskKeepingSupported: true,
+    notificationEnabled: false,
+    grantOnSettings: true,
+    saved: { backgroundKeep: true, backgroundKeepNoticeChannel: 'dataTransfer' }
+  });
+  await flushQueue();
+  assert.equal(keep.taskKeepingSupported, true);
+  assert.equal(keep.noticeChannel, 'dataTransfer');
+  assert.equal(keep.channel, 'dataTransfer');
+  assert.equal(keep.permissionMissing, true);
+  assert.equal(keep.state, 'failed');
+
+  keep.sync(true);
+  await flushQueue();
+  assert.equal(env.startedModes.length, 0);
+
+  const granted = await keep.requestNotificationPermission(context);
+  await flushQueue();
+  assert.equal(granted, true);
+  assert.equal(keep.state, 'active');
+  assert.deepEqual(env.startedModes, [['dataTransfer']]);
+
+  // 不支持计算任务的设备忽略切到 taskKeeping 的请求。
+  const unsupported = createKeepFixture({
+    taskKeepingSupported: false,
+    notificationEnabled: true
+  });
+  await flushQueue();
+  await unsupported.keep.setNoticeChannel(unsupported.context, 'taskKeeping');
+  assert.equal(unsupported.keep.taskKeepingSupported, false);
+  assert.equal(unsupported.keep.channel, 'dataTransfer');
 });
 
 test('taskKeeping 被拒时自动切回 dataTransfer，补齐通知权限后可就地重试成功', async () => {

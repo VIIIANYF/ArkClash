@@ -123,6 +123,10 @@
       },
       {
         "name": "ohos.permission.USE_FRAUD_APP_PICKER"
+      },
+      {
+        // 手机/平板计算任务保活所需的受限 ACL（ADR-0059）；tablet-pc 专用包打包时剔除。
+        "name": "ohos.permission.KEEP_BACKGROUND_RUNNING_SYSTEM"
       }
     ]
   }
