@@ -15,6 +15,7 @@ import { DiagnosticFeedTarget } from '../client/Diagnostics';
 import { generalSettingsState } from '../client/GeneralSettings';
 import { traffic } from '../client/Traffic';
 import { AppearanceState, appAppearance } from '../components/AppearanceState';
+import { INTERACTIVE_FRAME_RATE } from '../components/Motion';
 import {
   ROW_EXPAND_TIMEOUT_MS, RowExpandController, RowExpandLayer, RowExpandRect, destinationMask,
   isRectVisibleInHost, measureRowRect
@@ -23,7 +24,7 @@ import {
   DOCKED_BAR_HEIGHT, FLOATING_BAR_HEIGHT, FLOATING_BAR_MARGIN, TAB_LABEL_SIZE, hdsGlass
 } from '../components/Theme';
 import { ConnectionBar } from '../features/home/ConnectionBar';
-import { ProfileItem, ProfileStore } from '../features/profiles/Profiles';
+import { ProfileStore } from '../features/profiles/Profiles';
 import { ProfilesPage } from '../features/profiles/ProfilesPage';
 import { ProfileImportSheet } from '../features/profiles/ProfileImportSheet';
 import { ProfileInstallInbox } from './ProfileInstallInbox';
@@ -104,43 +105,238 @@ interface ActiveToolOrigin {
 }
 
 const TRANSITION_HOST_ID = 'main_transition_host';
+const PRELOAD_ORDER: number[] = [Tab.Proxies, Tab.Profiles, Tab.Tools];
+const INITIAL_PRELOAD_DELAY_MS = 350;
+const STAGGER_PRELOAD_DELAY_MS = 550;
+
+/**
+ * 顶层页签壳层状态：独立于 Index 宿主视图树，避免切页、底栏高亮或搜索态变化触发 Index 整树重建。
+ */
+@ObservedV2
+class MainTabShell {
+  /** 已落定的当前页签：在切页动画结束后提交，避免离场与入场数据刷新抢占切页帧预算。 */
+  @Trace activeTab: number = Tab.Home;
+  /** 底栏即时高亮页签：点击起手立刻切换图标与颜色，不等待滑屏完成。 */
+  @Trace selectedTab: number = Tab.Home;
+  /** 代理页尚未预热且正在滑入时提前唤醒加载。 */
+  @Trace enteringProxies: boolean = false;
+  @Trace tabAlpha: number = 1;
+  @Trace foreground: boolean = true;
+  @Trace mainVisible: boolean = true;
+  @Trace homeEditing: boolean = false;
+  @Trace closeEditSignal: number = 0;
+  @Trace closeProxySearchSignal: number = 0;
+  @Trace closeToolsSearchSignal: number = 0;
+  @Trace miniBarExpanded: boolean = false;
+  @Trace reduceMotion: boolean = true;
+}
+
+@ComponentV2
+struct MainTabBarItem {
+  @Local private appStyle: AppearanceState = appAppearance;
+  @Param @Require shell: MainTabShell;
+  @Param @Require icon: string;
+  @Param @Require label: Resource;
+  @Param @Require index: number;
+
+  build() {
+    Column({ space: 3 }) {
+      AppIcon({
+        name: this.icon, iconSize: 24, solid: this.shell.selectedTab === this.index,
+        iconColor: this.shell.selectedTab === this.index ? this.appStyle.palette.brand : $r('sys.color.font_secondary')
+      })
+      Text(this.label)
+        .fontFamily(this.appStyle.fontFamily)
+        .fontSize(TAB_LABEL_SIZE)
+        .fontWeight(600)
+        .fontColor(this.shell.selectedTab === this.index ? this.appStyle.palette.brand : $r('sys.color.font_secondary'))
+    }
+    .justifyContent(FlexAlign.Center)
+    .width('100%')
+    .height('100%')
+  }
+}
+
+@ComponentV2
+struct HomeTabHost {
+  @Param @Require shell: MainTabShell;
+  @Param @Require profiles: ProfileStore;
+  @Param @Require scroller: Scroller;
+  @Param topInset: number = 0;
+  @Event onEditingChanged: (editing: boolean) => void = (): void => {};
+  @Event onOpenProfiles: () => void = (): void => {};
+  @Event onOpenResources: () => void = (): void => {};
+  @Event onOpenDiagnostic: (target: DiagnosticFeedTarget) => void = (): void => {};
+  @Event onRuntimePreview: (profile: string, name: string) => void = (): void => {};
+
+  build() {
+    Column() {
+      DashboardTab({
+        store: this.profiles, scroller: this.scroller, topInset: this.topInset,
+        visible: this.shell.activeTab === Tab.Home && this.shell.foreground && this.shell.mainVisible,
+        closeEditSignal: this.shell.closeEditSignal,
+        onEditingChanged: this.onEditingChanged,
+        onOpenProfiles: this.onOpenProfiles,
+        onOpenResources: this.onOpenResources,
+        onOpenDiagnostic: this.onOpenDiagnostic,
+        onRuntimePreview: this.onRuntimePreview
+      })
+    }
+    .width('100%')
+    .height('100%')
+    .opacity(this.shell.tabAlpha)
+  }
+}
+
+@ComponentV2
+struct ProxiesTabHost {
+  @Param @Require shell: MainTabShell;
+  @Param @Require profiles: ProfileStore;
+  @Param @Require scroller: Scroller;
+  @Param topInset: number = 0;
+  @Local private conn: Connection = connection;
+  @Event onOpenProfiles: () => void = (): void => {};
+  @Event onScrollDirection: (down: boolean) => void = (): void => {};
+  @Event onSearchingChanged: (searching: boolean) => void = (): void => {};
+
+  private profileResolving(): boolean {
+    if (!this.profiles.loaded) {
+      return true;
+    }
+    return this.profiles.coreReady && this.profiles.running === '' &&
+      this.profiles.current !== '' && this.profiles.applyError === '';
+  }
+
+  build() {
+    Column() {
+      ProxiesPage({
+        scroller: this.scroller,
+        topInset: this.topInset,
+        visible: this.shell.foreground && (this.shell.activeTab === Tab.Proxies || this.shell.enteringProxies),
+        profileId: this.profiles.active()?.id ?? '',
+        profileReady: this.profiles.ready && (this.conn.coreReady || !this.profiles.summaryPending),
+        profileResolving: this.profileResolving(),
+        summary: this.profiles.summary,
+        online: this.conn.coreReady,
+        offlineWritable: this.conn.offlineWritable,
+        onOpenProfiles: this.onOpenProfiles,
+        onScrollDirection: this.onScrollDirection,
+        closeSearchSignal: this.shell.closeProxySearchSignal,
+        onSearchingChanged: this.onSearchingChanged
+      })
+    }
+    .width('100%')
+    .height('100%')
+    .opacity(this.shell.tabAlpha)
+  }
+}
+
+@ComponentV2
+struct ProfilesTabHost {
+  @Param @Require shell: MainTabShell;
+  @Param @Require profiles: ProfileStore;
+  @Param @Require scroller: Scroller;
+  @Param topInset: number = 0;
+  @Event onScrollDirection: (down: boolean) => void = (): void => {};
+  @Event onExtension: (profile: string) => void = (): void => {};
+  @Event onRuntimePreview: (profile: string, name: string) => void = (): void => {};
+
+  build() {
+    Column() {
+      ProfilesPage({
+        scroller: this.scroller,
+        onScrollDirection: this.onScrollDirection,
+        store: this.profiles,
+        topInset: this.topInset,
+        visible: this.shell.foreground && this.shell.activeTab === Tab.Profiles,
+        reduceMotion: this.shell.reduceMotion,
+        onExtension: this.onExtension,
+        onRuntimePreview: this.onRuntimePreview
+      })
+    }
+    .width('100%')
+    .height('100%')
+    .opacity(this.shell.tabAlpha)
+  }
+}
+
+@ComponentV2
+struct ToolsTabHost {
+  @Param @Require shell: MainTabShell;
+  @Param @Require rowTransition: RowExpandController;
+  @Param @Require scroller: Scroller;
+  @Param topInset: number = 0;
+  @Param transitionHostId: string = '';
+  @Event onScrollDirection: (down: boolean) => void = (): void => {};
+  @Event onSearchingChanged: (searching: boolean) => void = (): void => {};
+  @Event onOpen: (route: ToolRoute, origin?: ToolRowOrigin) => void = (): void => {};
+
+  build() {
+    Column() {
+      ToolsPage({
+        scroller: this.scroller,
+        onScrollDirection: this.onScrollDirection,
+        topInset: this.topInset,
+        // 行展开/收回动画期间工具页仍露在屏幕外侧，延后退订避免「连接」等实时数值在首帧突然消失。
+        visible: this.shell.activeTab === Tab.Tools && this.shell.foreground &&
+          (this.shell.mainVisible || this.rowTransition.active),
+        reduceMotion: this.shell.reduceMotion,
+        transitionHostId: this.transitionHostId,
+        closeSearchSignal: this.shell.closeToolsSearchSignal,
+        onSearchingChanged: this.onSearchingChanged,
+        onOpen: this.onOpen
+      })
+    }
+    .width('100%')
+    .height('100%')
+    .opacity(this.shell.tabAlpha)
+  }
+}
+
+@ComponentV2
+struct MiniBarHost {
+  @Param @Require shell: MainTabShell;
+  @Param @Require profiles: ProfileStore;
+  @Event onOpen: () => void = (): void => {};
+
+  build() {
+    ConnectionBar({
+      expanded: this.shell.miniBarExpanded,
+      visible: this.shell.foreground && this.shell.mainVisible,
+      profileId: this.profiles.active()?.id ?? '',
+      motionEnabled: !this.shell.reduceMotion,
+      onOpen: this.onOpen
+    })
+  }
+}
 
 @Entry
 @ComponentV2
 struct Index {
   @Local private appStyle: AppearanceState = appAppearance;
-  @Local private tabAlpha: number = 1;
+  @Local private shell: MainTabShell = new MainTabShell();
   @Local stack: NavPathStack = new NavPathStack();
-  @Local tab: number = Tab.Home;
-  // 滑动转场进行中的目标页签：仅用于提前唤醒代理页加载，不修改绑定给 HdsTabs.index 的 tab 以免打断滑动动画。
-  @Local private enteringTab: number = -1;
-  @Local foreground: boolean = true;
-  @Local private mainVisible: boolean = true;
   @Local profiles: ProfileStore = new ProfileStore();
   @Local private installInbox: ProfileInstallInbox = AppStorageV2.connect(ProfileInstallInbox,
     () => new ProfileInstallInbox())!;
   @Local private installSource: string = '';
   @Local private installShown: boolean = false;
   @Local private installingProfile: boolean = false;
-  @Local homeEditing: boolean = false;
-  @Local closeEditSignal: number = 0;
-  @Local proxySearching: boolean = false;
-  @Local closeProxySearchSignal: number = 0;
-  @Local toolsSearching: boolean = false;
-  @Local closeToolsSearchSignal: number = 0;
   @Local conn: Connection = connection;
   @Local insets: WindowInsets = windowInsets();
-  @Local miniBarExpanded: boolean = false;
-  @Local reduceMotion: boolean = true;
   @Local private rowTransition: RowExpandController = new RowExpandController();
   @Local private ghostEntry: ToolsEntry | undefined = undefined;
+  // 非观测字段记录当前页签：避免切页反推 Index 重建，主题/窗口重建时又能把真实页签传给 HdsTabs。
+  private currentTab: number = Tab.Home;
+  private proxySearching: boolean = false;
+  private toolsSearching: boolean = false;
   private pendingToolOrigin: ToolRowOrigin | undefined = undefined;
   private activeRootOrigin: ActiveToolOrigin | undefined = undefined;
   private reductionListener: (enabled: boolean) => void = (enabled: boolean): void => {
-    this.reduceMotion = enabled;
+    this.shell.reduceMotion = enabled;
     if (enabled) {
-      if (this.tabAlpha !== 1) {
-        this.getUIContext().animateTo({ duration: 0 }, () => { this.tabAlpha = 1; });
+      if (this.shell.tabAlpha !== 1) {
+        this.getUIContext().animateTo({ duration: 0 }, () => { this.shell.tabAlpha = 1; });
       }
       this.pendingToolOrigin = undefined;
       this.rowTransition.cancelImmediately();
@@ -152,12 +348,12 @@ struct Index {
   private scrollers: Scroller[] = [new Scroller(), new ListScroller(), new ListScroller(), new Scroller()];
   private context: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
   private warmRequested: boolean = false;
-  private proxiesPreloaded: boolean = false;
-  private proxiesPreloadTimer: number = -1;
+  private readonly preloadedTabs: Set<number> = new Set<number>([Tab.Home]);
+  private preloadTimer: number = -1;
   private pipHost?: PipKeepHost;
 
   aboutToAppear(): void {
-    this.reduceMotion = accessibility.isAnimationReduceEnabledSync();
+    this.shell.reduceMotion = accessibility.isAnimationReduceEnabledSync();
     accessibility.onAnimationReduceStateChange(this.reductionListener);
     this.profiles.load(this.context);
     this.pipHost = new PipKeepHost(this.context, this.getUIContext());
@@ -172,13 +368,13 @@ struct Index {
   }
 
   aboutToDisappear(): void {
-    this.cancelProxiesPreload();
+    this.cancelPreload();
     this.rowTransition.cancelImmediately();
     this.pendingToolOrigin = undefined;
     this.activeRootOrigin = undefined;
     this.ghostEntry = undefined;
     this.conn.setDiagnosticsReceiverMounted(false);
-    this.foreground = false;
+    this.shell.foreground = false;
     accessibility.offAnimationReduceStateChange(this.reductionListener);
     this.scrollers.forEach((scroller: Scroller) => this.tabs.unbindScroller(scroller));
     traffic.stop('shell');
@@ -196,9 +392,9 @@ struct Index {
     this.pipHost?.refreshColors();
   }
 
-  @Monitor('installInbox.pending', 'foreground', 'profiles.loaded', 'profiles.loadError')
+  @Monitor('installInbox.pending', 'shell.foreground', 'profiles.loaded', 'profiles.loadError')
   showPendingInstall(): void {
-    if (!this.foreground || !this.profiles.loaded || this.profiles.loadError !== '' || this.installSource !== '' ||
+    if (!this.shell.foreground || !this.profiles.loaded || this.profiles.loadError !== '' || this.installSource !== '' ||
       this.installInbox.pending === '') { return; }
     this.installSource = this.installInbox.take();
     this.installShown = true;
@@ -212,16 +408,16 @@ struct Index {
 
   // 配置的更新由谁负责、要不要订阅 VPN 进程的推送，取决于连接状态和应用是否在前台（ADR-0009）。
   // @Monitor 不在初始化时触发，aboutToAppear 里先按缓存的状态调一次。
-  @Monitor('conn.state', 'conn.hostState', 'conn.coreReady', 'foreground', 'profiles.loaded', 'profiles.loadError')
+  @Monitor('conn.state', 'conn.hostState', 'conn.coreReady', 'shell.foreground', 'profiles.loaded', 'profiles.loadError')
   syncProfiles(): void {
-    this.conn.observe(this.context, this.foreground);
+    this.conn.observe(this.context, this.shell.foreground);
     if (!this.profiles.loaded) {
       return;
     }
     this.profiles.setCoreReady(this.conn.coreReady, this.conn.offlineWritable);
     // 交接：正在连接、正在断开时界面不发起新的更新。
-    this.profiles.setForeground(this.foreground && !this.conn.busy);
-    if (this.foreground && this.profiles.loadError === '' && !this.warmRequested) {
+    this.profiles.setForeground(this.shell.foreground && !this.conn.busy);
+    if (this.shell.foreground && this.profiles.loadError === '' && !this.warmRequested) {
       this.warmRequested = true;
       this.conn.ensureReady(this.context, true).catch((): void => {});
     }
@@ -235,40 +431,35 @@ struct Index {
     this.appStyle.load(this.context).catch((): void => {});
   }
 
-  private activeProfile(): ProfileItem | undefined {
-    return this.profiles.active();
-  }
-
-  private proxyProfileResolving(): boolean {
-    if (!this.profiles.loaded) {
-      return true;
-    }
-    return this.profiles.coreReady && this.profiles.running === '' &&
-      this.profiles.current !== '' && this.profiles.applyError === '';
-  }
-
-  private cancelProxiesPreload(): void {
-    if (this.proxiesPreloadTimer !== -1) {
-      clearTimeout(this.proxiesPreloadTimer);
-      this.proxiesPreloadTimer = -1;
+  private cancelPreload(): void {
+    if (this.preloadTimer !== -1) {
+      clearTimeout(this.preloadTimer);
+      this.preloadTimer = -1;
     }
   }
 
-  // 首屏就绪后延后挂载代理页签，让 ProxyBrowser 能在用户选完配置时后台预热，不影响冷启动耗时。
-  private scheduleProxiesPreload(): void {
-    if (this.proxiesPreloaded || this.proxiesPreloadTimer !== -1 || this.tab === Tab.Proxies) {
+  // 首屏就绪后分拍预热代理、配置与工具页签，避免首次切页同步构建整页卡顿，同时不影响冷启动耗时。
+  private scheduleNextPreload(delayMs: number): void {
+    if (this.preloadTimer !== -1 || !this.shell.foreground) {
       return;
     }
-    this.proxiesPreloadTimer = setTimeout((): void => {
-      this.proxiesPreloadTimer = -1;
-      if (!this.foreground || this.proxiesPreloaded) {
+    const next = PRELOAD_ORDER.find((candidate: number): boolean => !this.preloadedTabs.has(candidate));
+    if (next === undefined) {
+      return;
+    }
+    this.preloadTimer = setTimeout((): void => {
+      this.preloadTimer = -1;
+      if (!this.shell.foreground || this.preloadedTabs.has(next)) {
+        this.scheduleNextPreload(STAGGER_PRELOAD_DELAY_MS);
         return;
       }
-      this.proxiesPreloaded = true;
-      this.tabs.preloadItems([Tab.Proxies]).catch((): void => {
-        this.proxiesPreloaded = false;
+      this.preloadedTabs.add(next);
+      this.tabs.preloadItems([next]).then((): void => {
+        this.scheduleNextPreload(STAGGER_PRELOAD_DELAY_MS);
+      }).catch((): void => {
+        this.preloadedTabs.delete(next);
       });
-    }, 350);
+    }, delayMs);
   }
 
   @Monitor('conn.state', 'conn.hostState', 'conn.allowLan', 'conn.configRevision', 'conn.forward', 'profiles.current')
@@ -276,11 +467,10 @@ struct Index {
     syncDesktopWidgets(this.context);
   }
 
-
-  // 流量推送只在有人看的时候订阅：首页可见，或者连接条展开着。
-  @Monitor('tab', 'foreground', 'miniBarExpanded', 'conn.state')
+  // 流量推送只在有人看的时候订阅：连接条展开着。
+  @Monitor('shell.foreground', 'shell.miniBarExpanded', 'conn.state')
   syncTraffic(): void {
-    const watching = this.foreground && this.miniBarExpanded;
+    const watching = this.shell.foreground && this.shell.miniBarExpanded;
     if (watching && this.conn.connected) {
       traffic.start(this.context.filesDir, 'shell');
     } else {
@@ -290,33 +480,33 @@ struct Index {
 
   onPageShow(): void {
     // 从后台经桌面图标切回时收起画中画小窗，保留退后台自动拉起；应用内手动点「开启小窗」不触发此处。
-    if (!this.foreground && backgroundKeep.pipWindowVisible) {
+    if (!this.shell.foreground && backgroundKeep.pipWindowVisible) {
       backgroundKeep.stopPipWindow().catch((): void => {});
     }
-    this.foreground = true;
+    this.shell.foreground = true;
     appUpdateState.setForeground(this.context, true);
-    this.scheduleProxiesPreload();
+    this.scheduleNextPreload(INITIAL_PRELOAD_DELAY_MS);
   }
 
   onPageHide(): void {
-    this.cancelProxiesPreload();
-    this.enteringTab = -1;
+    this.cancelPreload();
+    this.shell.enteringProxies = false;
     this.warmRequested = false;
-    this.foreground = false;
+    this.shell.foreground = false;
     appUpdateState.setForeground(this.context, false);
   }
 
   onBackPress(): boolean {
-    if (this.tab === Tab.Home && this.homeEditing) {
-      ++this.closeEditSignal;
+    if (this.currentTab === Tab.Home && this.shell.homeEditing) {
+      ++this.shell.closeEditSignal;
       return true;
     }
-    if (this.tab === Tab.Proxies && this.proxySearching) {
-      ++this.closeProxySearchSignal;
+    if (this.currentTab === Tab.Proxies && this.proxySearching) {
+      ++this.shell.closeProxySearchSignal;
       return true;
     }
-    if (this.tab === Tab.Tools && this.toolsSearching) {
-      ++this.closeToolsSearchSignal;
+    if (this.currentTab === Tab.Tools && this.toolsSearching) {
+      ++this.shell.closeToolsSearchSignal;
       return true;
     }
     return false;
@@ -324,7 +514,7 @@ struct Index {
 
   // 往下看内容时展开连接条、收起页签栏，往回滚时恢复。滚动不会自动触发，要应用自己调控制器。
   private onScrollDirection(down: boolean): void {
-    if (this.appStyle.floating && down !== this.miniBarExpanded) {
+    if (this.appStyle.floating && down !== this.shell.miniBarExpanded) {
       this.tabs.applyMiniBarStyle(down ? HdsBarStyle.EXPAND : HdsBarStyle.COLLAPSE);
     }
   }
@@ -333,7 +523,8 @@ struct Index {
     return this.getUIContext().px2vp(this.insets.top);
   }
 
-  private floatingStyle(): HdsTabsFloatingStyle | undefined {
+  @Computed
+  get floatingBarStyle(): HdsTabsFloatingStyle | undefined {
     if (!this.appStyle.floating) { return undefined; }
     return {
       barBottomMargin: FLOATING_BAR_MARGIN,
@@ -341,37 +532,38 @@ struct Index {
       systemMaterialEffect: hdsGlass(this.appStyle.glass),
       // 设置里关掉连接按钮就不放迷你栏，只剩页签。
       miniBar: this.appStyle.runButton ? {
-        miniBarBuilder: () => this.MiniBar(),
+        miniBarBuilder: (): void => this.MiniBar(),
         onBarStyleChange: (miniBarStyle: HdsBarStyle, _tabBarStyle: HdsBarStyle, _miniBarWidth: number,
           _tabBarWidth: number, _mode: HdsTabsBarChangeMode) => {
-          this.miniBarExpanded = this.appStyle.floating && miniBarStyle === HdsBarStyle.EXPAND;
+          this.shell.miniBarExpanded = this.appStyle.floating && miniBarStyle === HdsBarStyle.EXPAND;
         }
       } : undefined
     };
   }
 
   private switchTab(index: number): void {
-    if (index === this.tab) { return; }
-    if (this.appStyle.motion === 'fade' && !this.reduceMotion) {
+    this.currentTab = index;
+    this.shell.selectedTab = index;
+    this.preloadedTabs.add(index);
+    if (index === this.shell.activeTab) { return; }
+    if (this.appStyle.motion === 'fade' && !this.shell.reduceMotion) {
       const ui = this.getUIContext();
-      ui.animateTo({ duration: 0 }, () => { this.tabAlpha = 0; this.tab = index; });
-      ui.animateTo({ duration: 220, curve: Curve.EaseOut }, () => { this.tabAlpha = 1; });
+      ui.animateTo({ duration: 0 }, () => { this.shell.tabAlpha = 0; this.shell.activeTab = index; });
+      ui.animateTo({
+        duration: 220, curve: Curve.EaseOut, expectedFrameRateRange: INTERACTIVE_FRAME_RATE
+      }, () => { this.shell.tabAlpha = 1; });
     } else {
-      this.tab = index;
+      this.shell.activeTab = index;
     }
-    if (index === Tab.Proxies) {
-      this.proxiesPreloaded = true;
-      this.cancelProxiesPreload();
-    }
-    if (index !== Tab.Home && this.homeEditing) { ++this.closeEditSignal; }
-    if (index !== Tab.Tools && this.toolsSearching) { ++this.closeToolsSearchSignal; }
+    if (index !== Tab.Home && this.shell.homeEditing) { ++this.shell.closeEditSignal; }
+    if (index !== Tab.Tools && this.toolsSearching) { ++this.shell.closeToolsSearchSignal; }
     this.onScrollDirection(false);
   }
 
   // 编辑首页组件时浮动栏滑出，让出屏幕底部。
-  @Monitor('homeEditing')
+  @Monitor('shell.homeEditing')
   syncHomeBar(): void {
-    if (this.homeEditing) {
+    if (this.shell.homeEditing) {
       this.tabs.applyHideAnimation(HdsAnimationMode.CLICK_ANIMATION);
     } else {
       this.tabs.applyShowAnimation(HdsAnimationMode.CLICK_ANIMATION);
@@ -380,7 +572,7 @@ struct Index {
 
   @Monitor('appStyle.floating')
   resetMiniBar(): void {
-    this.miniBarExpanded = false;
+    this.shell.miniBarExpanded = false;
   }
 
   private openProfileExtension(profile: string): void {
@@ -426,7 +618,7 @@ struct Index {
     if (origin !== undefined && this.rowTransition.active) {
       return;
     }
-    if (origin !== undefined && !this.reduceMotion && this.tab === Tab.Tools && this.stack.size() === 0) {
+    if (origin !== undefined && !this.shell.reduceMotion && this.currentTab === Tab.Tools && this.stack.size() === 0) {
       this.pendingToolOrigin = origin;
       destinationMask.pendingHiddenRoute = route;
     } else {
@@ -485,7 +677,7 @@ struct Index {
     if (operation === NavigationOperation.PUSH && from.index === -1) {
       const pending = this.pendingToolOrigin;
       this.pendingToolOrigin = undefined;
-      if (pending === undefined || this.reduceMotion || this.tab !== Tab.Tools ||
+      if (pending === undefined || this.shell.reduceMotion || this.currentTab !== Tab.Tools ||
         to.name !== pending.entry.route || to.navDestinationId === undefined || to.navDestinationId === '') {
         destinationMask.pendingHiddenRoute = '';
         this.activeRootOrigin = undefined;
@@ -510,7 +702,7 @@ struct Index {
       this.pendingToolOrigin = undefined;
       const tracked = this.activeRootOrigin;
       this.activeRootOrigin = undefined;
-      if (tracked === undefined || this.reduceMotion || this.tab !== Tab.Tools ||
+      if (tracked === undefined || this.shell.reduceMotion || this.currentTab !== Tab.Tools ||
         from.navDestinationId !== tracked.destId) {
         destinationMask.clear();
         return undefined;
@@ -555,39 +747,39 @@ struct Index {
   @Builder
   Routes(name: string, param: Object) {
     if (name === ToolRoute.Run) {
-      RunPage({ foreground: this.foreground, reduceMotion: this.reduceMotion })
+      RunPage({ foreground: this.shell.foreground, reduceMotion: this.shell.reduceMotion })
     } else if (name === ToolRoute.LanSharing) {
       LanSharingPage({
-        foreground: this.foreground,
-        reduceMotion: this.reduceMotion,
+        foreground: this.shell.foreground,
+        reduceMotion: this.shell.reduceMotion,
         onOpenDevice: (ip: string): void => this.openDiagnostic('live', ip)
       })
     } else if (name === ToolRoute.Theme) {
-      ThemePage({ reduceMotion: this.reduceMotion })
+      ThemePage({ reduceMotion: this.shell.reduceMotion })
     } else if (name === ToolRoute.AccessControl) {
-      AccessControlPage({ foreground: this.foreground, reduceMotion: this.reduceMotion,
+      AccessControlPage({ foreground: this.shell.foreground, reduceMotion: this.shell.reduceMotion,
         onClose: (): void => { this.stack.pop(); } })
     } else if (name === ToolRoute.General) {
       GeneralPage()
     } else if (name === ToolRoute.Logs) {
       LogsPage({
-        foreground: this.foreground,
-        reduceMotion: this.reduceMotion,
+        foreground: this.shell.foreground,
+        reduceMotion: this.shell.reduceMotion,
         initialView: param !== undefined ? ((param as LogsRouteArgument).initialView ?? '') : ''
       })
     } else if (name === ToolRoute.Extensions) {
       ExtensionsPage({ onOpen: (route: ToolRoute): void => { this.stack.pushPath({ name: route }); } })
     } else if (name === ToolRoute.Network) {
       NetworkPage({
-        foreground: this.foreground,
-        reduceMotion: this.reduceMotion
+        foreground: this.shell.foreground,
+        reduceMotion: this.shell.reduceMotion
       })
     } else if (name === ToolRoute.SpeedSubscription) {
-      SpeedSubscriptionPage({ foreground: this.foreground, reduceMotion: this.reduceMotion })
+      SpeedSubscriptionPage({ foreground: this.shell.foreground, reduceMotion: this.shell.reduceMotion })
     } else if (name === ToolRoute.KernelResources) {
       KernelResourcesPage({
-        foreground: this.foreground,
-        reduceMotion: this.reduceMotion,
+        foreground: this.shell.foreground,
+        reduceMotion: this.shell.reduceMotion,
         onOpenResources: (scope: ResourcesScope): void => {
           const argument: ResourcesRouteArgument = { scope: scope };
           this.stack.pushPath({ name: ToolRoute.Resources, param: argument });
@@ -598,49 +790,49 @@ struct Index {
         }
       })
     } else if (name === ToolRoute.DnsOverrides) {
-      DnsOverridesPage({ foreground: this.foreground, reduceMotion: this.reduceMotion })
+      DnsOverridesPage({ foreground: this.shell.foreground, reduceMotion: this.shell.reduceMotion })
     } else if (name === ToolRoute.AddedRules) {
       AddedRulesPage({
-        foreground: this.foreground,
-        reduceMotion: this.reduceMotion,
+        foreground: this.shell.foreground,
+        reduceMotion: this.shell.reduceMotion,
         initialTarget: param !== undefined ? ((param as RuleTestRouteArgument).target ?? '') : ''
       })
     } else if (name === ToolRoute.LocalProxies) {
-      LocalProxiesPage({ foreground: this.foreground })
+      LocalProxiesPage({ foreground: this.shell.foreground })
     } else if (name === ToolRoute.RuleSets) {
-      RuleSetsPage({ foreground: this.foreground })
+      RuleSetsPage({ foreground: this.shell.foreground })
     } else if (name === ToolRoute.ProxyFilters) {
-      ProxyFiltersPage({ foreground: this.foreground })
+      ProxyFiltersPage({ foreground: this.shell.foreground })
     } else if (name === ToolRoute.IconSets) {
-      IconSetsPage({ foreground: this.foreground, onPreview: (id: string): void => this.openIconSet(id) })
+      IconSetsPage({ foreground: this.shell.foreground, onPreview: (id: string): void => this.openIconSet(id) })
     } else if (name === ToolRoute.IconSetPreview) {
       IconSetPreviewPage({ setId: (param as IconSetRouteArgument).id })
     } else if (name === ToolRoute.Scripts) {
-      ScriptsPage({ foreground: this.foreground, reduceMotion: this.reduceMotion,
+      ScriptsPage({ foreground: this.shell.foreground, reduceMotion: this.shell.reduceMotion,
         onEdit: (id: string): void => this.openScriptEditor(id) })
     } else if (name === ToolRoute.ScriptEditor) {
-      ScriptEditorPage({ scriptId: (param as ScriptRouteArgument).id, foreground: this.foreground,
+      ScriptEditorPage({ scriptId: (param as ScriptRouteArgument).id, foreground: this.shell.foreground,
         onClose: (): void => { this.stack.pop(); } })
     } else if (name === ToolRoute.ProfileExtension) {
       ProfileExtensionPage({ profileId: (param as ScriptRouteArgument).id, currentProfile: this.profiles.current,
-        foreground: this.foreground, onScripts: (): void => { this.stack.pushPath({ name: ToolRoute.Scripts }); },
+        foreground: this.shell.foreground, onScripts: (): void => { this.stack.pushPath({ name: ToolRoute.Scripts }); },
         onStandardRules: (): void => { this.stack.pushPath({ name: ToolRoute.ProfileRules, param: param }); } })
     } else if (name === ToolRoute.ProfileRuntimePreview) {
       ProfileRuntimePreviewPage({ profileId: (param as ProfilePreviewRouteArgument).id,
-        profileName: (param as ProfilePreviewRouteArgument).name, foreground: this.foreground })
+        profileName: (param as ProfilePreviewRouteArgument).name, foreground: this.shell.foreground })
     } else if (name === ToolRoute.ProfileRules) {
       AddedRulesPage({ profileId: (param as ScriptRouteArgument).id,
-        foreground: this.foreground, reduceMotion: this.reduceMotion,
+        foreground: this.shell.foreground, reduceMotion: this.shell.reduceMotion,
         onGlobalRules: (): void => { this.stack.pushPath({ name: ToolRoute.AddedRules }); } })
     } else if (name === ToolRoute.Resources) {
       ResourcesPage({
-        foreground: this.foreground,
+        foreground: this.shell.foreground,
         scope: param !== undefined ? ((param as ResourcesRouteArgument).scope ?? 'all') : 'all',
         onScript: (id: string): void => this.openScriptEditor(id)
       })
     } else if (name === ToolRoute.Connections) {
       ConnectionsPage({
-        foreground: this.foreground,
+        foreground: this.shell.foreground,
         initialFeed: 'live',
         initialQuery: param !== undefined ? ((param as ConnectionsRouteArgument).query ?? '') : '',
         onAddRule: (target: string): void => this.openAddRuleForTarget(target),
@@ -648,7 +840,7 @@ struct Index {
       })
     } else if (name === ToolRoute.Requests) {
       ConnectionsPage({
-        foreground: this.foreground,
+        foreground: this.shell.foreground,
         initialFeed: 'recent',
         initialQuery: param !== undefined ? ((param as ConnectionsRouteArgument).query ?? '') : '',
         onAddRule: (target: string): void => this.openAddRuleForTarget(target),
@@ -656,33 +848,33 @@ struct Index {
       })
     } else if (name === ToolRoute.Dns) {
       DnsPage({
-        foreground: this.foreground,
+        foreground: this.shell.foreground,
         onAddRule: (target: string): void => this.openAddRuleForTarget(target),
         onRuleTest: (target: string): void => this.openRuleTestForTarget(target)
       })
     } else if (name === ToolRoute.RuleTest) {
       RuleTestPage({
-        foreground: this.foreground,
+        foreground: this.shell.foreground,
         initialTarget: param !== undefined ? ((param as RuleTestRouteArgument).target ?? '') : '',
         onAddRule: (target: string): void => this.openAddRuleForTarget(target)
       })
     } else if (name === ToolRoute.TrafficStats) {
       TrafficStatsPage({
-        foreground: this.foreground,
-        reduceMotion: this.reduceMotion,
+        foreground: this.shell.foreground,
+        reduceMotion: this.shell.reduceMotion,
         onAddRule: (target: string): void => this.openAddRuleForTarget(target),
         onRuleTest: (target: string): void => this.openRuleTestForTarget(target)
       })
     } else if (name === ToolRoute.Backup) {
-      BackupPage({ reduceMotion: this.reduceMotion, onChanged: (): void => this.backupChanged() })
+      BackupPage({ reduceMotion: this.shell.reduceMotion, onChanged: (): void => this.backupChanged() })
     } else if (name === ToolRoute.About) {
       AboutPage({
-        foreground: this.foreground,
-        reduceMotion: this.reduceMotion,
+        foreground: this.shell.foreground,
+        reduceMotion: this.shell.reduceMotion,
         onOpenContributors: (): void => { this.stack.pushPath({ name: ToolRoute.Contributors }); }
       })
     } else if (name === ToolRoute.Contributors) {
-      ContributorsPage({ foreground: this.foreground, reduceMotion: this.reduceMotion })
+      ContributorsPage({ foreground: this.shell.foreground, reduceMotion: this.shell.reduceMotion })
     }
   }
 
@@ -693,27 +885,14 @@ struct Index {
       onClose: (): void => { if (!this.installingProfile) { this.installShown = false; } },
       onDone: (): void => {
         this.installShown = false;
-        if (this.mainVisible) { this.tabs.changeIndex(Tab.Profiles); }
+        if (this.shell.mainVisible) { this.tabs.changeIndex(Tab.Profiles); }
       } })
   }
 
   // 页签：设计稿图标集，选中换实心并用主题色。
   @Builder
   TabItem(icon: string, label: Resource, index: number) {
-    Column({ space: 3 }) {
-      AppIcon({
-        name: icon, iconSize: 24, solid: this.tab === index,
-        iconColor: this.tab === index ? this.appStyle.palette.brand : $r('sys.color.font_secondary')
-      })
-      Text(label)
-        .fontFamily(this.appStyle.fontFamily)
-        .fontSize(TAB_LABEL_SIZE)
-        .fontWeight(600)
-        .fontColor(this.tab === index ? this.appStyle.palette.brand : $r('sys.color.font_secondary'))
-    }
-    .justifyContent(FlexAlign.Center)
-    .width('100%')
-    .height('100%')
+    MainTabBarItem({ shell: this.shell, icon: icon, label: label, index: index })
   }
 
   build() {
@@ -730,86 +909,70 @@ struct Index {
     Stack() {
       this.Backdrop()
       Navigation(this.stack) {
-        HdsTabs({ barPosition: BarPosition.End, controller: this.tabs, index: this.tab }) {
+        HdsTabs({ barPosition: BarPosition.End, controller: this.tabs, index: this.currentTab }) {
           TabContent() {
-            DashboardTab({
-              store: this.profiles, scroller: this.scrollers[Tab.Home], topInset: this.topInset(),
-              visible: this.tab === Tab.Home && this.foreground && this.mainVisible, closeEditSignal: this.closeEditSignal,
-              onEditingChanged: (editing: boolean) => { this.homeEditing = editing; },
-              onOpenProfiles: () => this.tabs.changeIndex(Tab.Profiles),
+            HomeTabHost({
+              shell: this.shell, profiles: this.profiles, scroller: this.scrollers[Tab.Home], topInset: this.topInset(),
+              onEditingChanged: (editing: boolean): void => { this.shell.homeEditing = editing; },
+              onOpenProfiles: (): void => { this.tabs.changeIndex(Tab.Profiles); },
               onOpenResources: (): void => { this.stack.pushPath({ name: ToolRoute.Resources }); },
               onOpenDiagnostic: (target: DiagnosticFeedTarget): void => this.openDiagnostic(target),
               onRuntimePreview: (profile: string, name: string): void => this.openProfileRuntimePreview(profile, name)
             })
           }
           .tabBar(this.TabItem('dashboard', $r('app.string.tab_home'), Tab.Home))
-          .opacity(this.tabAlpha)
 
           TabContent() {
-            ProxiesPage({
-              scroller: this.scrollers[Tab.Proxies],
-              topInset: this.topInset(),
-              visible: this.foreground && (this.tab === Tab.Proxies || this.enteringTab === Tab.Proxies),
-              profileId: this.activeProfile()?.id ?? '',
-              profileReady: this.profiles.ready && (this.conn.coreReady || !this.profiles.summaryPending),
-              profileResolving: this.proxyProfileResolving(),
-              summary: this.profiles.summary,
-              online: this.conn.coreReady,
-              offlineWritable: this.conn.offlineWritable,
-              onOpenProfiles: () => this.tabs.changeIndex(Tab.Profiles),
-              onScrollDirection: (down: boolean) => this.onScrollDirection(down),
-              closeSearchSignal: this.closeProxySearchSignal,
+            ProxiesTabHost({
+              shell: this.shell, profiles: this.profiles, scroller: this.scrollers[Tab.Proxies], topInset: this.topInset(),
+              onOpenProfiles: (): void => { this.tabs.changeIndex(Tab.Profiles); },
+              onScrollDirection: (down: boolean): void => this.onScrollDirection(down),
               onSearchingChanged: (searching: boolean): void => { this.proxySearching = searching; }
             })
           }
           .tabBar(this.TabItem('proxies', $r('app.string.tab_proxies'), Tab.Proxies))
-          .opacity(this.tabAlpha)
 
           TabContent() {
-            ProfilesPage({
-              scroller: this.scrollers[Tab.Profiles],
-              onScrollDirection: (down: boolean) => this.onScrollDirection(down),
-              store: this.profiles,
-              topInset: this.topInset(),
-              visible: this.foreground && this.tab === Tab.Profiles,
-              reduceMotion: this.reduceMotion,
+            ProfilesTabHost({
+              shell: this.shell, profiles: this.profiles, scroller: this.scrollers[Tab.Profiles], topInset: this.topInset(),
+              onScrollDirection: (down: boolean): void => this.onScrollDirection(down),
               onExtension: (profile: string): void => this.openProfileExtension(profile),
-              onRuntimePreview: (profile: string, name: string): void => this.openProfileRuntimePreview(profile, name),
+              onRuntimePreview: (profile: string, name: string): void => this.openProfileRuntimePreview(profile, name)
             })
           }
           .tabBar(this.TabItem('profiles', $r('app.string.tab_profiles'), Tab.Profiles))
-          .opacity(this.tabAlpha)
 
           TabContent() {
-            ToolsPage({
-              scroller: this.scrollers[Tab.Tools],
+            ToolsTabHost({
+              shell: this.shell, rowTransition: this.rowTransition, scroller: this.scrollers[Tab.Tools],
+              topInset: this.topInset(), transitionHostId: TRANSITION_HOST_ID,
               onScrollDirection: (down: boolean): void => this.onScrollDirection(down),
-              topInset: this.topInset(),
-              // 行展开/收回动画期间工具页仍露在屏幕外侧，延后退订避免「连接」等实时数值在首帧突然消失。
-              visible: this.tab === Tab.Tools && this.foreground && (this.mainVisible || this.rowTransition.active),
-              reduceMotion: this.reduceMotion,
-              transitionHostId: TRANSITION_HOST_ID,
-              closeSearchSignal: this.closeToolsSearchSignal,
               onSearchingChanged: (searching: boolean): void => { this.toolsSearching = searching; },
               onOpen: (route: ToolRoute, origin?: ToolRowOrigin): void => this.openToolRoute(route, origin)
             })
           }
           .tabBar(this.TabItem('tools', $r('app.string.tab_tools'), Tab.Tools))
-          .opacity(this.tabAlpha)
         }
         .scrollable(false)
-        .animationDuration(this.reduceMotion || this.appStyle.motion === 'fade' ? 0 : 300)
+        .cachedMaxCount(3, TabsCacheMode.CACHE_BOTH_SIDE)
+        .animationDuration(this.shell.reduceMotion || this.appStyle.motion === 'fade' ? 0 : 300)
         .barOverlap(this.appStyle.floating)
         .barHeight(this.appStyle.floating ? FLOATING_BAR_HEIGHT : DOCKED_BAR_HEIGHT)
         .barBackgroundColor(this.appStyle.floating ? Color.Transparent : this.appStyle.palette.cardBackground)
         .vertical(false)
-        .barFloatingStyle(this.floatingStyle())
-        .onAnimationStart((_index: number, targetIndex: number): void => {
-          this.enteringTab = !this.reduceMotion && this.appStyle.motion !== 'fade' && targetIndex !== this.tab
-            ? targetIndex : -1;
+        .barFloatingStyle(this.floatingBarStyle)
+        .onSelected((index: number): void => {
+          this.currentTab = index;
+          this.shell.selectedTab = index;
+          this.preloadedTabs.add(index);
         })
-        .onChange((index: number) => {
-          this.enteringTab = -1;
+        .onAnimationStart((_index: number, targetIndex: number): void => {
+          this.shell.enteringProxies = !this.shell.reduceMotion && this.appStyle.motion !== 'fade' &&
+            targetIndex === Tab.Proxies && targetIndex !== this.shell.activeTab &&
+            !this.preloadedTabs.has(Tab.Proxies);
+        })
+        .onChange((index: number): void => {
+          this.shell.enteringProxies = false;
           this.switchTab(index);
         })
         // 不避让键盘：输入法弹出时页签栏留在键盘后面，不被顶到屏幕中间。
@@ -828,7 +991,7 @@ struct Index {
       .hideTitleBar(true)
       .hideToolBar(true)
       .onNavBarStateChange((visible: boolean): void => {
-        this.mainVisible = visible;
+        this.shell.mainVisible = visible;
         if (visible && !this.rowTransition.active && this.stack.size() === 0) {
           this.activeRootOrigin = undefined;
           this.pendingToolOrigin = undefined;
@@ -864,12 +1027,10 @@ struct Index {
 
   @Builder
   MiniBar() {
-    ConnectionBar({
-      expanded: this.miniBarExpanded,
-      visible: this.foreground && this.mainVisible,
-      profileId: this.activeProfile()?.id ?? '',
-      motionEnabled: !this.reduceMotion,
-      onOpen: () => this.tabs.changeIndex(Tab.Proxies)
+    MiniBarHost({
+      shell: this.shell,
+      profiles: this.profiles,
+      onOpen: (): void => { this.tabs.changeIndex(Tab.Proxies); }
     })
   }
   @Builder

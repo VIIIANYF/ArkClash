@@ -9,6 +9,7 @@ import {
   homeHasPendingCleanup, homeRunActionLabel, homeRunFailureMessage, homeRuntimeAppearsStarted, homeShouldStopRuntime
 } from './HomeRunControls';
 import { SymbolIcon } from '../../components/SymbolIcon';
+import { INTERACTIVE_FRAME_RATE } from '../../components/Motion';
 import { curves } from '@kit.ArkUI';
 
 const BUTTON_SIZE = 40;
@@ -61,7 +62,9 @@ export struct ConnectionBar {
     this.pulseAlpha = 0.45;
     this.pulseTimer = setTimeout((): void => {
       this.pulseTimer = -1;
-      this.getUIContext().animateTo({ duration: PULSE_MS, curve: Curve.EaseOut }, (): void => {
+      this.getUIContext().animateTo({
+        duration: PULSE_MS, curve: Curve.EaseOut, expectedFrameRateRange: INTERACTIVE_FRAME_RATE
+      }, (): void => {
         this.pulseScale = 1.7;
         this.pulseAlpha = 0;
       });
@@ -74,7 +77,8 @@ export struct ConnectionBar {
   }
 
   private spring(): AnimateParam {
-    return this.motionEnabled ? { curve: BUTTON_SPRING } : { duration: 0 };
+    return this.motionEnabled ? { curve: BUTTON_SPRING, expectedFrameRateRange: INTERACTIVE_FRAME_RATE } :
+      { duration: 0 };
   }
 
   @Monitor('expanded', 'profileId', 'conn.state', 'conn.coreReady', 'conn.routeRevision', 'conn.mode')
@@ -142,7 +146,8 @@ export struct ConnectionBar {
           .width(BUTTON_SIZE)
           .height(BUTTON_SIZE)
           .scale(this.pressed && this.motionEnabled ? { x: 0.9, y: 0.9 } : { x: 1, y: 1 })
-          .animation(this.motionEnabled ? { curve: PRESS_SPRING } : { duration: 0 })
+          .animation(this.motionEnabled ? { curve: PRESS_SPRING, expectedFrameRateRange: INTERACTIVE_FRAME_RATE } :
+            { duration: 0 })
         }
         // 单独露出时整个圆钮就是按钮，连接后整圆填主题色；展开成迷你栏时缩成左端的小圆。
         .width(this.expanded ? BUTTON_SIZE : '100%')
