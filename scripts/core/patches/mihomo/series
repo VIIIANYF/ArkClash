@@ -14,6 +14,7 @@ tailscale-login.patch
 tailscale-mapped-address.patch
 provider-reuse.patch
 provider-async-init.patch
+provider-subscription.patch
 dial-failure.patch
 rule-test-and-usage.patch
 usage-open-observer.patch
