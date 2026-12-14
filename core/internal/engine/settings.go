@@ -777,6 +777,7 @@ func (e *Engine) UpdateGeneralSettings(request corecfg.SettingsRequest[corecfg.G
 				Cfg:                  cfg,
 				Inbound:              targetInbound,
 				AllowInboundRollback: true,
+				RequireMixedPort:     targetInbound.inbound.MixedPort != previousInbound.inbound.MixedPort,
 			})
 		} else {
 			err = e.applyGeneralListenersLocked(targetInbound, s.Authentication)
@@ -807,6 +808,9 @@ func (e *Engine) UpdateGeneralSettings(request corecfg.SettingsRequest[corecfg.G
 		}
 		if err == nil {
 			if os.Rename(staged, path) == nil {
+				if !rebuild && targetInbound.inbound.MixedPort != e.skippedMixedPort {
+					e.skippedMixedPort = 0
+				}
 				if nextDNS != nil {
 					if oldDNS.defaultResolver != nil {
 						oldDNS.defaultResolver.ResetConnection()
@@ -877,7 +881,8 @@ func (e *Engine) preflightGeneralPortsLocked(target inboundSettings, panelPort i
 		if port == 19090 || panelPort != 0 && port == panelPort {
 			return corecfg.ErrGeneralPort
 		}
-		if e.tun == nil || port == active.Port || port == active.SocksPort || port == active.RedirPort ||
+		if (i == 0 && port == e.skippedMixedPort) || e.tun == nil ||
+			port == active.Port || port == active.SocksPort || port == active.RedirPort ||
 			port == active.TProxyPort || port == active.MixedPort {
 			continue
 		}
@@ -914,23 +919,36 @@ func (e *Engine) applyGeneralListenersLocked(target inboundSettings, a *corecfg.
 		return nil
 	}
 	old := listener.GetPorts()
-	prior := corecfg.GeneralPorts{Mixed: old.MixedPort, HTTP: old.Port, SOCKS: old.SocksPort, Redir: old.RedirPort, TProxy: old.TProxyPort}.Values()
-	next := portsFromInbound(target.inbound).Values()
+	want := portsFromInbound(target.inbound)
+	want.Mixed = e.effectiveMixedPort(want.Mixed)
+	next := want.Values()
+	prior := [...]int{old.Port, old.SocksPort, old.RedirPort, old.TProxyPort}
 	rebind := [...]func(int, C.Tunnel){
-		listener.ReCreateMixed, listener.ReCreateHTTP, listener.ReCreateSocks, listener.ReCreateRedir, listener.ReCreateTProxy,
+		listener.ReCreateHTTP, listener.ReCreateSocks, listener.ReCreateRedir, listener.ReCreateTProxy,
 	}
-	for i, bind := range rebind {
-		if prior[i] != next[i] && prior[i] != 0 {
-			bind(0, tunnel.Tunnel)
+	mixedChanged := old.MixedPort != want.Mixed
+	if mixedChanged && old.MixedPort != 0 {
+		if _, err := listener.ArkClashReCreateMixed(0, tunnel.Tunnel); err != nil {
+			return err
 		}
 	}
-	for i, bind := range rebind {
-		if prior[i] != next[i] && next[i] != 0 {
-			bind(next[i], tunnel.Tunnel)
+	for index, port := range next[1:] {
+		if prior[index] != port && prior[index] != 0 {
+			rebind[index](0, tunnel.Tunnel)
+		}
+	}
+	if mixedChanged && want.Mixed != 0 {
+		if bindErr, cleanupErr := listener.ArkClashReCreateMixed(want.Mixed, tunnel.Tunnel); bindErr != nil || cleanupErr != nil {
+			return errors.Join(bindErr, cleanupErr)
+		}
+	}
+	for index, port := range next[1:] {
+		if prior[index] != port && port != 0 {
+			rebind[index](port, tunnel.Tunnel)
 		}
 	}
 	active := listener.GetPorts()
-	if (corecfg.GeneralPorts{Mixed: active.MixedPort, HTTP: active.Port, SOCKS: active.SocksPort, Redir: active.RedirPort, TProxy: active.TProxyPort}) != portsFromInbound(target.inbound) {
+	if (corecfg.GeneralPorts{Mixed: active.MixedPort, HTTP: active.Port, SOCKS: active.SocksPort, Redir: active.RedirPort, TProxy: active.TProxyPort}) != want {
 		return corecfg.ErrGeneralPort
 	}
 	return nil

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"syscall"
 
 	corecfg "github.com/VOD-Studio/ArkClash/core/internal/config"
 	"github.com/VOD-Studio/ArkClash/core/internal/diagnostics"
@@ -85,13 +86,16 @@ func closeBusinessInbounds() error {
 
 func (e *Engine) closeBusinessInboundsLocked() error {
 	err := closeBusinessInbounds()
+	if err == nil {
+		e.skippedMixedPort = 0
+	}
 	if tcp, udp := dns.ArkClashServerSnapshot(); tcp == "" && udp == "" {
 		e.activeDNSListen = ""
 	}
 	return err
 }
 
-func (e *Engine) restoreBusinessInboundsLocked() error {
+func (e *Engine) restoreBusinessInboundsLocked(requireMixedPort bool) error {
 	s := e.desiredInbound
 	custom := make(map[string]C.InboundListener, len(s.custom))
 	for _, mapping := range s.custom {
@@ -112,7 +116,17 @@ func (e *Engine) restoreBusinessInboundsLocked() error {
 	listener.ReCreateSocks(b.SocksPort, tunnel.Tunnel)
 	listener.ReCreateRedir(b.RedirPort, tunnel.Tunnel)
 	listener.ReCreateTProxy(b.TProxyPort, tunnel.Tunnel)
-	listener.ReCreateMixed(b.MixedPort, tunnel.Tunnel)
+	bindErr, cleanupErr := listener.ArkClashReCreateMixed(b.MixedPort, tunnel.Tunnel)
+	if cleanupErr != nil {
+		return errors.Join(bindErr, cleanupErr)
+	}
+	e.skippedMixedPort = 0
+	if bindErr != nil {
+		if requireMixedPort || !errors.Is(bindErr, syscall.EADDRINUSE) {
+			return fmt.Errorf("mixed port binding failed: %w", bindErr)
+		}
+		e.skippedMixedPort = b.MixedPort
+	}
 	listener.ReCreateShadowSocks(b.ShadowSocksConfig, tunnel.Tunnel)
 	listener.ReCreateVmess(b.VmessConfig, tunnel.Tunnel)
 	listener.ReCreateTuic(b.TuicServer, tunnel.Tunnel)
@@ -153,13 +167,25 @@ func (e *Engine) restoreBusinessInboundsLocked() error {
 		return err
 	}
 	tunnel.ArkClashResumeForwarding()
+	if e.skippedMixedPort != 0 {
+		message := fmt.Sprintf("mixed-port %d: address already in use", e.skippedMixedPort)
+		log.Warnln("[ArkClash] %s; mixed listener skipped", message)
+		e.events.Record("warning", "mixed_port_skipped", diagnostics.EventFields{Message: message})
+	}
 	return nil
+}
+
+func (e *Engine) effectiveMixedPort(port int) int {
+	if port == e.skippedMixedPort {
+		return 0
+	}
+	return port
 }
 
 func (e *Engine) verifyBusinessInboundsLocked(custom map[string]C.InboundListener) error {
 	b := e.desiredInbound.inbound
 	want := listener.Ports{Port: b.Port, SocksPort: b.SocksPort, RedirPort: b.RedirPort, TProxyPort: b.TProxyPort,
-		MixedPort: b.MixedPort, ShadowSocksConfig: b.ShadowSocksConfig, VmessConfig: b.VmessConfig}
+		MixedPort: e.effectiveMixedPort(b.MixedPort), ShadowSocksConfig: b.ShadowSocksConfig, VmessConfig: b.VmessConfig}
 	if !reflect.DeepEqual(*listener.GetPorts(), want) {
 		return errors.New("business port binding failed")
 	}

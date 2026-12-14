@@ -362,7 +362,7 @@ func (e *Engine) attachTun(fd int, network TunNetworkOptions, expected AttachIde
 			e.publishRuntimeLocked()
 			return errors.Join(err, e.cleanupFailure)
 		}
-		if err := e.restoreBusinessInboundsLocked(); err != nil {
+		if err := e.restoreBusinessInboundsLocked(false); err != nil {
 			e.cleanupFailure = errors.Join(e.cleanupFailure, e.closeBusinessInboundsLocked(), e.stopTunLocked())
 			_ = e.syncTunFakeIPv6Locked()
 			e.publishRuntimeLocked()

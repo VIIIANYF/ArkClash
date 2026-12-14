@@ -110,6 +110,7 @@ export function appEventLabel(code: string, fallback: string): ResourceStr {
     case 'tun_attach': return $r('app.string.event_tun_attach');
     case 'tun_attach_failed': return $r('app.string.event_tun_attach_failed');
     case 'dns_listen_skipped': return $r('app.string.event_dns_listen_skipped');
+    case 'mixed_port_skipped': return $r('app.string.event_mixed_port_skipped');
     case 'tun_detach': return $r('app.string.event_tun_detach');
     case 'tun_detach_failed': return $r('app.string.event_tun_detach_failed');
     case 'core_stop': return $r('app.string.event_core_stop');

@@ -3,6 +3,7 @@ import { AppGlyph } from '../../components/AppGlyph';
 import { common } from '@kit.AbilityKit';
 import { connection, Connection } from '../../client/Connection';
 import { getAllowLan, getProxyPort } from '../../client/Controller';
+import { GeneralSettingsState, generalSettingsState } from '../../client/GeneralSettings';
 import { DASHBOARD_CARD } from '../../components/Theme';
 import { DashboardCardHeader } from './DashboardCardHeader';
 import { copyText } from './DashboardCopy';
@@ -22,6 +23,7 @@ export struct DashboardLan {
   // 局域网共享状态跟随隔帧的连接状态（DashboardLink），连接、断开那一帧不重算这张卡。
   @Local link: DashboardLink = dashboardLink;
   @Local settings: DashboardSettings = dashboardSettings;
+  @Local private general: GeneralSettingsState = generalSettingsState;
   @Local network?: LanNetwork = undefined;
   @Local failed: boolean = false;
   @Local port: number = 0;
@@ -46,7 +48,8 @@ export struct DashboardLan {
     this.refreshNetwork();
   }
 
-  @Monitor('visible', 'conn.state', 'conn.coreReady', 'conn.configRevision', 'conn.allowLan', 'link.connected')
+  @Monitor('visible', 'conn.state', 'conn.coreReady', 'conn.configRevision', 'conn.allowLan', 'link.connected',
+    'general.saved')
   syncProxy(): void {
     if (!this.changing) {
       this.refreshProxy();

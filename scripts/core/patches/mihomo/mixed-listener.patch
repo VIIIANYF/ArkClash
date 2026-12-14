@@ -1,0 +1,186 @@
+--- a/listener/arkclash.go
++++ b/listener/arkclash.go
+@@ -26,50 +26,69 @@
+ 
+ var arkClashCloseMu sync.Mutex
+ var arkClashCloseErrors = map[string]error{}
+ 
++const arkClashMixedTCP = "mixedListener"
++const arkClashMixedUDP = "mixedUDPLister"
++
++func arkClashCloseOneLocked(name string, close func() error, clear func()) {
++	if arkClashCloseErrors[name] != nil {
++		return
++	}
++	if err := close(); err != nil {
++		arkClashCloseErrors[name] = fmt.Errorf("%s: %w", name, err)
++		return
++	}
++	clear()
++}
++
++func arkClashCloseMixedLocked() error {
++	if mixedListener != nil {
++		arkClashCloseOneLocked(arkClashMixedTCP, mixedListener.Close, func() { mixedListener = nil })
++	}
++	if mixedUDPLister != nil {
++		arkClashCloseOneLocked(arkClashMixedUDP, mixedUDPLister.Close, func() { mixedUDPLister = nil })
++	}
++	return errors.Join(arkClashCloseErrors[arkClashMixedTCP], arkClashCloseErrors[arkClashMixedUDP])
++}
++
+ func ArkClashCloseListeners() error {
+  arkClashCloseMu.Lock()
+  defer arkClashCloseMu.Unlock()
+- closeOne := func(name string, close func() error, clear func()) {
+-  if arkClashCloseErrors[name] != nil { return }
+-  if err := close(); err != nil { arkClashCloseErrors[name] = fmt.Errorf("%s: %w", name, err) } else { clear() }
+- }
+  httpMux.Lock()
+- if httpListener != nil { closeOne("httpListener", httpListener.Close, func() { httpListener = nil }) }
++ if httpListener != nil { arkClashCloseOneLocked("httpListener", httpListener.Close, func() { httpListener = nil }) }
+  httpMux.Unlock()
+  socksMux.Lock()
+- if socksListener != nil { closeOne("socksListener", socksListener.Close, func() { socksListener = nil }) }
+- if socksUDPListener != nil { closeOne("socksUDPListener", socksUDPListener.Close, func() { socksUDPListener = nil }) }
++ if socksListener != nil { arkClashCloseOneLocked("socksListener", socksListener.Close, func() { socksListener = nil }) }
++ if socksUDPListener != nil { arkClashCloseOneLocked("socksUDPListener", socksUDPListener.Close, func() { socksUDPListener = nil }) }
+  socksMux.Unlock()
+  redirMux.Lock()
+- if redirListener != nil { closeOne("redirListener", redirListener.Close, func() { redirListener = nil }) }
+- if redirUDPListener != nil { closeOne("redirUDPListener", redirUDPListener.Close, func() { redirUDPListener = nil }) }
++ if redirListener != nil { arkClashCloseOneLocked("redirListener", redirListener.Close, func() { redirListener = nil }) }
++ if redirUDPListener != nil { arkClashCloseOneLocked("redirUDPListener", redirUDPListener.Close, func() { redirUDPListener = nil }) }
+  redirMux.Unlock()
+  tproxyMux.Lock()
+- if tproxyListener != nil { closeOne("tproxyListener", tproxyListener.Close, func() { tproxyListener = nil }) }
+- if tproxyUDPListener != nil { closeOne("tproxyUDPListener", tproxyUDPListener.Close, func() { tproxyUDPListener = nil }) }
++ if tproxyListener != nil { arkClashCloseOneLocked("tproxyListener", tproxyListener.Close, func() { tproxyListener = nil }) }
++ if tproxyUDPListener != nil { arkClashCloseOneLocked("tproxyUDPListener", tproxyUDPListener.Close, func() { tproxyUDPListener = nil }) }
+  tproxyMux.Unlock()
+  mixedMux.Lock()
+- if mixedListener != nil { closeOne("mixedListener", mixedListener.Close, func() { mixedListener = nil }) }
+- if mixedUDPLister != nil { closeOne("mixedUDPLister", mixedUDPLister.Close, func() { mixedUDPLister = nil }) }
++ _ = arkClashCloseMixedLocked()
+  mixedMux.Unlock()
+  ssMux.Lock()
+- if shadowSocksListener != nil { closeOne("shadowSocksListener", shadowSocksListener.Close, func() { shadowSocksListener = nil }) }
++ if shadowSocksListener != nil { arkClashCloseOneLocked("shadowSocksListener", shadowSocksListener.Close, func() { shadowSocksListener = nil }) }
+  ssMux.Unlock()
+  vmessMux.Lock()
+- if vmessListener != nil { closeOne("vmessListener", vmessListener.Close, func() { vmessListener = nil }) }
++ if vmessListener != nil { arkClashCloseOneLocked("vmessListener", vmessListener.Close, func() { vmessListener = nil }) }
+  vmessMux.Unlock()
+  tuicMux.Lock()
+- if tuicListener != nil { closeOne("tuicListener", tuicListener.Close, func() { tuicListener = nil }) }
++ if tuicListener != nil { arkClashCloseOneLocked("tuicListener", tuicListener.Close, func() { tuicListener = nil }) }
+  tuicMux.Unlock()
+  inboundMux.Lock()
+- for name, entry := range inboundListeners { closeOne("inboundListeners/"+name, entry.Close, func() { delete(inboundListeners, name) }) }
++ for name, entry := range inboundListeners { arkClashCloseOneLocked("inboundListeners/"+name, entry.Close, func() { delete(inboundListeners, name) }) }
+  inboundMux.Unlock()
+  tunnelMux.Lock()
+- for name, entry := range tunnelTCPListeners { closeOne("tunnelTCPListeners/"+name, entry.Close, func() { delete(tunnelTCPListeners, name) }) }
+- for name, entry := range tunnelUDPListeners { closeOne("tunnelUDPListeners/"+name, entry.Close, func() { delete(tunnelUDPListeners, name) }) }
++ for name, entry := range tunnelTCPListeners { arkClashCloseOneLocked("tunnelTCPListeners/"+name, entry.Close, func() { delete(tunnelTCPListeners, name) }) }
++ for name, entry := range tunnelUDPListeners { arkClashCloseOneLocked("tunnelUDPListeners/"+name, entry.Close, func() { delete(tunnelUDPListeners, name) }) }
+  tunnelMux.Unlock()
+  var errs []error
+  for _, err := range arkClashCloseErrors { errs = append(errs, err) }
+  return errors.Join(errs...)
+ }
+--- a/listener/listener.go
++++ b/listener/listener.go
+@@ -1,7 +1,8 @@
+ package listener
+ 
+ import (
++	"errors"
+ 	"fmt"
+ 	"net"
+ 	"strconv"
+ 	"strings"
+@@ -440,60 +441,41 @@
+ 	log.Infoln("TProxy server listening at: %s", tproxyListener.Address())
+ }
+ 
+ func ReCreateMixed(port int, tunnel C.Tunnel) {
+-	mixedMux.Lock()
+-	defer mixedMux.Unlock()
+-
+-	var err error
+-	defer func() {
+-		if err != nil {
+-			log.Errorln("Start Mixed(http+socks) server error: %s", err.Error())
+-		}
+-	}()
++	bindErr, cleanupErr := ArkClashReCreateMixed(port, tunnel)
++	if err := errors.Join(bindErr, cleanupErr); err != nil {
++		log.Errorln("Start Mixed(http+socks) server error: %s", err.Error())
++	}
++}
+ 
+-	addr := genAddr(bindAddress, port, allowLan)
++func ArkClashReCreateMixed(port int, tunnel C.Tunnel) (bindErr, cleanupErr error) {
++	arkClashCloseMu.Lock()
++	defer arkClashCloseMu.Unlock()
++	mixedMux.Lock()
++	defer mixedMux.Unlock()
+ 
+-	shouldTCPIgnore := false
+-	shouldUDPIgnore := false
+-
+-	if mixedListener != nil {
+-		if mixedListener.RawAddress() != addr {
+-			mixedListener.Close()
+-			mixedListener = nil
+-		} else {
+-			shouldTCPIgnore = true
+-		}
+-	}
+-	if mixedUDPLister != nil {
+-		if mixedUDPLister.RawAddress() != addr {
+-			mixedUDPLister.Close()
+-			mixedUDPLister = nil
+-		} else {
+-			shouldUDPIgnore = true
+-		}
+-	}
+-
+-	if shouldTCPIgnore && shouldUDPIgnore {
+-		return
++	addr := genAddr(bindAddress, port, allowLan)
++	if !portIsZero(addr) && arkClashCloseErrors[arkClashMixedTCP] == nil && arkClashCloseErrors[arkClashMixedUDP] == nil &&
++		mixedListener != nil && mixedUDPLister != nil && mixedListener.RawAddress() == addr && mixedUDPLister.RawAddress() == addr {
++		return nil, nil
+ 	}
+-
+-	if portIsZero(addr) {
+-		return
++	if err := arkClashCloseMixedLocked(); err != nil || portIsZero(addr) {
++		return nil, err
+ 	}
+ 
+-	mixedListener, err = mixed.New(addr, tunnel)
+-	if err != nil {
+-		return
++	mixedListener, bindErr = mixed.New(addr, tunnel)
++	if bindErr != nil {
++		return bindErr, nil
+ 	}
+ 
+-	mixedUDPLister, err = socks.NewUDP(addr, tunnel)
+-	if err != nil {
+-		mixedListener.Close()
+-		return
++	mixedUDPLister, bindErr = socks.NewUDP(addr, tunnel)
++	if bindErr != nil {
++		return bindErr, arkClashCloseMixedLocked()
+ 	}
+ 
+ 	log.Infoln("Mixed(http+socks) proxy listening at: %s", mixedListener.Address())
++	return nil, nil
+ }
+ 
+ func ReCreateTun(tunConf LC.Tun, tunnel C.Tunnel) {
+ 	tunConf.Sort()
