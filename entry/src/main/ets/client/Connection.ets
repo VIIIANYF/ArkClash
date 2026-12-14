@@ -63,6 +63,7 @@ export class Connection {
   @Trace panelSecretFromProfile: boolean = false;
   @Trace sessionMode: 'tun' | 'proxyOnly' = 'tun';
   @Trace listenersOpen: boolean = false;
+  @Trace skippedMixedPort: number = 0;
   @Trace tunAttached: boolean = false;
   @Trace vpnCreated: boolean = false;
   @Trace coreReady: boolean = false;
@@ -708,6 +709,7 @@ export class Connection {
     this.configRevision = 0;
     this.activeCoreProfile = '';
     this.listenersOpen = false;
+    this.skippedMixedPort = 0;
     this.tunAttached = false;
     this.vpnCreated = false;
     this.error = '';
@@ -751,6 +753,7 @@ export class Connection {
     this.panelAddressFromProfile = status.panelAddressFromProfile === true;
     this.panelSecretFromProfile = status.panelSecretFromProfile === true;
     this.listenersOpen = status.listenersOpen;
+    this.skippedMixedPort = status.skippedMixedPort ?? 0;
     this.tunAttached = status.tunAttached;
     this.connectedAt = status.startedAt;
     if (status.mode === 'rule' || status.mode === 'global' || status.mode === 'direct') {

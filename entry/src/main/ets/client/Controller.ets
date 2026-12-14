@@ -21,6 +21,7 @@ export interface RuntimeStatus {
   forward: 'stopped' | 'preparing' | 'running' | 'paused' | 'failed';
   sessionMode: 'tun' | 'proxyOnly';
   listenersOpen: boolean;
+  skippedMixedPort?: number;
   tunAttached: boolean;
   vpnCreated: boolean;
   startedAt: number;

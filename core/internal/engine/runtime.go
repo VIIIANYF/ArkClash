@@ -34,6 +34,7 @@ type StatusResponse struct {
 	Forward               string `json:"forward"`
 	SessionMode           string `json:"sessionMode"`
 	ListenersOpen         bool   `json:"listenersOpen"`
+	SkippedMixedPort      int    `json:"skippedMixedPort,omitempty"`
 	TunAttached           bool   `json:"tunAttached"`
 	VpnCreated            bool   `json:"vpnCreated"`
 	StartedAt             int64  `json:"startedAt"`
@@ -120,6 +121,9 @@ func (e *Engine) publishRuntimeLocked() {
 		}
 		next.PanelAddress = panel.Address
 		next.PanelAddrProfile, next.PanelSecretProfile = panel.AddressFromProfile, panel.SecretFromProfile
+		if next.TunAttached && e.cleanupFailure == nil && e.skippedMixedPort == e.desiredInbound.inbound.MixedPort {
+			next.SkippedMixedPort = e.skippedMixedPort
+		}
 	}
 	if next.Forward == "running" && (!e.running || next.Intent != "started" || !next.TunAttached || !next.VpnCreated) ||
 		next.Forward == "stopped" && (next.TunAttached || next.VpnCreated || next.ListenersOpen) ||
