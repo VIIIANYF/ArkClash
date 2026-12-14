@@ -74,15 +74,25 @@ case "$STEP" in
     fi
     raw_file="$(mktemp)"
     notes_file="$(mktemp)"
-    trap 'rm -f "$raw_file" "$notes_file"' EXIT
+    commits_file="$(mktemp)"
+    trap 'rm -f "$raw_file" "$notes_file" "$commits_file"' EXIT
     gh release view "$TAG" --json body --jq .body > "$raw_file"
     if ! grep -q '<!-- arkclash-release-notes -->' "$raw_file"; then
-      python3 "$ROOT/scripts/ci/format-release-notes.py" \
-        --tag "$TAG" \
-        --repo "$repo" \
-        --notes-file "$ROOT/docs/releases/${TAG}.md" \
-        --raw-file "$raw_file" \
+      format_args=(
+        --tag "$TAG"
+        --repo "$repo"
+        --notes-file "$ROOT/docs/releases/${TAG}.md"
+        --raw-file "$raw_file"
         --output "$notes_file"
+      )
+      # GitHub --generate-notes 只列已合并 PR；预发布若存在候选分支直推提交，补传 git 提交范围供汇总。
+      if [[ "$STEP" == 'prerelease' ]] && git -C "$ROOT" rev-parse --verify --quiet "${3}^{commit}" >/dev/null 2>&1; then
+        git -C "$ROOT" log --no-merges --format=$'%h\t%s' "${3}..HEAD" > "$commits_file"
+        if [[ -s "$commits_file" ]]; then
+          format_args+=(--commits-file "$commits_file")
+        fi
+      fi
+      python3 "$ROOT/scripts/ci/format-release-notes.py" "${format_args[@]}"
       gh release edit "$TAG" --notes-file "$notes_file"
     fi
     if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then

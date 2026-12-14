@@ -274,6 +274,50 @@ test('format-release-notes.py 优先采用手写版本说明文件，全内部�
   }
 });
 
+test('format-release-notes.py 支持预发布 What\'s Changed 与直推提交归类并去重', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'arkclash-pre-notes-'));
+  try {
+    const commitsPath = path.join(dir, 'commits.tsv');
+    writeFileSync(
+      commitsPath,
+      [
+        '7707327\tfeat(ui): 支持手机计算任务保活并默认开启',
+        '90b4f82\tfeat(ui): 在流量统计中显示域名归属',
+        'b01a593\tci(release): 规范鸿蒙跨平台发布包命名',
+        '5e803a0\tchore(geodata): 更新内置 Geo 数据',
+        'f2c29df\tfix(ui): 在局域网共享中提示混合端口占用',
+        'aafb0a5\tperf(core): 降低连接建立观测开销',
+        '1111111\tfix(toolchain): 仅内部工具链修复',
+      ].join('\n') + '\n',
+      'utf8'
+    );
+    const raw = [
+      "## What's Changed",
+      '* feat(ui): 在流量统计中显示域名归属 by @xfy in https://github.com/VOD-Studio/ArkClash/pull/185',
+      '* fix(vpn): 冷启动不再凭历史意图自动连接 by @mizuki in https://github.com/VOD-Studio/ArkClash/pull/186',
+      '* docs(site): 同步使用指南 by @xfy in https://github.com/VOD-Studio/ArkClash/pull/187',
+      '',
+      '**Full Changelog**: https://github.com/VOD-Studio/ArkClash/compare/v0.7.2...v0.7.3-beta.1',
+    ].join('\n');
+
+    const out = runFormatNotes(
+      ['--tag', 'v0.7.3-beta.1', '--repo', 'VOD-Studio/ArkClash', '--commits-file', commitsPath],
+      raw
+    );
+    const top = out.split('<details>')[0];
+
+    assert.match(top, /### 新增功能\n\n- 在流量统计中显示域名归属\n- 支持手机计算任务保活并默认开启/);
+    assert.match(top, /### 体验优化\n\n- 降低连接建立观测开销/);
+    assert.match(top, /### 问题修复\n\n- 冷启动不再凭历史意图自动连接\n- 在局域网共享中提示混合端口占用/);
+    assert.equal(top.match(/在流量统计中显示域名归属/g)?.length, 1);
+    assert.doesNotMatch(top, /by @|pull\/185|同步使用指南|规范鸿蒙跨平台发布包命名|更新内置 Geo 数据|仅内部工具链修复/);
+    assert.match(out, /### 提交记录\n\n- `7707327` feat\(ui\): 支持手机计算任务保活并默认开启/);
+    assert.match(out, /ArkClash-0\.7\.3-beta\.1-ohos-arm64-unsigned\.hap/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('notify-telegram.py 裁掉折叠技术明细、转义 HTML 并支持话题群与预发布开关', () => {
   const runNotify = (args, env) =>
     execFileSync('python3', [NOTIFY_TG_PY, ...args], {
