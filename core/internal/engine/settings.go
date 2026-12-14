@@ -746,7 +746,7 @@ func (e *Engine) UpdateGeneralSettings(request corecfg.SettingsRequest[corecfg.G
 				}
 			}
 		}
-		if err := e.preflightGeneralPortsLocked(targetInbound, s.ControllerSecret != ""); err != nil {
+		if err := e.preflightGeneralPortsLocked(targetInbound, e.panelTargetLocked(s, baseline).Port()); err != nil {
 			return err
 		}
 		path := corecfg.GeneralSettingsPath(old.HomeDir)
@@ -755,7 +755,7 @@ func (e *Engine) UpdateGeneralSettings(request corecfg.SettingsRequest[corecfg.G
 			return corecfg.ErrGeneralIO
 		}
 		defer os.Remove(staged)
-		if err := e.setPanelControllerLocked(s.ControllerSecret); err != nil {
+		if err := e.applyPanelLocked(e.panelTargetLocked(s, baseline)); err != nil {
 			e.publishRuntimeLocked()
 			return corecfg.ErrGeneralPanel
 		}
@@ -847,7 +847,7 @@ func (e *Engine) UpdateGeneralSettings(request corecfg.SettingsRequest[corecfg.G
 				e.cleanupFailure = errors.Join(e.cleanupFailure, e.closeBusinessInboundsLocked(), e.stopTunLocked(), rollbackErr)
 			}
 		}
-		if e.setPanelControllerLocked(old.General.ControllerSecret) != nil {
+		if e.applyPanelLocked(e.panelTargetLocked(old.General, baseline)) != nil {
 			err = corecfg.ErrGeneralApply
 		}
 		e.setCurrentLocked(old)
@@ -860,7 +860,7 @@ func portsFromInbound(b config.Inbound) corecfg.GeneralPorts {
 	return corecfg.GeneralPorts{Mixed: b.MixedPort, HTTP: b.Port, SOCKS: b.SocksPort, Redir: b.RedirPort, TProxy: b.TProxyPort}
 }
 
-func (e *Engine) preflightGeneralPortsLocked(target inboundSettings, panel bool) error {
+func (e *Engine) preflightGeneralPortsLocked(target inboundSettings, panelPort int) error {
 	b := target.inbound
 	ports := portsFromInbound(b).Values()
 	address := "127.0.0.1"
@@ -874,7 +874,7 @@ func (e *Engine) preflightGeneralPortsLocked(target inboundSettings, panel bool)
 		if port == 0 {
 			continue
 		}
-		if port == 19090 || panel && port == corecfg.PanelPort {
+		if port == 19090 || panelPort != 0 && port == panelPort {
 			return corecfg.ErrGeneralPort
 		}
 		if e.tun == nil || port == active.Port || port == active.SocksPort || port == active.RedirPort ||

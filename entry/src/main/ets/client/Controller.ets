@@ -28,6 +28,10 @@ export interface RuntimeStatus {
   revision: number;
   configRevision: number;
   panelOpen?: boolean;
+  // 外部控制器监听地址及其地址、密钥是否读自配置；开关关闭时没有地址（ADR-0056）。
+  panelAddress?: string;
+  panelAddressFromProfile?: boolean;
+  panelSecretFromProfile?: boolean;
   profileExtension?: string;
   standardRulesRevision?: string;
   version: string;

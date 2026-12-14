@@ -138,7 +138,7 @@ func buildProfilePreview(ctx context.Context, profile string) (corecfg.PreviewRe
 }
 func applyBackup(req BackupApplyRequest) error { return eng.ApplyBackup(req) }
 func changePanelControllerLocked(address, secret string) error {
-	return eng.changePanelControllerLocked(address, secret)
+	return eng.applyPanelLocked(corecfg.PanelEndpoint{Address: address, Secret: secret})
 }
 func requestTailscaleLogin(ctx context.Context, req ProxyDefinitionRequest) (TailscaleLoginResponse, int, error) {
 	return eng.RequestTailscaleLogin(ctx, req)

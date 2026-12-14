@@ -124,11 +124,7 @@ func (e *Engine) start(opts corecfg.StartOptions, mark func(string)) error {
 		}
 		e.geo.Store(manager)
 		e.usage.Start(opts.HomeDir, opts.TrafficAppAttribution)
-		if opts.General.ControllerSecret != "" {
-			if err := e.setPanelControllerLocked(opts.General.ControllerSecret); err != nil {
-				log.Warnln("[ArkClash] external controller port unavailable")
-			}
-		}
+		e.refreshPanelLocked()
 		mark("providers")
 		e.resetProxyIdentitiesLocked()
 		e.watchRuntimeRoutesLocked(cfg)
@@ -405,7 +401,7 @@ func (e *Engine) Stop() error {
 
 func (e *Engine) stop() error {
 	return e.withLifecycle(func(tx *stateTx) error {
-		_ = e.setPanelControllerLocked("")
+		_ = e.applyPanelLocked(corecfg.PanelEndpoint{})
 		e.closeCoreListenersLocked()
 		if !e.running && e.tun == nil && !businessListenersOpen() {
 			_ = e.updateVpnStateLocked("stopped", "stopped", e.vpnCreated)

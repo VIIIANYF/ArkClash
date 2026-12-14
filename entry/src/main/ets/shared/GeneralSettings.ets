@@ -5,7 +5,7 @@ import { profileDataPath } from './profiles/Store';
 export {
   GENERAL_SETTINGS_FILE, GENERAL_LEVELS, GENERAL_TIMEOUTS, GENERAL_GEODATA_LOADERS, DEFAULT_GENERAL_TEST_URL,
   defaultGeneralPorts, defaultGeneralSettings, checkedGeneralSettings, GENERAL_USER_AGENT_LIMIT,
-  validGeneralUserAgent, validGeneralTestUrl, generalTestUrl, compactGeneralCoreOverrides
+  validGeneralUserAgent, validGeneralTestUrl, generalTestUrl, compactGeneralCoreOverrides, DEFAULT_CONTROLLER_ADDRESS
 } from './GeneralSettingsModel';
 export type {
   GeneralPorts, GeneralAuthentication, GeneralGeodataLoader, GeneralCoreOverrides, GeneralSettings

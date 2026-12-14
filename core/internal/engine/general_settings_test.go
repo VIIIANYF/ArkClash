@@ -217,6 +217,89 @@ func TestGeneralPanelControllerIsolationAndRotation(t *testing.T) {
 	}
 }
 
+func TestGeneralPanelReadsProfileController(t *testing.T) {
+	defaultPanel, profilePanel := reserveGeneralPort(t), reserveGeneralPort(t)
+	defaultAddr, profileAddr := defaultPanel.Addr().String(), profilePanel.Addr().String()
+	defaultPanel.Close()
+	profilePanel.Close()
+	eng.SetPanelAddr(defaultAddr)
+	t.Cleanup(func() { eng.SetPanelAddr("") })
+
+	opts := lifecycleOptions(t)
+	opts.Profile = "panel"
+	opts.ConfigPath = lifecycleWriteProfile(t, opts, opts.Profile,
+		fmt.Sprintf("external-controller: %s\nsecret: profile-secret\n", profileAddr)+lifecycleProfile)
+	plain := lifecycleWriteProfile(t, opts, "plain", lifecycleProfile)
+	if err := start(opts); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = stop() })
+	if eng.panel != nil || eng.Status().PanelAddress != "" {
+		t.Fatal("profile opened the panel without the switch")
+	}
+
+	client := &http.Client{Timeout: 2 * time.Second}
+	code := func(address, secret string) int {
+		req, err := http.NewRequest(http.MethodGet, "http://"+address+"/version", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+secret)
+		response, err := client.Do(req)
+		if err != nil {
+			return -1
+		}
+		defer response.Body.Close()
+		return response.StatusCode
+	}
+
+	next := eng.current.General
+	next.Revision = "panel-on"
+	next.ControllerSecret = "app-secret"
+	if err := saveGeneralTestSettings(next); err != nil {
+		t.Fatal(err)
+	}
+	if status := eng.Status(); code(defaultAddr, "app-secret") != 200 || code(profileAddr, "profile-secret") != -1 ||
+		status.PanelAddress != defaultAddr || status.PanelAddrProfile || status.PanelSecretProfile {
+		t.Fatalf("panel without profile reading should use app settings: %+v", status)
+	}
+
+	next.Revision = "panel-from-profile"
+	next.ControllerFromProfile = true
+	if err := saveGeneralTestSettings(next); err != nil {
+		t.Fatal(err)
+	}
+	if status := eng.Status(); code(profileAddr, "profile-secret") != 200 || code(profileAddr, "app-secret") != 401 ||
+		code(defaultAddr, "app-secret") != -1 || status.PanelAddress != profileAddr || !status.PanelAddrProfile ||
+		!status.PanelSecretProfile {
+		t.Fatalf("panel did not follow profile controller: %+v", status)
+	}
+
+	// 热切换到没写控制器的配置后回落到软件设置，切回来再按配置重绑。
+	if err := reload(plain, "plain", nil); err != nil {
+		t.Fatal(err)
+	}
+	if status := eng.Status(); code(defaultAddr, "app-secret") != 200 || code(profileAddr, "profile-secret") != -1 ||
+		status.PanelAddress != defaultAddr || status.PanelAddrProfile || status.PanelSecretProfile {
+		t.Fatalf("panel did not fall back after reload: %+v", status)
+	}
+	if err := reload(opts.ConfigPath, opts.Profile, nil); err != nil {
+		t.Fatal(err)
+	}
+	if code(profileAddr, "profile-secret") != 200 || code(defaultAddr, "app-secret") != -1 {
+		t.Fatal("panel did not rebind to the profile controller on reload")
+	}
+
+	next.Revision = "panel-off"
+	next.ControllerSecret = ""
+	if err := saveGeneralTestSettings(next); err != nil {
+		t.Fatal(err)
+	}
+	if eng.panel != nil || code(profileAddr, "profile-secret") != -1 || eng.Status().PanelAddress != "" {
+		t.Fatal("switching the panel off left the profile controller open")
+	}
+}
+
 func TestLogPageCaptureThresholdRedactionAndRetirement(t *testing.T) {
 	opts := generalTestStart(t)
 	if _, status, _ := eng.diag.Subscribe("logs", eng.bootID, 0); status != 403 {

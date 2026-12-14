@@ -19,9 +19,14 @@ import (
 )
 
 // 快照只在持有 mu 的提交点替换，controller 查询不等待配置解析或资源关闭。
+// PanelAddress 是外部控制器监听地址：已开放时是实际地址，没能开放时是期望地址，开关关闭时为空；
+// PanelAddrProfile、PanelSecretProfile 标出地址、密钥是否读自配置（ADR-0056）。
 type StatusResponse struct {
 	Profile               string `json:"profile"`
 	PanelOpen             bool   `json:"panelOpen"`
+	PanelAddress          string `json:"panelAddress,omitempty"`
+	PanelAddrProfile      bool   `json:"panelAddressFromProfile,omitempty"`
+	PanelSecretProfile    bool   `json:"panelSecretFromProfile,omitempty"`
 	ProfileExtension      string `json:"profileExtension,omitempty"`
 	StandardRulesRevision string `json:"standardRulesRevision,omitempty"`
 	Running               bool   `json:"running"`
@@ -108,6 +113,14 @@ func (e *Engine) publishRuntimeLocked() {
 		homeDir: e.current.HomeDir,
 	}
 	next.StandardRulesRevision = e.current.ProfileRules.Revision
+	if e.running {
+		panel := e.panelTargetLocked(e.current.General, e.desiredInbound.baseline)
+		if e.panel != nil {
+			panel = e.panel.endpoint
+		}
+		next.PanelAddress = panel.Address
+		next.PanelAddrProfile, next.PanelSecretProfile = panel.AddressFromProfile, panel.SecretFromProfile
+	}
 	if next.Forward == "running" && (!e.running || next.Intent != "started" || !next.TunAttached || !next.VpnCreated) ||
 		next.Forward == "stopped" && (next.TunAttached || next.VpnCreated || next.ListenersOpen) ||
 		next.Forward == "preparing" && (!e.running || next.Intent != "started") || e.cleanupFailure != nil {

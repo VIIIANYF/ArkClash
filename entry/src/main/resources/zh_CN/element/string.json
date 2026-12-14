@@ -7689,6 +7689,26 @@
       "value": "密钥"
     },
     {
+      "name": "kernel_controller_from_profile",
+      "value": "从配置读取"
+    },
+    {
+      "name": "kernel_controller_from_profile_hint",
+      "value": "优先使用配置里的地址和密钥"
+    },
+    {
+      "name": "kernel_controller_source_profile",
+      "value": "来自配置"
+    },
+    {
+      "name": "kernel_controller_read_on_connect",
+      "value": "连接后读取"
+    },
+    {
+      "name": "kernel_controller_secret_in_profile",
+      "value": "密钥来自当前配置，请在配置里修改"
+    },
+    {
       "name": "kernel_secret_regenerate",
       "value": "随机生成"
     },

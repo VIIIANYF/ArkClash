@@ -33,7 +33,7 @@
 | [0026](0026-proxy-filter-presets.md) | 筛选预设与配置 YAML | 已采纳，待真机验收 |
 | [0027](0027-icon-set-library.md) | 图标集库与代理组图标 | 已采纳，待真机验收 |
 | [0028](0028-standard-profile-overrides.md) | 标准覆写的规则顺序与应用时机 | 已采纳，覆写顺序由 0030 更新 |
-| [0029](0029-general-settings-and-log-capture.md) | 常规设置、外部控制器与日志采集 | 已采纳，日志部分由 0039、0047 更新 |
+| [0029](0029-general-settings-and-log-capture.md) | 常规设置、外部控制器与日志采集 | 已采纳，日志部分由 0039、0047 更新，外部控制器由 0056 补充 |
 | [0030](0030-composed-overrides-and-live-status.md) | 脚本与附加规则组合、仪表盘运行状态 | 已采纳，待真机验收 |
 | [0031](0031-portable-backup.md) | 原子恢复配置库与 WebDAV 备份 | 已采纳 |
 | [0032](0032-structured-custom-profile.md) | 自定义配置的结构化编辑 | 已采纳 |
@@ -59,3 +59,4 @@
 | [0052](0052-streamlined-cicd-and-release-notes.md) | 精简 CI/CD 流水线、移除 CI 调试签名包与双层发布说明 | 已采纳 |
 | [0053](0053-memory-footprint-and-isolated-source-editor.md) | 源码编辑器独立子进程隔离、内核内存约束与统一 PSS 统计 | 已采纳 |
 | [0055](0055-traffic-usage-app-attribution.md) | 在 VPN 进程异步识别流量来源应用 | 已实现，真机门禁待验收 |
+| [0056](0056-panel-controller-from-profile.md) | 外部控制器可从配置读取地址与密钥 | 已采纳，真机待验收 |

@@ -6,8 +6,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"net"
-	"strconv"
 	"sync"
 	"sync/atomic"
 
@@ -193,11 +191,13 @@ func (e *Engine) SetPanelAddr(addr string) {
 	e.panelAddr = addr
 }
 
-func (e *Engine) panelAddressLocked() string {
-	if e.panelAddr != "" {
-		return e.panelAddr
+// panelTargetLocked 按常规设置和配置基线决定外部控制器的监听；SetPanelAddr 只替换默认地址，不替换配置里读到的地址。
+func (e *Engine) panelTargetLocked(s corecfg.GeneralSettings, baseline corecfg.GeneralBaseline) corecfg.PanelEndpoint {
+	target := baseline.Panel(s)
+	if target.Address != "" && !target.AddressFromProfile && e.panelAddr != "" {
+		target.Address = e.panelAddr
 	}
-	return net.JoinHostPort("127.0.0.1", strconv.Itoa(corecfg.PanelPort))
+	return target
 }
 
 // SetUnlockCheck 注册每次 withState 解锁前的不变量校验钩子，仅用于宿主测试。
@@ -370,6 +370,8 @@ func (tx *stateTx) CommitReload(plan reloadPlan) (bool, error) {
 			e.cleanupFailure = errors.Join(e.cleanupFailure, e.closeBusinessInboundsLocked(), e.stopTunLocked())
 		}
 	}
+	// 新配置可能改了 external-controller 或 secret，按它重绑外部控制器。
+	e.refreshPanelLocked()
 	e.publishRuntimeLocked()
 	ctrl.Emit(reloadedEvent{Type: "reloaded", Profile: plan.Next.Profile})
 	return true, errors.Join(inboundErr, e.cleanupFailure)

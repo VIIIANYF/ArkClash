@@ -11,7 +11,6 @@ import (
 	corecfg "github.com/VOD-Studio/ArkClash/core/internal/config"
 	"github.com/VOD-Studio/ArkClash/core/internal/ruletunnel"
 	"github.com/metacubex/http"
-	"github.com/metacubex/mihomo/log"
 	"golang.org/x/sys/unix"
 )
 
@@ -140,9 +139,6 @@ func (e *Engine) ApplyBackup(req BackupApplyRequest) error {
 		}
 		_, err = tx.CommitReload(reloadPlan{Next: next, Cfg: cfg, Inbound: inbound})
 		if err == nil {
-			if panelErr := e.setPanelControllerLocked(next.General.ControllerSecret); panelErr != nil {
-				log.Warnln("[ArkClash] external controller port unavailable")
-			}
 			if manager := e.geo.Load(); manager != nil {
 				err = manager.ApplySettings(next.Geo)
 			}

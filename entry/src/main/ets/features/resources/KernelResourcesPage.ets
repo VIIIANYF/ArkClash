@@ -12,6 +12,7 @@ import { CapsuleSeg, CapsuleSegOption } from '../../components/CapsuleSeg';
 import { DestinationTitle } from '../../components/DestinationTitle';
 import { formatBytes, formatUpdatedAgo } from '../../components/Format';
 import { ExpandChevron, InlineExpand } from '../../components/InlineExpand';
+import { Tag } from '../../components/Labels';
 import { uiResourceText } from '../../components/ResourceText';
 import { ScrollDestination } from '../../components/ScrollDestination';
 import { CARD_RADIUS, PAGE_GUTTER } from '../../components/Theme';
@@ -21,7 +22,7 @@ import {
   redactDiagnosticLines, sanitizeDiagnosticText
 } from '../../shared/EventLog';
 import {
-  compactGeneralCoreOverrides, GeneralCoreOverrides, GeneralGeodataLoader, GeneralSettings
+  compactGeneralCoreOverrides, DEFAULT_CONTROLLER_ADDRESS, GeneralCoreOverrides, GeneralGeodataLoader, GeneralSettings
 } from '../../shared/GeneralSettings';
 import {
   GEO_DEFAULT_URLS, GEO_RESOURCE_IDS, GeoResourceId, GeoResourceStatus, validateGeoUrl
@@ -68,6 +69,7 @@ function cloneGeneralForKernel(source: GeneralSettings): GeneralSettings {
     ports: source.ports,
     authentication: source.authentication,
     controllerSecret: source.controllerSecret,
+    controllerFromProfile: source.controllerFromProfile,
     userAgent: source.userAgent,
     userAgents: source.userAgents !== undefined ? source.userAgents.slice() : undefined,
     appendSystemDns: source.appendSystemDns,
@@ -269,6 +271,35 @@ export struct KernelResourcesPage {
     }
   }
 
+  private controllerFromProfile(): boolean {
+    return this.general.saved.controllerFromProfile === true;
+  }
+
+  // 内核在线时用运行快照里的实际地址；离线且从配置读取时还不知道配置写了什么，返回空串。
+  private controllerAddress(): string {
+    if (this.conn.coreReady && this.conn.panelAddress !== '') {
+      return this.conn.panelAddress;
+    }
+    return this.controllerFromProfile() ? '' : DEFAULT_CONTROLLER_ADDRESS;
+  }
+
+  private controllerUnavailable(): boolean {
+    return this.conn.coreReady && this.conn.panelAddress !== '' && !this.conn.panelOpen;
+  }
+
+  private controllerSecretFromProfile(): boolean {
+    return this.conn.coreReady && this.conn.panelSecretFromProfile;
+  }
+
+  private toggleControllerFromProfile(isOn: boolean): void {
+    if (isOn === this.controllerFromProfile()) {
+      return;
+    }
+    this.saveGeneral((draft: GeneralSettings): void => {
+      draft.controllerFromProfile = isOn;
+    });
+  }
+
   private toggleController(isOn: boolean): void {
     if (isOn === this.controllerEnabled()) {
       return;
@@ -288,8 +319,12 @@ export struct KernelResourcesPage {
   }
 
   private async copyControllerAddress(): Promise<void> {
+    const address = this.controllerAddress();
+    if (address === '') {
+      return;
+    }
     try {
-      const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, '127.0.0.1:9090');
+      const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, address);
       await pasteboard.getSystemPasteboard().setData(data);
       this.toast($r('app.string.lan_sharing_copied'));
     } catch (_error) {
@@ -298,6 +333,10 @@ export struct KernelResourcesPage {
   }
 
   private openSecretSheet(): void {
+    if (this.controllerSecretFromProfile()) {
+      this.toast($r('app.string.kernel_controller_secret_in_profile'));
+      return;
+    }
     this.secretDraft = this.general.saved.controllerSecret;
     this.secretSheetOpen = true;
   }
@@ -579,18 +618,68 @@ export struct KernelResourcesPage {
   @Builder
   ControllerExpandedBody() {
     this.Rule()
-    Button({ type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL }) {
-      Row({ space: 12 }) {
-        Text($r('app.string.kernel_controller_address'))
+    Row({ space: 12 }) {
+      Column({ space: 2 }) {
+        Text($r('app.string.kernel_controller_from_profile'))
           .fontFamily(this.appStyle.fontFamily)
           .fontSize(16)
           .fontColor($r('sys.color.font_primary'))
-          .layoutWeight(1)
-        Text('127.0.0.1:9090')
-          .fontFamily('monospace')
+        Text($r('app.string.kernel_controller_from_profile_hint'))
+          .fontFamily(this.appStyle.fontFamily)
+          .fontSize(12)
+          .fontColor($r('sys.color.font_secondary'))
+          .maxLines(2)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+      }
+      .alignItems(HorizontalAlign.Start)
+      .layoutWeight(1)
+      Toggle({ type: ToggleType.Switch, isOn: this.controllerFromProfile() })
+        .accessibilityText(uiResourceText(this.getUIContext(), $r('app.string.kernel_controller_from_profile')))
+        .selectedColor(this.appStyle.palette.brand)
+        .onChange((isOn: boolean): void => this.toggleControllerFromProfile(isOn))
+    }
+    .width('100%')
+    .constraintSize({ minHeight: 64 })
+    .padding({ left: 16, right: 16, top: 10, bottom: 10 })
+    .alignItems(VerticalAlign.Center)
+
+    this.Rule()
+    Button({ type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL }) {
+      Row({ space: 12 }) {
+        // 来源和可用状态用行内标签标出，不加副标题行，行高与标题位置保持不变。
+        Row({ space: 8 }) {
+          Text($r('app.string.kernel_controller_address'))
+            .fontFamily(this.appStyle.fontFamily)
+            .fontSize(16)
+            .fontColor($r('sys.color.font_primary'))
+            .flexShrink(0)
+          if (this.controllerUnavailable()) {
+            Tag({
+              text: $r('app.string.general_controller_pending'),
+              color: $r('app.color.status_error'),
+              tint: $r('app.color.error_soft'),
+              dot: true
+            })
+          } else if (this.conn.coreReady && this.conn.panelAddressFromProfile) {
+            Tag({
+              text: $r('app.string.kernel_controller_source_profile'),
+              color: this.appStyle.palette.brand,
+              tint: this.appStyle.palette.brandSoft
+            })
+          }
+        }
+        .layoutWeight(1)
+        .alignItems(VerticalAlign.Center)
+        Text(this.controllerAddress() !== '' ? this.controllerAddress() : $r('app.string.kernel_controller_read_on_connect'))
+          .fontFamily(this.controllerAddress() !== '' ? 'monospace' : this.appStyle.fontFamily)
           .fontSize(13)
           .fontColor($r('sys.color.font_secondary'))
-        SymbolIcon({ symbol: $r('sys.symbol.rectangle_on_rectangle'), iconSize: 16, iconColor: this.appStyle.palette.brand })
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+        Row() {
+          SymbolIcon({ symbol: $r('sys.symbol.rectangle_on_rectangle'), iconSize: 16, iconColor: this.appStyle.palette.brand })
+        }
+        .visibility(this.controllerAddress() !== '' ? Visibility.Visible : Visibility.Hidden)
       }
       .width('100%')
       .constraintSize({ minHeight: 54 })
@@ -606,16 +695,30 @@ export struct KernelResourcesPage {
     this.Rule()
     Button({ type: ButtonType.Normal, buttonStyle: ButtonStyleMode.TEXTUAL }) {
       Row({ space: 12 }) {
-        Text($r('app.string.kernel_controller_secret'))
-          .fontFamily(this.appStyle.fontFamily)
-          .fontSize(16)
-          .fontColor($r('sys.color.font_primary'))
-          .layoutWeight(1)
+        Row({ space: 8 }) {
+          Text($r('app.string.kernel_controller_secret'))
+            .fontFamily(this.appStyle.fontFamily)
+            .fontSize(16)
+            .fontColor($r('sys.color.font_primary'))
+            .flexShrink(0)
+          if (this.controllerSecretFromProfile()) {
+            Tag({
+              text: $r('app.string.kernel_controller_source_profile'),
+              color: this.appStyle.palette.brand,
+              tint: this.appStyle.palette.brandSoft
+            })
+          }
+        }
+        .layoutWeight(1)
+        .alignItems(VerticalAlign.Center)
         Text('••••••')
           .fontFamily(this.appStyle.fontFamily)
           .fontSize(14)
           .fontColor($r('sys.color.font_secondary'))
-        SymbolIcon({ symbol: $r('sys.symbol.chevron_right'), iconSize: 14, iconColor: $r('sys.color.icon_secondary') })
+        Row() {
+          SymbolIcon({ symbol: $r('sys.symbol.chevron_right'), iconSize: 14, iconColor: $r('sys.color.icon_secondary') })
+        }
+        .visibility(this.controllerSecretFromProfile() ? Visibility.Hidden : Visibility.Visible)
       }
       .width('100%')
       .constraintSize({ minHeight: 54 })
