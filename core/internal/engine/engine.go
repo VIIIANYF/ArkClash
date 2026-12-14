@@ -111,6 +111,7 @@ type Engine struct {
 	// 2. 平台与入口资源
 	desiredInbound    inboundSettings
 	activeDNSListen   string
+	skippedMixedPort  int
 	cleanupFailure    error
 	tun               TunHandle
 	tunIPv6           bool
@@ -329,6 +330,7 @@ type reloadPlan struct {
 	Cfg                  *config.Config
 	Inbound              inboundSettings
 	AllowInboundRollback bool
+	RequireMixedPort     bool
 }
 
 // CommitReload 按固定 8 步顺序执行配置热切换，显式返回 applied 标记是否已应用新配置。
@@ -364,7 +366,7 @@ func (tx *stateTx) CommitReload(plan reloadPlan) (bool, error) {
 	log.Infoln("[ArkClash] reloaded profile %s", plan.Next.Profile)
 	var inboundErr error
 	if attached {
-		inboundErr = e.restoreBusinessInboundsLocked()
+		inboundErr = e.restoreBusinessInboundsLocked(plan.RequireMixedPort)
 		if inboundErr != nil && plan.AllowInboundRollback {
 			return true, inboundErr
 		}

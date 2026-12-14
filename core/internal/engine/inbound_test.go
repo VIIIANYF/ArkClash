@@ -2,6 +2,7 @@ package engine
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -9,12 +10,14 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
 	corecfg "github.com/VOD-Studio/ArkClash/core/internal/config"
 	"github.com/metacubex/mihomo/component/resolver"
 	"github.com/metacubex/mihomo/dns"
+	"github.com/metacubex/mihomo/listener"
 	"github.com/metacubex/mihomo/tunnel/statistic"
 	D "github.com/miekg/dns"
 )
@@ -205,7 +208,7 @@ func TestInboundPartialAttachRollsBack(t *testing.T) {
 	defer busy.Close()
 	free := inboundPort(t)
 	opts.Profile = "partial"
-	opts.ConfigPath = lifecycleWriteProfile(t, opts, opts.Profile, fmt.Sprintf("%s\nport: %d\nmixed-port: %d\n", lifecycleProfile, free, busy.Addr().(*net.TCPAddr).Port))
+	opts.ConfigPath = lifecycleWriteProfile(t, opts, opts.Profile, fmt.Sprintf("%s\nport: %d\nmixed-port: %d\n", lifecycleProfile, busy.Addr().(*net.TCPAddr).Port, free))
 	if err := start(opts); err != nil {
 		t.Fatal(err)
 	}
@@ -225,6 +228,128 @@ func TestInboundPartialAttachRollsBack(t *testing.T) {
 	}
 	if err := detachTun(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestInboundBusyMixedPortKeepsTun(t *testing.T) {
+	for _, scenario := range []struct {
+		name     string
+		network  string
+		override bool
+	}{
+		{name: "profile_tcp", network: "tcp"},
+		{name: "profile_udp", network: "udp"},
+		{name: "override_tcp", network: "tcp", override: true},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			mixedTCP := reserveGeneralPort(t)
+			defer mixedTCP.Close()
+			httpSocket := reserveGeneralPort(t)
+			defer httpSocket.Close()
+			otherBusy := reserveGeneralPort(t)
+			defer otherBusy.Close()
+			mixedPort := mixedTCP.Addr().(*net.TCPAddr).Port
+			mixedAddress := mixedTCP.Addr().String()
+			releaseBusy := mixedTCP.Close
+			if scenario.network == "udp" {
+				socket, err := net.ListenPacket("udp", mixedAddress)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer socket.Close()
+				if err := mixedTCP.Close(); err != nil {
+					t.Fatal(err)
+				}
+				releaseBusy = socket.Close
+			}
+			freeHTTP := httpSocket.Addr().(*net.TCPAddr).Port
+			if err := httpSocket.Close(); err != nil {
+				t.Fatal(err)
+			}
+			opts := lifecycleOptions(t)
+			opts.Profile = "mixed-busy"
+			profile := fmt.Sprintf("%s\nport: %d\n", lifecycleProfile, freeHTTP)
+			if !scenario.override {
+				profile += fmt.Sprintf("mixed-port: %d\n", mixedPort)
+			}
+			opts.ConfigPath = lifecycleWriteProfile(t, opts, opts.Profile, profile)
+			if err := start(opts); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = stop() })
+			if scenario.override {
+				settings := eng.current.General
+				settings.Revision = "mixed-configured"
+				settings.Ports = &corecfg.GeneralPorts{HTTP: freeHTTP, Mixed: mixedPort}
+				if err := saveGeneralTestSettings(settings); err != nil {
+					t.Fatal(err)
+				}
+			}
+			network := tunNetworkOptions{Stack: "gvisor", MTU: 1500, DNSHijacking: true}
+			if err := attachTun(11, network, hostAttachIdentity()); err != nil {
+				t.Fatalf("attach with busy mixed port: %v", err)
+			}
+			originalTun := eng.tun
+			if originalTun == nil || !eng.Status().ListenersOpen || listener.GetPorts().MixedPort != 0 {
+				t.Fatal("expected attached TUN and other listeners with mixed listener skipped")
+			}
+			inboundReachable(t, freeHTTP, true)
+			if scenario.network == "tcp" {
+				complement, err := net.ListenPacket("udp", mixedAddress)
+				if err != nil {
+					t.Fatalf("UDP half of mixed listener stayed open: %v", err)
+				}
+				_ = complement.Close()
+			} else {
+				complement, err := net.Listen("tcp", mixedAddress)
+				if err != nil {
+					t.Fatalf("TCP half of mixed listener stayed open: %v", err)
+				}
+				_ = complement.Close()
+			}
+			events, err := os.ReadFile(filepath.Join(opts.HomeDir, "logs", "core.jsonl"))
+			if err != nil || !strings.Contains(string(events), `"ev":"mixed_port_skipped"`) {
+				t.Fatalf("expected mixed_port_skipped event: %v", err)
+			}
+			if err := reload(opts.ConfigPath, opts.Profile, &opts.Profile); err != nil {
+				t.Fatalf("reload with busy mixed port: %v", err)
+			}
+			if eng.tun != originalTun || listener.GetPorts().MixedPort != 0 {
+				t.Fatal("reload did not preserve the attached TUN with mixed listener skipped")
+			}
+			inboundReachable(t, freeHTTP, true)
+			settings := eng.current.General
+			settings.Revision = "mixed-unrelated-save"
+			settings.LogLevel = "debug"
+			if err := saveGeneralTestSettings(settings); err != nil {
+				t.Fatalf("save unrelated settings with busy mixed port: %v", err)
+			}
+			settings.Revision = "mixed-live-edit"
+			settings.Ports = &corecfg.GeneralPorts{HTTP: freeHTTP, Mixed: otherBusy.Addr().(*net.TCPAddr).Port}
+			if err := saveGeneralTestSettings(settings); !errors.Is(err, corecfg.ErrGeneralPort) {
+				t.Fatalf("live edit to another busy mixed port: %v", err)
+			}
+			if eng.tun != originalTun || eng.current.General.Revision != "mixed-unrelated-save" {
+				t.Fatal("failed live edit replaced the TUN or committed settings")
+			}
+			if err := detachTun(); err != nil {
+				t.Fatal(err)
+			}
+			if err := releaseBusy(); err != nil {
+				t.Fatal(err)
+			}
+			if err := attachTun(11, network, hostAttachIdentity()); err != nil {
+				t.Fatalf("reconnect after releasing mixed port: %v", err)
+			}
+			inboundReachable(t, mixedPort, true)
+			packet, err := net.ListenPacket("udp", mixedAddress)
+			if packet != nil {
+				_ = packet.Close()
+			}
+			if !errors.Is(err, syscall.EADDRINUSE) {
+				t.Fatalf("reconnected mixed listener did not bind UDP: %v", err)
+			}
+		})
 	}
 }
 

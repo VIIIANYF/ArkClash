@@ -6237,6 +6237,10 @@
       "value": "已跳过配置 DNS 监听"
     },
     {
+      "name": "event_mixed_port_skipped",
+      "value": "混合代理端口已被占用"
+    },
+    {
       "name": "event_tun_detach",
       "value": "TUN 已断开"
     },

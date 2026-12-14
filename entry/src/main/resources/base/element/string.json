@@ -6257,6 +6257,10 @@
       "value": "Profile DNS listener skipped"
     },
     {
+      "name": "event_mixed_port_skipped",
+      "value": "Mixed proxy port in use"
+    },
+    {
       "name": "event_tun_detach",
       "value": "TUN detached"
     },
