@@ -1,5 +1,5 @@
 import { common } from '@kit.AbilityKit';
-import { LengthMetricsUnit, UIContext } from '@kit.ArkUI';
+import { UIContext } from '@kit.ArkUI';
 import { AppearanceState, appAppearance } from './AppearanceState';
 import { BOLD_ICONS, BoldIconDef } from './BoldIconData';
 
@@ -64,11 +64,14 @@ function scalePath(d: string, scale: number): string {
   return out;
 }
 
-function getCachedPath2D(d: string): Path2D {
-  let path = PATH2D_CACHE.get(d);
+function getCachedPath2D(d: string, density: number, densityKey: number): Path2D {
+  const cacheKey = `${densityKey}:${d}`;
+  let path = PATH2D_CACHE.get(cacheKey);
   if (path === undefined) {
-    path = new Path2D(d, LengthMetricsUnit.PX);
-    PATH2D_CACHE.set(d, path);
+    // ArkUI 默认 vp 画布的 translate/lineWidth/getPixelMap 都会自动乘屏密度，但 Path2D(svg) 内部坐标按 px 解析；
+    // 按屏密度预缩放路径坐标后，与画布 CTM 和线宽严格对齐，无需按像素回退或失真。
+    path = new Path2D(scalePath(d, density));
+    PATH2D_CACHE.set(cacheKey, path);
   }
   return path;
 }
@@ -198,9 +201,9 @@ function putBitmapCache(key: string, bitmap: PixelMap): void {
   BITMAP_CACHE.set(key, bitmap);
 }
 
-function drawStickerPath(ctx: OffscreenCanvasRenderingContext2D, d: string, fillColor: string,
-  strokeColor: string, strokeWidth: number): void {
-  const path = getCachedPath2D(d);
+function drawStickerPath(ctx: OffscreenCanvasRenderingContext2D, d: string, density: number, densityKey: number,
+  fillColor: string, strokeColor: string, strokeWidth: number): void {
+  const path = getCachedPath2D(d, density, densityKey);
   if (fillColor !== '') {
     ctx.fillStyle = fillColor;
     ctx.fill(path);
@@ -212,33 +215,89 @@ function drawStickerPath(ctx: OffscreenCanvasRenderingContext2D, d: string, fill
   }
 }
 
-function rasterizeSticker(def: BoldIconDef, iconPx: number, density: number): PixelMap {
-  const scale = iconPx / 24;
-  const padPx = STICKER_PAD * scale;
-  const canvasPx = Math.max(4, Math.ceil(iconPx + padPx * 2));
+function rasterizeSticker(def: BoldIconDef, iconSize: number, density: number, densityKey: number): PixelMap {
+  const scale = iconSize / 24;
+  const padVp = STICKER_PAD * scale;
+  const canvasVp = iconSize + padVp * 2;
+  const centerVp = canvasVp / 2;
+  const rotRad = def.rot * Math.PI / 180;
   const settings = new RenderingContextSettings(true);
-  const baseCtx = new OffscreenCanvasRenderingContext2D(canvasPx, canvasPx, settings, LengthMetricsUnit.PX);
+  const baseCtx = new OffscreenCanvasRenderingContext2D(canvasVp, canvasVp, settings);
+
+  // 先用独立离屏画布合并外形剪影画柔和投影：Canvas 的 shadowBlur 在 drawImage 上会投影整张矩形框，
+  // 而逐路径直接叠加投影会在多路径重叠处产生暗斑；按剪影层两档透明度叠画与 MenuIcon.ets 一致且无灰框。
+  const shadowCtx = new OffscreenCanvasRenderingContext2D(canvasVp, canvasVp, settings);
+  shadowCtx.save();
+  shadowCtx.translate(centerVp, centerVp + 1.5 * scale);
+  shadowCtx.rotate(rotRad);
+  shadowCtx.translate(-iconSize / 2, -iconSize / 2);
+  shadowCtx.scale(scale, scale);
+  shadowCtx.lineCap = 'round';
+  shadowCtx.lineJoin = 'round';
+  for (const layer of def.f) {
+    if (isStickerShapeKind(layer[0])) {
+      drawStickerPath(shadowCtx, layer[1], density, densityKey, '#141E3C', '#141E3C', 8.2);
+    }
+  }
+  shadowCtx.restore();
+  const outerShadow = shadowCtx.getPixelMap(0, 0, canvasVp, canvasVp);
   baseCtx.save();
-  baseCtx.translate(padPx, padPx);
+  baseCtx.globalAlpha = 0.09;
+  baseCtx.drawImage(outerShadow, 0, 0, canvasVp, canvasVp);
+  baseCtx.globalAlpha = 1;
+  baseCtx.restore();
+  outerShadow.release().catch((): void => {});
+
+  shadowCtx.clearRect(0, 0, canvasVp, canvasVp);
+  shadowCtx.save();
+  shadowCtx.translate(centerVp, centerVp + 1.5 * scale);
+  shadowCtx.rotate(rotRad);
+  shadowCtx.translate(-iconSize / 2, -iconSize / 2);
+  shadowCtx.scale(scale, scale);
+  shadowCtx.lineCap = 'round';
+  shadowCtx.lineJoin = 'round';
+  for (const layer of def.f) {
+    if (isStickerShapeKind(layer[0])) {
+      drawStickerPath(shadowCtx, layer[1], density, densityKey, '#141E3C', '#141E3C', 6.8);
+    }
+  }
+  shadowCtx.restore();
+  const innerShadow = shadowCtx.getPixelMap(0, 0, canvasVp, canvasVp);
+  baseCtx.save();
+  baseCtx.globalAlpha = 0.16;
+  baseCtx.drawImage(innerShadow, 0, 0, canvasVp, canvasVp);
+  baseCtx.globalAlpha = 1;
+  baseCtx.restore();
+  innerShadow.release().catch((): void => {});
+
+  // 显式归位透明度：部分 ArkUI 版本的 Canvas restore 不会恢复 drawImage 的 globalAlpha。
+  baseCtx.globalAlpha = 1;
+
+  baseCtx.save();
+  baseCtx.translate(centerVp, centerVp);
+  baseCtx.rotate(rotRad);
+  baseCtx.translate(-iconSize / 2, -iconSize / 2);
   baseCtx.scale(scale, scale);
   baseCtx.lineCap = 'round';
   baseCtx.lineJoin = 'round';
   for (const layer of def.f) {
     if (isStickerShapeKind(layer[0])) {
-      drawStickerPath(baseCtx, layer[1], STICKER_EDGE, STICKER_EDGE, 6.6);
+      drawStickerPath(baseCtx, layer[1], density, densityKey, STICKER_EDGE, STICKER_EDGE, 6.6);
     }
   }
   for (const layer of def.f) {
     if (isStickerShapeKind(layer[0])) {
-      drawStickerPath(baseCtx, layer[1], '#FFFFFF', '#FFFFFF', 5.2);
+      drawStickerPath(baseCtx, layer[1], density, densityKey, '#FFFFFF', '#FFFFFF', 5.2);
     }
   }
   baseCtx.restore();
 
   // 内层单独合成主色偏移高光，与旧 Stack(OFFSCREEN)+SRC_ATOP 一致，不污染外圈白边。
-  const innerCtx = new OffscreenCanvasRenderingContext2D(canvasPx, canvasPx, settings, LengthMetricsUnit.PX);
+  const innerCtx = new OffscreenCanvasRenderingContext2D(canvasVp, canvasVp, settings);
   innerCtx.save();
-  innerCtx.translate(padPx, padPx);
+  innerCtx.translate(centerVp, centerVp);
+  innerCtx.rotate(rotRad);
+  innerCtx.translate(-iconSize / 2, -iconSize / 2);
   innerCtx.scale(scale, scale);
   innerCtx.lineCap = 'round';
   innerCtx.lineJoin = 'round';
@@ -246,22 +305,24 @@ function rasterizeSticker(def: BoldIconDef, iconPx: number, density: number): Pi
     const kind = layer[0];
     if (kind === 'cut' || kind === 'cutdot' || kind === 'cutw') { continue; }
     const fill = kind === 'cutfill' ? '#FFFFFF' : ((kind === 'fill' || kind === 'ring') ? def.sh : '');
-    drawStickerPath(innerCtx, layer[1], fill, STICKER_INK, kind === 'thick' ? 2.2 : 1.9);
+    drawStickerPath(innerCtx, layer[1], density, densityKey, fill, STICKER_INK, kind === 'thick' ? 2.2 : 1.9);
   }
   innerCtx.globalCompositeOperation = 'source-atop';
   innerCtx.translate(-1.3, -1.3);
   for (const layer of def.f) {
     if (layer[0] === 'fill' || layer[0] === 'ring') {
-      drawStickerPath(innerCtx, layer[1], def.c, '', 0);
+      drawStickerPath(innerCtx, layer[1], density, densityKey, def.c, '', 0);
     }
   }
   innerCtx.restore();
-  const innerBmp = innerCtx.transferToImageBitmap();
-  baseCtx.drawImage(innerBmp, 0, 0, canvasPx, canvasPx);
-  innerBmp.close();
+  const innerBmp = innerCtx.getPixelMap(0, 0, canvasVp, canvasVp);
+  baseCtx.drawImage(innerBmp, 0, 0, canvasVp, canvasVp);
+  innerBmp.release().catch((): void => {});
 
   baseCtx.save();
-  baseCtx.translate(padPx, padPx);
+  baseCtx.translate(centerVp, centerVp);
+  baseCtx.rotate(rotRad);
+  baseCtx.translate(-iconSize / 2, -iconSize / 2);
   baseCtx.scale(scale, scale);
   baseCtx.lineCap = 'round';
   baseCtx.lineJoin = 'round';
@@ -269,33 +330,21 @@ function rasterizeSticker(def: BoldIconDef, iconPx: number, density: number): Pi
     const kind = layer[0];
     const fill = kind === 'cutdot' ? STICKER_INK : (kind === 'cutfill' ? '#FFFFFF' : '');
     const stroke = kind === 'dot' || kind === 'cutdot' ? '' : STICKER_INK;
-    drawStickerPath(baseCtx, layer[1], fill, stroke, kind === 'thick' ? 2.2 : 1.9);
+    drawStickerPath(baseCtx, layer[1], density, densityKey, fill, stroke, kind === 'thick' ? 2.2 : 1.9);
   }
   baseCtx.restore();
 
-  const stickerBmp = baseCtx.transferToImageBitmap();
-  const outCtx = new OffscreenCanvasRenderingContext2D(canvasPx, canvasPx, settings, LengthMetricsUnit.PX);
-  outCtx.save();
-  outCtx.shadowColor = 'rgba(20,30,60,0.259)';
-  outCtx.shadowBlur = Math.max(1, 1.6 * density * 1.5);
-  outCtx.shadowOffsetY = 1.5 * density;
-  outCtx.translate(canvasPx / 2, canvasPx / 2);
-  outCtx.rotate(def.rot * Math.PI / 180);
-  outCtx.drawImage(stickerBmp, -canvasPx / 2, -canvasPx / 2, canvasPx, canvasPx);
-  outCtx.restore();
-  stickerBmp.close();
-  return outCtx.getPixelMap(0, 0, canvasPx, canvasPx);
+  return baseCtx.getPixelMap(0, 0, canvasVp, canvasVp);
 }
 
-function rasterizeGlyph(layers: string[][], style: IconStyle, solid: boolean, iconPx: number,
-  cssColor: string): PixelMap {
-  const scale = iconPx / 24;
-  const padPx = GLYPH_PAD * scale;
-  const canvasPx = Math.max(4, Math.ceil(iconPx + padPx * 2));
-  const ctx = new OffscreenCanvasRenderingContext2D(canvasPx, canvasPx,
-    new RenderingContextSettings(true), LengthMetricsUnit.PX);
+function rasterizeGlyph(layers: string[][], style: IconStyle, solid: boolean, iconSize: number,
+  density: number, densityKey: number, cssColor: string): PixelMap {
+  const scale = iconSize / 24;
+  const padVp = GLYPH_PAD * scale;
+  const canvasVp = iconSize + padVp * 2;
+  const ctx = new OffscreenCanvasRenderingContext2D(canvasVp, canvasVp, new RenderingContextSettings(true));
   ctx.save();
-  ctx.translate(padPx, padPx);
+  ctx.translate(padVp, padVp);
   ctx.scale(scale, scale);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
@@ -303,7 +352,7 @@ function rasterizeGlyph(layers: string[][], style: IconStyle, solid: boolean, ic
   for (const layer of layers) {
     const kind = layer[0];
     const cut = isCutKind(kind);
-    const path = getCachedPath2D(layer[1]);
+    const path = getCachedPath2D(layer[1], density, densityKey);
     ctx.globalCompositeOperation = cut ? 'destination-out' : 'source-over';
     const color = cut ? '#000000' : ink;
     if (isFilledKind(kind)) {
@@ -328,7 +377,7 @@ function rasterizeGlyph(layers: string[][], style: IconStyle, solid: boolean, ic
     ctx.fillRect(-GLYPH_PAD, -GLYPH_PAD, 24 + GLYPH_PAD * 2, 24 + GLYPH_PAD * 2);
   }
   ctx.restore();
-  return ctx.getPixelMap(0, 0, canvasPx, canvasPx);
+  return ctx.getPixelMap(0, 0, canvasVp, canvasVp);
 }
 
 // 设计稿图标集：24×24 坐标系，圆头圆角；实心态用挖空图层做出内部细节，流光/玻璃带渐变，贴纸带外边与投影。
@@ -383,16 +432,14 @@ export struct AppIcon {
       return undefined;
     }
     const ui = this.getUIContext();
-    const iconPx = Math.round(ui.vp2px(this.iconSize));
-    if (iconPx <= 0) {
-      return undefined;
-    }
+    const density = ui.vp2px(1);
+    const densityKey = Math.round(density * 100);
+    const sizeKey = Math.round(this.iconSize * 10);
     if (this.sticker()) {
-      const density = ui.vp2px(1);
-      const key = `s:${this.name}:${iconPx}:${Math.round(density * 100)}`;
+      const key = `s:${this.name}:${sizeKey}:${densityKey}`;
       let pm = BITMAP_CACHE.get(key);
       if (pm === undefined) {
-        pm = rasterizeSticker(def, iconPx, density);
+        pm = rasterizeSticker(def, this.iconSize, density, densityKey);
         putBitmapCache(key, pm);
       }
       return { pixelMap: pm, pad: STICKER_PAD };
@@ -402,7 +449,7 @@ export struct AppIcon {
     let key: string;
     let cssColor = '#000000';
     if (style.gradient !== undefined) {
-      key = `g:${this.setKey}:${this.name}:${solid ? 1 : 0}:${iconPx}`;
+      key = `g:${this.setKey}:${this.name}:${solid ? 1 : 0}:${sizeKey}:${densityKey}`;
     } else {
       // 订阅深浅色与系统配置代次，系统颜色资源切换时重新解析颜色并命中对应缓存。
       const themeKey = `${this.appStyle.configEpoch}:${this.appStyle.isDark ? 1 : 0}`;
@@ -411,11 +458,11 @@ export struct AppIcon {
         return undefined;
       }
       cssColor = resolved;
-      key = `m:${this.setKey}:${this.name}:${solid ? 1 : 0}:${iconPx}:${cssColor}`;
+      key = `m:${this.setKey}:${this.name}:${solid ? 1 : 0}:${sizeKey}:${densityKey}:${cssColor}`;
     }
     let pm = BITMAP_CACHE.get(key);
     if (pm === undefined) {
-      pm = rasterizeGlyph(this.layers, style, solid, iconPx, cssColor);
+      pm = rasterizeGlyph(this.layers, style, solid, this.iconSize, density, densityKey, cssColor);
       putBitmapCache(key, pm);
     }
     return { pixelMap: pm, pad: GLYPH_PAD };
