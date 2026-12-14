@@ -60,3 +60,4 @@
 | [0053](0053-memory-footprint-and-isolated-source-editor.md) | 源码编辑器独立子进程隔离、内核内存约束与统一 PSS 统计 | 已采纳 |
 | [0055](0055-traffic-usage-app-attribution.md) | 在 VPN 进程异步识别流量来源应用 | 已实现，真机门禁待验收 |
 | [0056](0056-panel-controller-from-profile.md) | 外部控制器可从配置读取地址与密钥 | 已采纳，真机待验收 |
+| [0057](0057-proxy-provider-subscription-info.md) | 在运行时资源快照中展示代理集合订阅信息 | 已采纳，真机待验收 |

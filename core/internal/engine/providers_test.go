@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -18,6 +19,7 @@ import (
 	corecfg "github.com/VOD-Studio/ArkClash/core/internal/config"
 	"github.com/VOD-Studio/ArkClash/core/internal/ctrl"
 	"github.com/VOD-Studio/ArkClash/core/internal/providers"
+	"github.com/gobwas/ws"
 	"github.com/metacubex/http"
 	"github.com/metacubex/http/httptest"
 	"github.com/metacubex/mihomo/component/resolver"
@@ -170,6 +172,146 @@ rules:
 	inlineRule := findProviderItem(t, snap.Items, "rule", "inline-r")
 	if inlineRule.VehicleType != "inline" || inlineRule.Count != 1 || inlineRule.Updatable || inlineRule.Replaceable {
 		t.Fatalf("unexpected inline rule provider: %+v", inlineRule)
+	}
+	if sharedProxy.SubscriptionInfo != nil || sharedRule.SubscriptionInfo != nil ||
+		inlineProxy.SubscriptionInfo != nil || inlineRule.SubscriptionInfo != nil {
+		t.Fatal("non-HTTP providers exposed subscription info")
+	}
+}
+
+func TestProviderSubscriptionInfoEventsWithUnchangedNodes(t *testing.T) {
+	const (
+		providerName = "quota-sub"
+		profileA     = "quota-profile-a"
+		profileB     = "quota-profile-b"
+		nodes        = "proxies:\n  - { name: Fixture-1, type: ss, server: 192.0.2.1, port: 8388, cipher: aes-128-gcm, password: pass }\n"
+	)
+	home := t.TempDir()
+	var download atomic.Int64
+	download.Store(200)
+	source := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.UserAgent() == "Quota-Fixture-A" {
+			w.Header().Set("subscription-userinfo", fmt.Sprintf("upload=100; download=%d; total=1000; expire=1900000000", download.Load()))
+		}
+		_, _ = fmt.Fprint(w, nodes)
+	}))
+	t.Cleanup(source.Close)
+	profile := func(userAgent string) string {
+		return fmt.Sprintf(`mode: rule
+proxy-providers:
+  %s:
+    type: http
+    url: %q
+    path: quota-nodes.yaml
+    interval: 3600
+    header:
+      User-Agent: [%s]
+proxy-groups:
+  - name: Proxy
+    type: select
+    use: [%s]
+rules:
+  - MATCH,DIRECT
+`, providerName, source.URL, userAgent, providerName)
+	}
+	bootID, revision := providerTestStart(t, home, profileA, profile("Quota-Fixture-A"))
+	proxy := tunnel.Providers()[providerName]
+	if proxy == nil {
+		t.Fatal("proxy provider is missing")
+	}
+	waitForCondition(t, 3*time.Second, "subscription provider to load nodes", func() bool {
+		return proxy.Count() == 1
+	})
+
+	events := httptest.NewServer(http.HandlerFunc(eng.providers.HandleEvents))
+	t.Cleanup(events.Close)
+	dialer := ws.Dialer{Timeout: 3 * time.Second}
+	conn, reader, _, err := dialer.Dial(context.Background(), "ws"+strings.TrimPrefix(events.URL, "http")+"/arkclash/providers/events")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if reader == nil {
+		reader = bufio.NewReader(conn)
+	} else {
+		defer ws.PutReader(reader)
+	}
+	readEvent := func() providers.Snapshot {
+		frame, err := ws.ReadFrame(reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if frame.Header.OpCode != ws.OpText {
+			t.Fatalf("expected provider snapshot text frame, got opcode %d", frame.Header.OpCode)
+		}
+		var event struct {
+			Type     string             `json:"type"`
+			Snapshot providers.Snapshot `json:"snapshot"`
+		}
+		if err := json.Unmarshal(frame.Payload, &event); err != nil {
+			t.Fatal(err)
+		}
+		if event.Type != "providers" {
+			t.Fatalf("unexpected event type: %q", event.Type)
+		}
+		return event.Snapshot
+	}
+	if err := conn.SetReadDeadline(time.Now().Add(3 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	initial := readEvent()
+	item := findProviderItem(t, initial.Items, "proxy", providerName)
+	want := providers.SubscriptionInfo{Upload: 100, Download: 200, Total: 1000, Expire: 1900000000}
+	if initial.BootID != bootID || initial.ConfigRevision != revision || initial.Profile != profileA ||
+		item.Count != 1 || item.SubscriptionInfo == nil || *item.SubscriptionInfo != want {
+		t.Fatalf("unexpected initial provider state: profile=%q count=%d subscription=%+v", initial.Profile, item.Count, item.SubscriptionInfo)
+	}
+
+	// 直接调用与定时刷新相同的入口，验证仅响应头变化也会触发快照推送。
+	nodeVersion := proxy.Version()
+	want.Download = 450
+	download.Store(want.Download)
+	if err := proxy.Update(); err != nil {
+		t.Fatal(err)
+	}
+	if proxy.Version() != nodeVersion {
+		t.Fatal("unchanged response body replaced the provider's nodes")
+	}
+	if err := conn.SetReadDeadline(time.Now().Add(3 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		updated := readEvent()
+		item = findProviderItem(t, updated.Items, "proxy", providerName)
+		if updated.Revision <= initial.Revision || item.SubscriptionInfo == nil || item.SubscriptionInfo.Download == 200 {
+			continue
+		}
+		if updated.BootID != bootID || updated.ConfigRevision != revision || updated.Profile != profileA ||
+			item.Count != 1 || *item.SubscriptionInfo != want {
+			t.Fatalf("unexpected refreshed provider state: profile=%q count=%d subscription=%+v", updated.Profile, item.Count, item.SubscriptionInfo)
+		}
+		break
+	}
+
+	// 两份配置共用节点缓存，另一份配置的请求头不同，不能复用上一份配置的订阅信息。
+	otherPath := filepath.Join(home, "profiles", profileB+".yaml")
+	if err := os.WriteFile(otherPath, []byte(profile("Quota-Fixture-B")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := reload(otherPath, profileB, nil); err != nil {
+		t.Fatal(err)
+	}
+	response := doJSONRequest(eng.providers.HandleList, http.MethodGet, "/arkclash/providers", nil)
+	if response.Code != http.StatusOK {
+		t.Fatalf("GET /arkclash/providers status=%d", response.Code)
+	}
+	var reloaded providers.Snapshot
+	if err := json.Unmarshal(response.Body.Bytes(), &reloaded); err != nil {
+		t.Fatal(err)
+	}
+	item = findProviderItem(t, reloaded.Items, "proxy", providerName)
+	if reloaded.Profile != profileB || item.Count != 1 || item.SubscriptionInfo != nil {
+		t.Fatalf("unexpected provider after reload: profile=%q count=%d subscription=%+v", reloaded.Profile, item.Count, item.SubscriptionInfo)
 	}
 }
 
