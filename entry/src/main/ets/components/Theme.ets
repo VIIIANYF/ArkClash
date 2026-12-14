@@ -90,15 +90,38 @@ const TITLE_CONTENT_STYLE: HdsTitleBarContentStyle = {
   menuStyle: { iconColor: $r('sys.color.icon_primary'), backgroundColor: $r('sys.color.comp_background_tertiary') }
 };
 
+const TITLE_STYLE_NONE: TitleBarStyleOptions = {
+  // HDS 的滚动过渡从透明开始，仅在关闭沉浸光感时保留。
+  scrollEffectOpts: {
+    enableScrollEffect: true,
+    scrollEffectType: ScrollEffectType.IMMERSIVE_GRADIENT_BLUR
+  },
+  systemMaterialEffect: HDS_NO_GLASS,
+  originalStyle: { contentStyle: TITLE_CONTENT_STYLE },
+  scrollEffectStyle: { contentStyle: TITLE_CONTENT_STYLE }
+};
+
+const TITLE_STYLE_STANDARD: TitleBarStyleOptions = {
+  scrollEffectOpts: {
+    enableScrollEffect: false,
+    scrollEffectType: ScrollEffectType.IMMERSIVE_GRADIENT_BLUR
+  },
+  systemMaterialEffect: HDS_STANDARD_GLASS,
+  originalStyle: { contentStyle: TITLE_CONTENT_STYLE },
+  scrollEffectStyle: { contentStyle: TITLE_CONTENT_STYLE }
+};
+
+const TITLE_STYLE_ULTRA: TitleBarStyleOptions = {
+  scrollEffectOpts: {
+    enableScrollEffect: false,
+    scrollEffectType: ScrollEffectType.IMMERSIVE_GRADIENT_BLUR
+  },
+  systemMaterialEffect: HDS_ULTRA_GLASS,
+  originalStyle: { contentStyle: TITLE_CONTENT_STYLE },
+  scrollEffectStyle: { contentStyle: TITLE_CONTENT_STYLE }
+};
+
 export function immersiveTitleStyle(glass: AppearanceGlass): TitleBarStyleOptions {
-  return {
-    // HDS 的滚动过渡从透明开始，仅在关闭沉浸光感时保留。
-    scrollEffectOpts: {
-      enableScrollEffect: glass === 'none',
-      scrollEffectType: ScrollEffectType.IMMERSIVE_GRADIENT_BLUR
-    },
-    systemMaterialEffect: hdsGlass(glass),
-    originalStyle: { contentStyle: TITLE_CONTENT_STYLE },
-    scrollEffectStyle: { contentStyle: TITLE_CONTENT_STYLE }
-  };
+  if (glass === 'none') { return TITLE_STYLE_NONE; }
+  return glass === 'ultra' ? TITLE_STYLE_ULTRA : TITLE_STYLE_STANDARD;
 }

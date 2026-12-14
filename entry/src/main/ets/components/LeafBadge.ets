@@ -37,12 +37,19 @@ export struct LeafBadge {
   // 占位样式：虚线轮廓里一个小地球，表示这里连上之后才有内容。
   @Param ghost: boolean = false;
 
+  private density: number = 0;
+
+  aboutToAppear(): void {
+    this.density = this.getUIContext().vp2px(1);
+  }
+
   private ink(): ResourceColor {
     return this.active || this.plain ? this.appStyle.palette.brand : $r('sys.color.font_secondary');
   }
 
   private badgeCommands(): string {
-    return scaledLeafCommands(this.getUIContext().vp2px(this.leafSize));
+    const density = this.density > 0 ? this.density : this.getUIContext().vp2px(1);
+    return scaledLeafCommands(this.leafSize * density);
   }
 
   build() {
@@ -55,6 +62,7 @@ export struct LeafBadge {
           .fill(Color.Transparent)
           .stroke($r('sys.color.font_tertiary'))
           .strokeWidth(1.2 * this.leafSize / NODE_BADGE_VIEW)
+          .strokeMiterLimit(4)
           .strokeDashArray([3, 3])
           .strokeOpacity(0.7)
         SymbolGlyph($r('sys.symbol.worldclock'))
