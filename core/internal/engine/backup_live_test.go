@@ -58,7 +58,7 @@ func TestBackupApplyKeepsAttachedTunAndUsesRestoredRevision(t *testing.T) {
 	after := eng.Status()
 	if after.BootID != before.BootID || after.ConfigRevision != before.ConfigRevision+1 || eng.tun != originalTun ||
 		tunnel.Rules()[0].Adapter() != "REJECT" || eng.current.StoreGeneration != "restored" || eng.panel ==
-		nil || eng.panel.secret != "restored-panel-secret" {
+		nil || eng.panel.endpoint.Secret != "restored-panel-secret" {
 		t.Fatalf("应用恢复配置后，内核或 TUN 未保留预期状态 %+v", after)
 	}
 }

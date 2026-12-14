@@ -179,7 +179,7 @@ export function buildToolSearchIndex(): ToolSearchItem[] {
     {
       id: 'kernel_controller', title: $r('app.string.tools_search_item_controller'), section: $r('app.string.tools_kernel_resources'),
       route: ToolRoute.KernelResources, icon: $r('sys.symbol.memory_module'),
-      keywords: ['外部控制器', '面板', 'external controller', '9090']
+      keywords: ['外部控制器', '面板', '从配置读取', 'external controller', 'external-controller', '9090']
     },
     {
       id: 'kernel_geo', title: $r('app.string.tools_search_item_geo'), section: $r('app.string.tools_kernel_resources'),

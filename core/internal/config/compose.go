@@ -121,6 +121,8 @@ func ComposeRawConfig(rawCfg *mihomoConfig.RawConfig, opts StartOptions) error {
 
 // ApplyOverrides forces the settings ArkClash owns, whatever the profile says.
 func ApplyOverrides(rawCfg *mihomoConfig.RawConfig, opts StartOptions) {
+	// 外部控制器端口按配置原值算，下面会用内部控制器覆盖 external-controller 与 secret。
+	panelPort := ResolvePanel(opts.General, rawCfg.ExternalController, rawCfg.Secret).Port()
 	opts.General.Apply(rawCfg)
 	// The TUN is created by VpnExtensionAbility and handed over as an fd, so the
 	// profile must not try to create its own.
@@ -163,7 +165,7 @@ func ApplyOverrides(rawCfg *mihomoConfig.RawConfig, opts StartOptions) {
 	confineHTTPProviders(rawCfg.RuleProvider, opts.HomeDir, "rules")
 
 	if opts.General.Ports == nil {
-		sanitizeProfilePorts(rawCfg, opts.General.ControllerSecret != "")
+		sanitizeProfilePorts(rawCfg, panelPort)
 	}
 
 	// Process lookup scans /proc for every connection and cannot map to apps on
@@ -179,7 +181,7 @@ func ApplyOverrides(rawCfg *mihomoConfig.RawConfig, opts StartOptions) {
 		opts.DNS.Entries.Apply(&rawCfg.DNS)
 	}
 	if (!opts.DNS.IsEnabled() || opts.DNS.Entries.Listen == nil) && rawCfg.DNS.Listen != "" {
-		reserved := reservedInboundPorts(rawCfg, opts.General.ControllerSecret != "")
+		reserved := reservedInboundPorts(rawCfg, panelPort)
 		if port, ok := unprivilegedListenPort(rawCfg.DNS.Listen); !ok || reserved[port] {
 			rawCfg.DNS.Listen = ""
 		}
@@ -262,14 +264,14 @@ func safeProviderPath(home, rawPath string) bool {
 	return true
 }
 
-func sanitizeProfilePorts(rawCfg *mihomoConfig.RawConfig, reservePanelPort bool) {
+func sanitizeProfilePorts(rawCfg *mihomoConfig.RawConfig, panelPort int) {
 	// 鸿蒙非 root 沙箱无 CAP_NET_ADMIN / iptables，tproxy 的 IP_TRANSPARENT 必报 EPERM；
 	// 特权端口、重复端口与内部控制/面板端口同样无法绑定，避免连接阶段因桌面/路由配置失败回滚。
 	rawCfg.RedirPort = 0
 	rawCfg.TProxyPort = 0
 	seen := map[int]bool{19090: true}
-	if reservePanelPort {
-		seen[PanelPort] = true
+	if panelPort != 0 {
+		seen[panelPort] = true
 	}
 	for _, port := range []*int{&rawCfg.MixedPort, &rawCfg.Port, &rawCfg.SocksPort} {
 		if *port < 1024 || *port > 65535 || seen[*port] {
@@ -280,10 +282,10 @@ func sanitizeProfilePorts(rawCfg *mihomoConfig.RawConfig, reservePanelPort bool)
 	}
 }
 
-func reservedInboundPorts(rawCfg *mihomoConfig.RawConfig, reservePanelPort bool) map[int]bool {
+func reservedInboundPorts(rawCfg *mihomoConfig.RawConfig, panelPort int) map[int]bool {
 	reserved := map[int]bool{19090: true}
-	if reservePanelPort {
-		reserved[PanelPort] = true
+	if panelPort != 0 {
+		reserved[panelPort] = true
 	}
 	for _, port := range []int{rawCfg.MixedPort, rawCfg.Port, rawCfg.SocksPort} {
 		if port > 0 {

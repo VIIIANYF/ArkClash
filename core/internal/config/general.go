@@ -61,6 +61,8 @@ type GeneralSettings struct {
 	// 日志页与导出是否额外抹掉链接、IP 等；缺省为 false，只遮凭据（ADR-0047）。
 	RedactLogs    bool                  `json:"redactLogs,omitempty"`
 	CoreOverrides *GeneralCoreOverrides `json:"coreOverrides,omitempty"`
+	// 开启后外部控制器的地址与密钥优先取配置里的 external-controller、secret，缺失时沿用软件设置（ADR-0056）。
+	ControllerFromProfile bool `json:"controllerFromProfile,omitempty"`
 }
 
 const PanelPort = 9090
@@ -305,6 +307,8 @@ type GeneralBaseline struct {
 	dnsHasFakeIPRange6  bool
 	dnsConfig           *mihomoConfig.DNS
 	dnsBaseServers      []dns.NameServer
+	controller          string
+	controllerSecret    string
 }
 
 func cloneRawHosts(source map[string]any) map[string]any {
@@ -331,6 +335,8 @@ func CaptureGeneralBaseline(rawCfg *mihomoConfig.RawConfig, opts StartOptions) G
 		rawHosts:            cloneRawHosts(rawCfg.Hosts),
 		storeFakeIP:         rawCfg.Profile.StoreFakeIP,
 		dnsAlreadyHasSystem: HasSystemDNS(rawServers),
+		controller:          rawCfg.ExternalController,
+		controllerSecret:    rawCfg.Secret,
 	}
 }
 
@@ -344,6 +350,11 @@ func (b GeneralBaseline) DNSConfig() *mihomoConfig.DNS { return b.dnsConfig }
 func (b GeneralBaseline) RawHosts() map[string]any     { return b.rawHosts }
 func (b GeneralBaseline) DNSAlreadyHasSystem() bool    { return b.dnsAlreadyHasSystem }
 func (b GeneralBaseline) DNSHasFakeIPRange6() bool     { return b.dnsHasFakeIPRange6 }
+
+// Panel 按常规设置和配置原有的 external-controller、secret 决定外部控制器的监听。
+func (b GeneralBaseline) Panel(s GeneralSettings) PanelEndpoint {
+	return ResolvePanel(s, b.controller, b.controllerSecret)
+}
 
 func systemDNSNameServer(respectRules, preferH3 bool) dns.NameServer {
 	proxyName := ""

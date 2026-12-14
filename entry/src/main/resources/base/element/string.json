@@ -7709,6 +7709,26 @@
       "value": "Secret"
     },
     {
+      "name": "kernel_controller_from_profile",
+      "value": "Read from profile"
+    },
+    {
+      "name": "kernel_controller_from_profile_hint",
+      "value": "Prefer the address and secret in the profile"
+    },
+    {
+      "name": "kernel_controller_source_profile",
+      "value": "From profile"
+    },
+    {
+      "name": "kernel_controller_read_on_connect",
+      "value": "Read after connecting"
+    },
+    {
+      "name": "kernel_controller_secret_in_profile",
+      "value": "The secret comes from the current profile. Change it there."
+    },
+    {
       "name": "kernel_secret_regenerate",
       "value": "Regenerate"
     },

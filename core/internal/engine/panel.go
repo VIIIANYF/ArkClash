@@ -21,47 +21,58 @@ import (
 )
 
 type panelController struct {
-	secret   string
+	endpoint corecfg.PanelEndpoint
 	listener net.Listener
 	server   *http.Server
 }
 
-func (e *Engine) setPanelControllerLocked(secret string) error {
-	return e.changePanelControllerLocked(e.panelAddressLocked(), secret)
-}
-
-func (e *Engine) changePanelControllerLocked(address, secret string) error {
+// applyPanelLocked 让外部控制器与目标一致。地址和密钥都没变时保留现有连接；
+// 变了就退休旧监听及其 WebSocket，新监听失败时恢复旧监听并返回错误。
+func (e *Engine) applyPanelLocked(target corecfg.PanelEndpoint) error {
+	if target.Address == "" || target.Secret == "" {
+		target = corecfg.PanelEndpoint{}
+	}
 	if e.panel != nil {
-		if e.panel.secret == secret {
+		if e.panel.endpoint.Address == target.Address && e.panel.endpoint.Secret == target.Secret {
+			e.panel.endpoint = target
 			return nil
 		}
 		old := e.panel
 		e.panel = nil
-		// 被 HTTP 劫持的 WebSocket 也由监听器持有，换密钥时一起关闭。
+		// 被 HTTP 劫持的 WebSocket 也由监听器持有，换地址或密钥时一起关闭。
 		_ = old.listener.Close()
 		_ = old.server.Close()
-		if secret != "" {
-			if err := e.startPanelControllerLocked(address, secret); err != nil {
-				_ = e.startPanelControllerLocked(address, old.secret)
+		if target.Address != "" {
+			if err := e.startPanelControllerLocked(target); err != nil {
+				_ = e.startPanelControllerLocked(old.endpoint)
 				return err
 			}
-			return nil
 		}
+		return nil
 	}
-	if secret != "" {
-		return e.startPanelControllerLocked(address, secret)
+	if target.Address != "" {
+		return e.startPanelControllerLocked(target)
 	}
 	return nil
 }
 
-func (e *Engine) startPanelControllerLocked(address, secret string) error {
+// refreshPanelLocked 按当前常规设置和生效配置重绑外部控制器，启动和热切换后调用；
+// 绑定失败只关闭面板并告警，不影响代理。
+func (e *Engine) refreshPanelLocked() {
+	if err := e.applyPanelLocked(e.panelTargetLocked(e.current.General, e.desiredInbound.baseline)); err != nil {
+		_ = e.applyPanelLocked(corecfg.PanelEndpoint{})
+		log.Warnln("[ArkClash] external controller port unavailable")
+	}
+}
+
+func (e *Engine) startPanelControllerLocked(endpoint corecfg.PanelEndpoint) error {
 	lc := inbound.NewListenConfig()
-	socket, err := lc.Listen(context.Background(), "tcp", address)
+	socket, err := lc.Listen(context.Background(), "tcp", endpoint.Address)
 	if err != nil {
 		return corecfg.ErrGeneralPanel
 	}
-	server := &http.Server{Handler: e.panelHandler(secret), ReadHeaderTimeout: 5 * time.Second, MaxHeaderBytes: 16 << 10}
-	e.panel = &panelController{secret: secret, listener: socket, server: server}
+	server := &http.Server{Handler: e.panelHandler(endpoint.Secret), ReadHeaderTimeout: 5 * time.Second, MaxHeaderBytes: 16 << 10}
+	e.panel = &panelController{endpoint: endpoint, listener: socket, server: server}
 	go func() { _ = server.Serve(socket) }()
 	return nil
 }
@@ -144,7 +155,7 @@ func (e *Engine) selectPanelProxy(w http.ResponseWriter, r *http.Request, group 
 	)
 	_ = e.withState(func(tx *stateTx) error {
 		if e.panel == nil || subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")),
-			[]byte("Bearer "+e.panel.secret)) != 1 {
+			[]byte("Bearer "+e.panel.endpoint.Secret)) != 1 {
 			unauthorized = true
 			return nil
 		}

@@ -68,6 +68,7 @@ function cloneGeneralForLan(source: GeneralSettings): GeneralSettings {
     ports: ports,
     authentication: auth,
     controllerSecret: source.controllerSecret,
+    controllerFromProfile: source.controllerFromProfile,
     userAgent: source.userAgent,
     userAgents: source.userAgents !== undefined ? source.userAgents.slice() : undefined,
     appendSystemDns: source.appendSystemDns,

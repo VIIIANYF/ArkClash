@@ -66,6 +66,7 @@ function cloneGeneralForDns(source: GeneralSettings): GeneralSettings {
     ports: source.ports,
     authentication: source.authentication,
     controllerSecret: source.controllerSecret,
+    controllerFromProfile: source.controllerFromProfile,
     userAgent: source.userAgent,
     userAgents: source.userAgents !== undefined ? source.userAgents.slice() : undefined,
     appendSystemDns: source.appendSystemDns,

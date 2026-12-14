@@ -60,6 +60,7 @@ function cloneGeneralSettings(saved: GeneralSettings): GeneralSettings {
     ports: saved.ports,
     authentication: saved.authentication,
     controllerSecret: saved.controllerSecret,
+    controllerFromProfile: saved.controllerFromProfile,
     userAgent: saved.userAgent,
     userAgents: saved.userAgents,
     appendSystemDns: saved.appendSystemDns,
