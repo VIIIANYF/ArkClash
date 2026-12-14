@@ -5645,6 +5645,18 @@
       "value": "画中画"
     },
     {
+      "name": "run_keep_notice_type",
+      "value": "通知类型"
+    },
+    {
+      "name": "run_keep_notice_computing",
+      "value": "计算任务"
+    },
+    {
+      "name": "run_keep_notice_download",
+      "value": "下载"
+    },
+    {
       "name": "run_keep_preview_audio_sub",
       "value": "静音混音 · 播控中心"
     },

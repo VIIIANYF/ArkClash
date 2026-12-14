@@ -55,7 +55,7 @@
 | [0048](0048-hourly-traffic-usage-in-core.md) | 由内核按小时持久化流量用量 | 已采纳 |
 | [0049](0049-desktop-service-widgets.md) | 桌面卡片调用既有连接控制器，按需采样流量 | 提议，待真机验收 |
 | [0050](0050-system-download-in-standby.md) | 未转发时通过系统网络下载订阅 | 已采纳，待真机验收 |
-| [0051](0051-multi-mode-background-keepalive.md) | 支持通知、音频、定位、画中画四种可选后台保活方式 | 已采纳 |
+| [0051](0051-multi-mode-background-keepalive.md) | 支持通知、音频、定位、画中画四种可选后台保活方式 | 已采纳，由 0059 扩展手机计算任务与通知子方式 |
 | [0052](0052-streamlined-cicd-and-release-notes.md) | 精简 CI/CD 流水线、移除 CI 调试签名包与双层发布说明 | 已采纳 |
 | [0053](0053-memory-footprint-and-isolated-source-editor.md) | 源码编辑器独立子进程隔离、内核内存约束与统一 PSS 统计 | 已采纳 |
 | [0054](0054-munin-crash-reporting.md) | Munin 崩溃白名单报告、持久队列与规则出站 | 已采纳，真机门禁待验收 |
@@ -63,3 +63,4 @@
 | [0056](0056-panel-controller-from-profile.md) | 外部控制器可从配置读取地址与密钥 | 已采纳，真机待验收 |
 | [0057](0057-proxy-provider-subscription-info.md) | 在运行时资源快照中展示代理集合订阅信息 | 已采纳，真机待验收 |
 | [0058](0058-mixed-port-conflict-does-not-block-vpn.md) | 混合代理端口占用时保持 VPN 转发 | 已采纳，真机待验收 |
+| [0059](0059-phone-task-keeping-and-notice-channel.md) | 手机端计算任务保活（ACL）与通知子方式选择 | 已采纳 |
