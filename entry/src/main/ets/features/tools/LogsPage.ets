@@ -7,7 +7,9 @@ import {
   clearDiagnosticLogs, diagnosticHeader, DiagnosticState, exportDiagnostics, fetchDiagnosticLogSnapshot, LogFrame,
   LogRecord, logStream, LOG_LIMIT, redactLogRecord
 } from '../../client/Logs';
-import { ObjectActionSheet, SheetActionItem, SheetObjectHeader } from '../../components/ActionSheet';
+import {
+  DiagnosticExportSheet, ObjectActionSheet, SheetActionItem, SheetObjectHeader
+} from '../../components/ActionSheet';
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
 import { CapsuleSeg, CapsuleSegOption } from '../../components/CapsuleSeg';
 import { DestinationTitle } from '../../components/DestinationTitle';
@@ -98,6 +100,7 @@ export struct LogsPage {
   @Local private selected?: LogListRow;
   @Local private actionsShown: boolean = false;
   @Local private actionRow?: LogListRow;
+  @Local private exportShown: boolean = false;
   @Local private shownCount: number = 0;
   @Local private recordCount: number = 0;
   @Local private logView: LogView = 'core';
@@ -124,6 +127,8 @@ export struct LogsPage {
   private readonly emptyTransition: TransitionEffect = recordListTransition();
   private detailOpen: boolean = false;
   private actionOpen: boolean = false;
+  private exportOpen: boolean = false;
+  private pendingExportRedact: boolean | undefined = undefined;
   private followingBeforeDetail: boolean = false;
   private readonly rows: KeyedListSource<LogListRow> = new KeyedListSource<LogListRow>();
 
@@ -326,7 +331,7 @@ export struct LogsPage {
 
   private openViewMenu(): void {
     if (!this.active || this.detailsShown || this.detailOpen || this.actionsShown ||
-      this.actionOpen || this.menuState.shown) {
+      this.actionOpen || this.exportShown || this.exportOpen || this.menuState.shown) {
       return;
     }
     const choices: RecordMenuOption[] = [
@@ -359,6 +364,8 @@ export struct LogsPage {
     this.selected = undefined;
     this.actionsShown = false;
     this.actionRow = undefined;
+    this.exportShown = false;
+    this.pendingExportRedact = undefined;
   }
 
   private stop(): void {
@@ -506,7 +513,8 @@ export struct LogsPage {
   }
 
   private openRowActions(row: LogListRow): void {
-    if (!this.active || this.detailsShown || this.detailOpen || this.actionsShown || this.actionOpen) {
+    if (!this.active || this.detailsShown || this.detailOpen || this.actionsShown || this.actionOpen ||
+      this.exportShown || this.exportOpen) {
       return;
     }
     this.actionRow = row;
@@ -556,7 +564,7 @@ export struct LogsPage {
   }
 
   private openDetails(row: LogListRow): void {
-    if (!this.active || this.detailsShown || this.detailOpen) {
+    if (!this.active || this.detailsShown || this.detailOpen || this.exportShown || this.exportOpen) {
       return;
     }
     this.followingBeforeDetail = !this.paused;
@@ -609,16 +617,21 @@ export struct LogsPage {
 
   // 导出会离开应用沙箱，每次由用户明确选择是否脱敏，不跟随屏幕显示的开关（ADR-0047）。
   private openExportMenu(): void {
-    if (!this.active || this.isExporting || this.menuState.shown || this.detailsShown || this.actionsShown) { return; }
-    const choices: RecordMenuOption[] = [
-      { key: 'redacted', title: $r('app.string.logs_export_redacted') },
-      { key: 'raw', title: $r('app.string.logs_export_raw') }
-    ];
-    this.menuState.open($r('app.string.logs_export_diagnostics'), choices, (choice: string): void => {
-      if (choice === 'redacted' || choice === 'raw') {
-        this.saveFile(choice === 'redacted');
-      }
-    });
+    if (!this.active || this.isExporting || this.menuState.shown || this.detailsShown || this.detailOpen ||
+      this.actionsShown || this.actionOpen || this.exportShown || this.exportOpen) {
+      return;
+    }
+    this.pendingExportRedact = undefined;
+    this.exportShown = true;
+  }
+
+  private finishExportSheet(): void {
+    this.exportOpen = false;
+    const redact = this.pendingExportRedact;
+    this.pendingExportRedact = undefined;
+    if (redact !== undefined) {
+      this.saveFile(redact);
+    }
   }
 
   private async saveFile(redact: boolean): Promise<void> {
@@ -900,6 +913,16 @@ export struct LogsPage {
   }
 
   @Builder
+  ExportSheetContent() {
+    DiagnosticExportSheet({
+      onSelect: (redact: boolean): void => {
+        this.pendingExportRedact = redact;
+        this.exportShown = false;
+      }
+    })
+  }
+
+  @Builder
   LogControls() {
     Column({ space: 6 }) {
       Row() {
@@ -1019,6 +1042,16 @@ export struct LogsPage {
         .width('100%')
 
         RecordActionMenu({ menuState: this.menuState })
+        Column().bindSheet($$this.exportShown, this.ExportSheetContent, {
+          scrollSizeMode: ScrollSizeMode.CONTINUOUS,
+          height: SheetSize.FIT_CONTENT,
+          preferType: SheetType.BOTTOM,
+          showClose: false,
+          systemMaterial: this.appStyle.sheetMaterial(),
+          backgroundColor: this.appStyle.palette.pageBackground,
+          onWillAppear: (): void => { this.exportOpen = true; },
+          onDisappear: (): void => { this.finishExportSheet(); }
+        })
         Column().bindSheet($$this.actionsShown, this.ActionSheetContent, {
           scrollSizeMode: ScrollSizeMode.CONTINUOUS,
           height: SheetSize.FIT_CONTENT,
