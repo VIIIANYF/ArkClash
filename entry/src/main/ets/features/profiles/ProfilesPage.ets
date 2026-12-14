@@ -9,6 +9,7 @@ import {
   PrimaryButton, SecondaryButton, SETTLE_SPRING, SheetOptionCard, SheetOptionItem, SheetTitleBar
 } from '../../components/SheetParts';
 import { TabPage } from '../../components/TabPage';
+import { INTERACTIVE_FRAME_RATE } from '../../components/Motion';
 import { PAGE_GUTTER } from '../../components/Theme';
 import { errorString } from '../../shared/profiles/Errors';
 import { confirmCustomDismiss, CustomProfileDraft } from './CustomProfileDraft';
@@ -154,7 +155,8 @@ export struct ProfilesPage {
     this.editShown = true;
   }
 
-  private menus(): HdsNavigationMenuItemOptions[] {
+  @Computed
+  get headerMenus(): HdsNavigationMenuItemOptions[] {
     const menus: HdsNavigationMenuItemOptions[] = [];
     if (this.store.items.some((item: ProfileItem): boolean => item.isSubscription)) {
       menus.push({ content: { label: $r('app.string.action_update_all'), icon: $r('sys.symbol.arrow_clockwise'),
@@ -318,7 +320,7 @@ export struct ProfilesPage {
   Content() {
     TabPage({ title: $r('app.string.tab_profiles'), topInset: this.topInset, scroller: this.scroller,
       listMode: true, listSpacing: 8, listLanes: this.profileColumns, listGutter: 8,
-      menus: this.menus(), onScrollDirection: (down: boolean): void => this.onScrollDirection(down),
+      menus: this.headerMenus, onScrollDirection: (down: boolean): void => this.onScrollDirection(down),
       content: (): void => this.ProfileList() })
   }
 
@@ -420,7 +422,9 @@ export struct ProfilesPage {
   }
   private settleSort(apply: () => void): void {
     if (!this.reduceMotion) {
-      this.getUIContext().animateTo({ curve: SETTLE_SPRING }, apply);
+      this.getUIContext().animateTo({
+        curve: SETTLE_SPRING, expectedFrameRateRange: INTERACTIVE_FRAME_RATE
+      }, apply);
     } else {
       apply();
     }

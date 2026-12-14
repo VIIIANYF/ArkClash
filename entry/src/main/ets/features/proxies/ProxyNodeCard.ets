@@ -1,6 +1,6 @@
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
 import { uiResourceText } from '../../components/ResourceText';
-import { displayNodeText, splitNodeTag } from '../../components/NodeRegion';
+import { displayNodeText, NodeNameParts, splitNodeTag } from '../../components/NodeRegion';
 import { NodeTagChip } from '../../components/NodeTagChip';
 import { ProxyDelay } from './ProxyDelay';
 import { proxyNodeProtocol, proxyNodeRestriction } from './ProxyLabels';
@@ -74,6 +74,11 @@ export struct ProxyNodeCard {
     return this.nestedSurface ? this.appStyle.palette.proxyNodeBackground : this.appStyle.palette.cardBackground;
   }
 
+  @Computed
+  get tagParts(): NodeNameParts {
+    return splitNodeTag(this.node.name);
+  }
+
   build() {
     Stack({ alignContent: this.tight ? Alignment.BottomEnd : Alignment.TopEnd }) {
       Button({ type: ButtonType.Normal }) {
@@ -137,8 +142,8 @@ export struct ProxyNodeCard {
                   .layoutWeight(1)
                   .hitTestBehavior(HitTestMode.None)
               }
-              if (splitNodeTag(this.node.name).tag !== '') {
-                NodeTagChip({ tag: splitNodeTag(this.node.name).tag, multiplier: splitNodeTag(this.node.name).multiplier })
+              if (this.tagParts.tag !== '') {
+                NodeTagChip({ tag: this.tagParts.tag, multiplier: this.tagParts.multiplier })
               }
             }
             .layoutWeight(1)
