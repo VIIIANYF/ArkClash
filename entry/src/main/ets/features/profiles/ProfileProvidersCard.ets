@@ -1,10 +1,13 @@
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
 import { formatProviderSchedule, formatUpdatedAgo } from '../../components/Format';
 import { ExpandChevron } from '../../components/InlineExpand';
+import { ProviderSubscriptionUsage } from '../../components/ProviderSubscriptionUsage';
 import { SymbolIcon } from '../../components/SymbolIcon';
 import {
-  RuntimeProviderItem, RuntimeProviderKind, RuntimeProviderPhase, RuntimeProviderVehicle, runtimeProviderKey
+  RuntimeProviderItem, RuntimeProviderKind, RuntimeProviderPhase, RuntimeProviderVehicle, runtimeProviderKey,
+  sameRuntimeProviderUsage
 } from '../../client/RuntimeProviders';
+import { SubscriptionUsage } from '../../shared/profiles/Store';
 import { DETAIL_CARD_RADIUS } from './ProfileDetailParts';
 
 const COLLAPSED_PROVIDER_LIMIT = 5;
@@ -34,6 +37,7 @@ export class DetailProviderRow {
   @Trace count: number;
   @Trace updatedAt: number;
   @Trace intervalSeconds: number;
+  @Trace subscriptionInfo?: SubscriptionUsage;
   @Trace updatable: boolean;
   @Trace phase: RuntimeProviderPhase;
   @Trace error: string;
@@ -47,6 +51,7 @@ export class DetailProviderRow {
     this.count = item.count;
     this.updatedAt = item.updatedAt;
     this.intervalSeconds = item.intervalSeconds;
+    this.subscriptionInfo = item.subscriptionInfo;
     this.updatable = item.updatable;
     this.phase = item.phase;
     this.error = item.error;
@@ -59,6 +64,9 @@ export class DetailProviderRow {
     this.count = item.count;
     this.updatedAt = item.updatedAt;
     this.intervalSeconds = item.intervalSeconds;
+    if (!sameRuntimeProviderUsage(this.subscriptionInfo, item.subscriptionInfo)) {
+      this.subscriptionInfo = item.subscriptionInfo;
+    }
     this.updatable = item.updatable;
     this.phase = item.phase;
     this.error = item.error;
@@ -170,6 +178,11 @@ struct ProfileProviderItemRow {
           }
         }
         .width('100%')
+
+        if (this.row.subscriptionInfo !== undefined) {
+          ProviderSubscriptionUsage({ usage: this.row.subscriptionInfo, now: this.now })
+            .margin({ top: 3 })
+        }
 
         if (this.row.error !== '') {
           Text(providerErrorLabel(this.row.error))

@@ -1,5 +1,6 @@
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
 import { formatProviderSchedule, formatUpdatedAgo } from '../../components/Format';
+import { ProviderSubscriptionUsage } from '../../components/ProviderSubscriptionUsage';
 import { providerErrorText, RuntimeProviderRowModel } from './RuntimeProvidersStore';
 import { SymbolIcon } from '../../components/SymbolIcon';
 
@@ -112,6 +113,11 @@ export struct RuntimeProviderRow {
           }
         }
         .width('100%')
+
+        if (this.item.subscriptionInfo !== undefined) {
+          ProviderSubscriptionUsage({ usage: this.item.subscriptionInfo, now: this.now })
+            .margin({ top: 3 })
+        }
 
         if (this.item.error !== '') {
           Text(providerErrorText(this.item.error))

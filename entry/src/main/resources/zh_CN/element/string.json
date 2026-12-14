@@ -237,6 +237,10 @@
       "value": "已用 %1$s / %2$s"
     },
     {
+      "name": "usage_used_amount",
+      "value": "已用 %s"
+    },
+    {
       "name": "usage_expire",
       "value": "%s 到期"
     },

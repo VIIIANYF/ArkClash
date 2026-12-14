@@ -3,8 +3,9 @@ import { ControllerSocket } from '../../client/ControllerSocket';
 import {
   getRuntimeProviders, parseRuntimeProvidersEvent, replaceRuntimeProviderFromUri, RuntimeProviderItem,
   RuntimeProviderKind, RuntimeProviderOutcome, RuntimeProviderPhase, RuntimeProvidersSnapshot,
-  RuntimeProviderVehicle, runtimeProviderError, runtimeProviderKey, updateRuntimeProvider
+  RuntimeProviderVehicle, runtimeProviderError, runtimeProviderKey, sameRuntimeProviderUsage, updateRuntimeProvider
 } from '../../client/RuntimeProviders';
+import { SubscriptionUsage } from '../../shared/profiles/Store';
 
 @ObservedV2
 export class RuntimeProviderRowModel implements RuntimeProviderItem {
@@ -14,6 +15,7 @@ export class RuntimeProviderRowModel implements RuntimeProviderItem {
   @Trace count: number;
   @Trace updatedAt: number;
   @Trace intervalSeconds: number;
+  @Trace subscriptionInfo?: SubscriptionUsage;
   @Trace behavior: string;
   @Trace format: string;
   @Trace updatable: boolean;
@@ -29,6 +31,7 @@ export class RuntimeProviderRowModel implements RuntimeProviderItem {
     this.count = item.count;
     this.updatedAt = item.updatedAt;
     this.intervalSeconds = item.intervalSeconds;
+    this.subscriptionInfo = item.subscriptionInfo;
     this.behavior = item.behavior ?? '';
     this.format = item.format ?? '';
     this.updatable = item.updatable;
@@ -47,6 +50,9 @@ export class RuntimeProviderRowModel implements RuntimeProviderItem {
     this.count = item.count;
     this.updatedAt = item.updatedAt;
     this.intervalSeconds = item.intervalSeconds;
+    if (!sameRuntimeProviderUsage(this.subscriptionInfo, item.subscriptionInfo)) {
+      this.subscriptionInfo = item.subscriptionInfo;
+    }
     this.behavior = item.behavior ?? '';
     this.format = item.format ?? '';
     this.updatable = item.updatable;

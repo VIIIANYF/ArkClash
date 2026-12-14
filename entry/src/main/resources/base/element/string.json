@@ -257,6 +257,10 @@
       "value": "%1$s of %2$s used"
     },
     {
+      "name": "usage_used_amount",
+      "value": "%s used"
+    },
+    {
       "name": "usage_expire",
       "value": "Expires %s"
     },

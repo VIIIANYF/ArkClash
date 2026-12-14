@@ -1,6 +1,6 @@
 import { fileIo as fs } from '@kit.CoreFileKit';
 import { http } from '@kit.NetworkKit';
-import { ensureProfilesDir, newId, profileWorkDir, removeProfileFile } from '../shared/profiles/Store';
+import { ensureProfilesDir, newId, profileWorkDir, removeProfileFile, SubscriptionUsage } from '../shared/profiles/Store';
 import { call } from './Controller';
 
 export type RuntimeProviderKind = 'proxy' | 'rule';
@@ -15,6 +15,7 @@ export interface RuntimeProviderItem {
   count: number;
   updatedAt: number;
   intervalSeconds: number;
+  subscriptionInfo?: SubscriptionUsage;
   behavior?: string;
   format?: string;
   updatable: boolean;
@@ -53,6 +54,7 @@ interface ProviderStreamMessage {
 }
 
 const PROVIDER_CANDIDATE_LIMIT = 16 * 1024 * 1024;
+const MAX_DATE_EPOCH_SECONDS = 8_640_000_000_000;
 const KNOWN_PROVIDER_ERRORS: string[] = [
   'provider_unavailable', 'provider_stale_config', 'provider_not_found', 'provider_not_updatable',
   'provider_not_replaceable', 'provider_busy', 'provider_invalid_request', 'provider_invalid_content',
@@ -67,6 +69,34 @@ export function runtimeProviderKey(kind: RuntimeProviderKind, name: string): str
 export function runtimeProviderError(error: Object): string {
   const message = (error as Error).message;
   return KNOWN_PROVIDER_ERRORS.includes(message) ? message : 'provider_update_failed';
+}
+
+function checkedSubscriptionInfo(info: SubscriptionUsage | undefined): SubscriptionUsage | undefined {
+  if (info === undefined || info === null || typeof info !== 'object' || Array.isArray(info)) {
+    return undefined;
+  }
+  const upload = info.upload ?? 0;
+  const download = info.download ?? 0;
+  const total = info.total ?? 0;
+  const expire = info.expire ?? 0;
+  const validTraffic = Number.isSafeInteger(upload) && upload >= 0 &&
+    Number.isSafeInteger(download) && download >= 0 && Number.isSafeInteger(upload + download) &&
+    Number.isSafeInteger(total) && total >= 0;
+  const validExpiry = Number.isSafeInteger(expire) && expire > 0 && expire <= MAX_DATE_EPOCH_SECONDS;
+  if ((!validTraffic || (upload === 0 && download === 0 && total === 0)) && !validExpiry) {
+    return undefined;
+  }
+  return {
+    upload: validTraffic ? upload : 0,
+    download: validTraffic ? download : 0,
+    total: validTraffic ? total : 0,
+    expire: validExpiry ? expire : 0
+  };
+}
+
+export function sameRuntimeProviderUsage(a: SubscriptionUsage | undefined, b: SubscriptionUsage | undefined): boolean {
+  return a === b || (a !== undefined && b !== undefined &&
+    a.upload === b.upload && a.download === b.download && a.total === b.total && a.expire === b.expire);
 }
 
 function checkedProviderSnapshot(snapshot: RuntimeProvidersSnapshot): RuntimeProvidersSnapshot {
@@ -106,6 +136,8 @@ function checkedProviderSnapshot(snapshot: RuntimeProvidersSnapshot): RuntimePro
       count: raw.count,
       updatedAt: raw.updatedAt,
       intervalSeconds: raw.intervalSeconds ?? 0,
+      subscriptionInfo: raw.kind === 'proxy' && raw.vehicleType === 'http' ?
+        checkedSubscriptionInfo(raw.subscriptionInfo) : undefined,
       behavior: typeof raw.behavior === 'string' ? raw.behavior : '',
       format: typeof raw.format === 'string' ? raw.format : '',
       updatable: raw.updatable,
