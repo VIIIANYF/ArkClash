@@ -393,41 +393,31 @@ export struct AppIcon {
   // 空表示用设置里选的图标集。
   @Param iconSet: string = '';
 
-  @Computed
-  get setKey(): string {
+  private currentSetKey(): string {
     return this.iconSet !== '' ? this.iconSet : this.appStyle.config.iconSet;
   }
 
-  @Computed
-  get style(): IconStyle {
-    return STYLES[this.setKey] ?? STYLES['bold'];
+  private currentStyle(): IconStyle {
+    return STYLES[this.currentSetKey()] ?? STYLES['bold'];
   }
 
-  @Computed
-  get layers(): string[][] {
+  // 圆润实心 / 通透玻璃 / 手绘贴纸平时就是实心；其余套只在选中时换实心。
+  private isSolid(): boolean {
+    return this.solid || this.currentStyle().filled;
+  }
+
+  private currentLayers(): string[][] {
     const def: BoldIconDef | undefined = BOLD_ICONS[this.name];
     if (def === undefined) { return []; }
     // 线性态没有挖空，cutw 本来就隐藏。
     return this.isSolid() ? def.f : def.l.filter((layer: string[]): boolean => layer[0] !== 'cutw');
   }
 
-  // 圆润实心 / 通透玻璃 / 手绘贴纸平时就是实心；其余套只在选中时换实心。
-  private isSolid(): boolean {
-    return this.solid || this.style.filled;
-  }
-
-  @Computed
-  get def(): BoldIconDef | undefined {
-    return BOLD_ICONS[this.name];
-  }
-
-  private sticker(): boolean {
-    return this.setKey === 'sticker';
-  }
-
+  // 直接从原始 @Param 与 @Trace 状态一次计算，避免多层 @Computed 串联在切换图标集时读到上一套的旧图层。
   @Computed
   get renderedIcon(): RenderedIcon | undefined {
-    const def = this.def;
+    const setKey = this.iconSet !== '' ? this.iconSet : this.appStyle.config.iconSet;
+    const def: BoldIconDef | undefined = BOLD_ICONS[this.name];
     if (def === undefined || this.iconSize <= 0) {
       return undefined;
     }
@@ -435,7 +425,7 @@ export struct AppIcon {
     const density = ui.vp2px(1);
     const densityKey = Math.round(density * 100);
     const sizeKey = Math.round(this.iconSize * 10);
-    if (this.sticker()) {
+    if (setKey === 'sticker') {
       const key = `s:${this.name}:${sizeKey}:${densityKey}`;
       let pm = BITMAP_CACHE.get(key);
       if (pm === undefined) {
@@ -444,12 +434,12 @@ export struct AppIcon {
       }
       return { pixelMap: pm, pad: STICKER_PAD };
     }
-    const style = this.style;
-    const solid = this.isSolid();
+    const style = STYLES[setKey] ?? STYLES['bold'];
+    const solid = this.solid || style.filled;
     let key: string;
     let cssColor = '#000000';
     if (style.gradient !== undefined) {
-      key = `g:${this.setKey}:${this.name}:${solid ? 1 : 0}:${sizeKey}:${densityKey}`;
+      key = `g:${setKey}:${this.name}:${solid ? 1 : 0}:${sizeKey}:${densityKey}`;
     } else {
       // 订阅深浅色与系统配置代次，系统颜色资源切换时重新解析颜色并命中对应缓存。
       const themeKey = `${this.appStyle.configEpoch}:${this.appStyle.isDark ? 1 : 0}`;
@@ -458,18 +448,19 @@ export struct AppIcon {
         return undefined;
       }
       cssColor = resolved;
-      key = `m:${this.setKey}:${this.name}:${solid ? 1 : 0}:${sizeKey}:${densityKey}:${cssColor}`;
+      key = `m:${setKey}:${this.name}:${solid ? 1 : 0}:${sizeKey}:${densityKey}:${cssColor}`;
     }
     let pm = BITMAP_CACHE.get(key);
     if (pm === undefined) {
-      pm = rasterizeGlyph(this.layers, style, solid, this.iconSize, density, densityKey, cssColor);
+      const layers = solid ? def.f : def.l.filter((layer: string[]): boolean => layer[0] !== 'cutw');
+      pm = rasterizeGlyph(layers, style, solid, this.iconSize, density, densityKey, cssColor);
       putBitmapCache(key, pm);
     }
     return { pixelMap: pm, pad: GLYPH_PAD };
   }
 
   private strokeOf(kind: string): number {
-    return strokeWidthOf(kind, this.style, this.isSolid());
+    return strokeWidthOf(kind, this.currentStyle(), this.isSolid());
   }
 
   private filled(kind: string): boolean {
@@ -482,20 +473,20 @@ export struct AppIcon {
 
   // 渐变图标先用不透明黑色画形状，最后由渐变层覆盖。
   private ink(): ResourceColor {
-    return this.style.gradient === undefined ? this.iconColor : Color.Black;
+    return this.currentStyle().gradient === undefined ? this.iconColor : Color.Black;
   }
 
   private gradientStops(): Array<[ResourceColor, number]> {
-    const colors = this.style.gradient ?? [];
+    const colors = this.currentStyle().gradient ?? [];
     return colors.map((color: string, index: number): [ResourceColor, number] =>
       [color, colors.length === 1 ? 0 : index / (colors.length - 1)]);
   }
 
   private needsOffscreen(): boolean {
-    if (this.style.gradient !== undefined) {
+    if (this.currentStyle().gradient !== undefined) {
       return true;
     }
-    for (const layer of this.layers) {
+    for (const layer of this.currentLayers()) {
       if (this.isCut(layer[0])) {
         return true;
       }
@@ -523,24 +514,20 @@ export struct AppIcon {
     return this.getUIContext().vp2px(this.iconSize);
   }
 
-  @Builder
-  BitmapBody(icon: RenderedIcon) {
-    Stack({ alignContent: Alignment.Center }) {
-      Image(icon.pixelMap)
-        .width(this.iconSize * (24 + icon.pad * 2) / 24)
-        .height(this.iconSize * (24 + icon.pad * 2) / 24)
-        .objectFit(ImageFit.Contain)
-        .draggable(false)
-        .syncLoad(true)
-        .interpolation(ImageInterpolation.Medium)
-    }
-    .width(this.iconSize)
-    .height(this.iconSize)
-  }
-
   build() {
+    // 直接读取唯一 @Computed 派生对象而非按值传参 @Builder，确保切换图标集、选中态或深浅色时实时刷新位图。
     if (this.renderedIcon !== undefined) {
-      this.BitmapBody(this.renderedIcon)
+      Stack({ alignContent: Alignment.Center }) {
+        Image(this.renderedIcon?.pixelMap)
+          .width(this.iconSize * (24 + (this.renderedIcon?.pad ?? GLYPH_PAD) * 2) / 24)
+          .height(this.iconSize * (24 + (this.renderedIcon?.pad ?? GLYPH_PAD) * 2) / 24)
+          .objectFit(ImageFit.Contain)
+          .draggable(false)
+          .syncLoad(true)
+          .interpolation(ImageInterpolation.Medium)
+      }
+      .width(this.iconSize)
+      .height(this.iconSize)
     } else {
       this.GlyphBody()
     }
@@ -549,10 +536,10 @@ export struct AppIcon {
   @Builder
   GlyphBody() {
     Stack() {
-      ForEach(this.layers, (layer: string[], index: number) => {
+      ForEach(this.currentLayers(), (layer: string[], index: number) => {
         this.Layer(layer)
       }, (layer: string[], index: number): string => `${index}:${layer[0]}`)
-      if (this.style.gradient !== undefined) {
+      if (this.currentStyle().gradient !== undefined) {
         Column()
           .width(this.iconSize)
           .height(this.iconSize)
