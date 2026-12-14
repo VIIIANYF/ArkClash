@@ -1,5 +1,6 @@
 import { curves } from '@kit.ArkUI';
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
+import { AMBIENT_FRAME_RATE } from '../../components/Motion';
 import { alphaColor, clearColor, mixColor, MaskPower, skyColors, SkyColors } from './DashboardHeroColors';
 import { HeroScrollState, PARALLAX_SHRINK, parallaxProgress, parallaxShift } from './DashboardParallax';
 
@@ -10,8 +11,6 @@ const MASK_CENTER = 134;
 const SCROLL_FADE = 0.6;
 // 入场：光晕从 1.08 倍收回并淡入，像眼罩的光亮起来。
 const ENTER_CURVE = curves.cubicBezierCurve(0.2, 0.7, 0.2, 1);
-// 色晕漂移每秒只走二十来 vp，30 帧看不出差别；不限帧时首页静止着也按 120Hz 一直重画。
-const DRIFT_FRAME_RATE: ExpectedFrameRateRange = { min: 0, max: 30, expected: 30 };
 
 /**
  * 一团会漂移的色晕：径向渐变（中心有色、向外透明），没有模糊滤镜。active 时在原位附近缓慢往返漂移，
@@ -49,7 +48,7 @@ struct SkyBloom {
       const ui = this.getUIContext();
       if (this.active) {
         ui.animateTo({ duration: this.period, curve: Curve.EaseInOut, iterations: -1, playMode: PlayMode.Alternate,
-          expectedFrameRateRange: DRIFT_FRAME_RATE },
+          expectedFrameRateRange: AMBIENT_FRAME_RATE },
           (): void => { this.offsetX = this.driftX; this.offsetY = this.driftY; this.grow = 1.3; });
       } else {
         ui.animateTo({ duration: 0 }, (): void => { this.offsetX = 0; this.offsetY = 0; this.grow = 1; });
@@ -84,6 +83,7 @@ export struct DashboardSky {
   @Param contentTop: number = 0;
   @Param skyWidth: number = 0;
   @Param motionEnabled: boolean = false;
+  @Param ambientActive: boolean = false;
   @Param entering: boolean = false;
   @Param scroll: HeroScrollState = new HeroScrollState();
   @Local private shown: boolean = true;
@@ -121,8 +121,8 @@ export struct DashboardSky {
   }
 
   private bloomsActive(): boolean {
-    // 首屏滚出视野后暂停 5 团色晕漂移，避免后台持续重绘并反复失效标题栏模糊缓存。
-    return this.motionEnabled && this.power !== 'off' && this.scroll.offset < 240;
+    // 首屏滚出视野或离开首页后暂停 5 团色晕漂移，避免后台持续重绘并反复失效标题栏模糊缓存。
+    return this.ambientActive && this.power !== 'off' && this.scroll.offset < 240;
   }
 
   // 参数只用来区分两层；随状态变化的值都在内部读 this，按值传参的 @Builder 才能刷新。

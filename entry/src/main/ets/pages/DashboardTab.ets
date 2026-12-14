@@ -108,6 +108,12 @@ export struct DashboardTab {
     return this.store.active();
   }
 
+  // 按 summary 缓存组名数组引用，切页签刷新 DashboardTab 时不把新数组传给 DashboardGroups 触发空重算。
+  @Computed
+  get summaryGroupNames(): string[] {
+    return this.store.summary?.groups.map((group: SummaryGroup): string => group.name) ?? [];
+  }
+
   @Builder
   Details() {
     if (this.detailItem !== undefined) {
@@ -154,7 +160,7 @@ export struct DashboardTab {
               (this.activeProfile?.state.usage?.download ?? 0),
             totalBytes: this.activeProfile?.state.usage?.total ?? 0,
             expireAt: this.activeProfile?.state.usage?.expire ?? 0,
-            summaryGroups: this.store.summary?.groups.map((group: SummaryGroup): string => group.name) ?? [],
+            summaryGroups: this.summaryGroupNames,
             onAddProfile: (): void => { this.addShown = true; },
             onOpenProfiles: (): void => this.onOpenProfiles(),
             onOpenNodes: (group: string): void => {
