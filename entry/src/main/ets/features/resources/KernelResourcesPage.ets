@@ -6,7 +6,7 @@ import { GeneralSettingsState, generalSettingsState } from '../../client/General
 import {
   diagnosticHeader, DiagnosticState, exportDiagnostics, fetchDiagnosticLogSnapshot, LogRecord, redactLogRecord
 } from '../../client/Logs';
-import { ObjectActionSheet, SheetActionItem, SheetObjectHeader } from '../../components/ActionSheet';
+import { DiagnosticExportSheet } from '../../components/ActionSheet';
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
 import { CapsuleSeg, CapsuleSegOption } from '../../components/CapsuleSeg';
 import { DestinationTitle } from '../../components/DestinationTitle';
@@ -1102,20 +1102,10 @@ export struct KernelResourcesPage {
 
   @Builder
   DiagnosticSheet() {
-    ObjectActionSheet({
-      header: {
-        badgeIcon: $r('sys.symbol.doc_plaintext'),
-        badgeTint: 'brand',
-        title: $r('app.string.logs_export_diagnostics'),
-        subtitle: $r('app.string.kernel_diag_hint')
-      } as SheetObjectHeader,
-      actions: [
-        { key: 'redacted', label: $r('app.string.logs_export_redacted'), icon: $r('sys.symbol.checkmark_shield') },
-        { key: 'raw', label: $r('app.string.logs_export_raw'), icon: $r('sys.symbol.doc_plaintext') }
-      ] as SheetActionItem[],
-      onAction: (key: string): void => {
+    DiagnosticExportSheet({
+      onSelect: (redact: boolean): void => {
         this.diagSheetOpen = false;
-        this.exportDiag(key !== 'raw');
+        this.exportDiag(redact);
       }
     })
   }
