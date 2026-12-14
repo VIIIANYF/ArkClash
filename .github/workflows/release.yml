@@ -195,7 +195,12 @@ jobs:
           beta_pattern="^v${stable_pattern}-beta\.([1-9]|[1-8][0-9]|9[0-8])$"
           if [[ "$TAG" =~ $beta_pattern && "$ACTION" != 'publish' ]]; then
             printf 'build_version=%s\n' "${TAG#v}" >> "$GITHUB_OUTPUT"
-          elif [[ "$ACTION" == 'prerelease' || ! "$TAG" =~ ^v${stable_pattern}$ ]]; then
+          elif [[ "$ACTION" != 'prerelease' && "$TAG" =~ ^v${stable_pattern}$ ]]; then
+            # 演练正式 tag 时可能从尚未改写 app.json5 的分支运行，显式传递构建版本以匹配打包与校验文件名。
+            if [[ "$ACTION" == 'dry-run' ]]; then
+              printf 'build_version=%s\n' "${TAG#v}" >> "$GITHUB_OUTPUT"
+            fi
+          else
             echo "::error::请填写与当前操作匹配的 tag（正式版 v0.7.3，预发布 v0.7.3-beta.1，beta 编号 1–98）"
             exit 1
           fi
