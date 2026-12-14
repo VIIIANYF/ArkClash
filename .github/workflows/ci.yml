@@ -9,7 +9,7 @@ on:
     # 不监听 edited：修改 PR 描述或标题不再重复刷出大量运行记录。
     types: [opened, reopened, synchronize]
   push:
-    branches: [main]
+    branches: [main, "release/**"]
   # 机器人 PR（release-please、geodata）由 GITHUB_TOKEN 创建，经 dispatch-bot-ci.sh 手动触发。
   workflow_dispatch:
 
@@ -96,7 +96,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      # 本任务只读跑宿主单测，不发布产物；zizmor 因监听 release/** 触发启发式告警。
+      - name: 准备 Go # zizmor: ignore[cache-poisoning]
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: .go-version
           cache: true
@@ -141,8 +143,8 @@ jobs:
           lint: "true"
           run-tests: ${{ needs.changes.outputs.ui }}
           download-artifact: "false"
-          retention-days: ${{ github.event_name == 'push' && '14' || '7' }}
-          save-baseline: ${{ github.event_name == 'push' && 'true' || 'false' }}
+          retention-days: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && '14' || '7' }}
+          save-baseline: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'true' || 'false' }}
 
   # 外部 fork 的 PR 或未配置私有 CLT 时：仅用公开 OpenHarmony NDK 验证内核编译与 Go 架构门禁。
   core:
@@ -169,8 +171,8 @@ jobs:
   website:
     name: 官网校验
     needs: changes
-    # 合并到 main 后由 pages.yml 构建并部署，此处仅在 PR 与机器人 PR 预检。
-    if: github.event_name != 'push' && needs.changes.outputs.website == 'true'
+    # 合并到 main 后由 pages.yml 构建并部署，此处在 PR、候选分支与机器人 PR 预检。
+    if: (github.event_name != 'push' || github.ref != 'refs/heads/main') && needs.changes.outputs.website == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -179,8 +181,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # 官网预检任务只读构建校验、不部署（生产部署在 pages.yml）；zizmor 因监听 release/** 触发启发式告警。
+      - name: 准备 Bun # zizmor: ignore[cache-poisoning]
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - name: 缓存 Bun 依赖 # zizmor: ignore[cache-poisoning]
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.bun/install/cache
           key: bun-${{ runner.os }}-${{ hashFiles('website/bun.lock') }}
