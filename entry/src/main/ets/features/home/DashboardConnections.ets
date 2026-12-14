@@ -55,7 +55,62 @@ export struct DashboardConnections {
     }
   }
 
-  private liveCaption(): ResourceStr {
+  build() {
+    Column({ space: 12 }) {
+      DashboardCardHeader({ title: $r('app.string.card_conn_stats'), glyph: 'connections' })
+      // 三块磁贴各自订阅自己的数据流，每秒下行速率推送只重绘实时块，不波及近期请求与 DNS 走势图。
+      Row({ space: 8 }) {
+        LiveConnectionTile({
+          interactive: this.interactive,
+          onOpen: (): void => { this.onOpen('live'); }
+        })
+          .layoutWeight(1)
+        RecentConnectionTile({
+          interactive: this.interactive,
+          onOpen: (): void => { this.onOpen('recent'); }
+        })
+          .layoutWeight(1)
+        DnsConnectionTile({
+          interactive: this.interactive,
+          onOpen: (): void => { this.onOpen('dns'); }
+        })
+          .layoutWeight(1)
+      }
+      .width('100%')
+    }
+    .alignItems(HorizontalAlign.Start)
+    .attributeModifier(DASHBOARD_CARD)
+    .backgroundColor(this.appStyle.palette.cardBackground)
+    .accessibilityText($r('app.string.card_conn_stats'))
+  }
+}
+
+@ComponentV2
+struct LiveConnectionTile {
+  @Local private appStyle: AppearanceState = appAppearance;
+  @Local private link: DashboardLink = dashboardLink;
+  @Local private stats: DiagnosticStats = diagnosticStats;
+  @Local private flow: Traffic = traffic;
+  @Local private trend: number[] = [];
+  @Param interactive: boolean = true;
+  @Event onOpen: () => void = (): void => {};
+
+  aboutToAppear(): void {
+    this.updateTrend();
+  }
+
+  @Monitor('flow.sampledAt', 'link.connected')
+  updateTrend(): void {
+    if (!this.link.connected) {
+      if (this.trend.length > 0) {
+        this.trend = [];
+      }
+      return;
+    }
+    this.trend = this.flow.samples.map((sample: TrafficSample): number => sample.available ? sample.down : 0);
+  }
+
+  private caption(): ResourceStr {
     if (!this.link.connected) {
       return $r('app.string.status_disconnected');
     }
@@ -66,18 +121,63 @@ export struct DashboardConnections {
     return `↓ ${rate.amount} ${rate.unit}`;
   }
 
-  private liveTrend(): number[] {
-    if (!this.link.connected) {
-      return [];
-    }
-    return this.flow.samples.map((sample: TrafficSample): number => sample.available ? sample.down : 0);
+  private accent(): ResourceColor {
+    return this.link.connected ? this.appStyle.palette.brand : $r('sys.color.font_tertiary');
   }
 
-  private failedCaption(): ResourceStr {
+  build() {
+    ConnectionStatTile({
+      label: $r('app.string.dash_conn_live'),
+      count: this.stats.live,
+      caption: this.caption(),
+      captionColor: this.accent(),
+      trendColor: this.accent(),
+      filled: this.link.connected,
+      trend: this.trend,
+      minPeak: MIN_RATE_PEAK,
+      interactive: this.interactive,
+      onPress: this.onOpen
+    })
+  }
+}
+
+@ComponentV2
+struct RecentConnectionTile {
+  @Local private link: DashboardLink = dashboardLink;
+  @Local private stats: DiagnosticStats = diagnosticStats;
+  @Param interactive: boolean = true;
+  @Event onOpen: () => void = (): void => {};
+
+  private caption(): ResourceStr {
     return this.link.connected ? $r('app.string.dash_conn_failed', this.stats.failed) : '—';
   }
 
-  private cachedCaption(): ResourceStr {
+  build() {
+    ConnectionStatTile({
+      label: $r('app.string.dash_conn_recent'),
+      count: this.stats.recent,
+      caption: this.caption(),
+      captionColor: this.link.connected && this.stats.failed > 0 ? $r('app.color.status_error') :
+        $r('sys.color.font_tertiary'),
+      trendColor: this.link.connected ? $r('app.color.warning') : $r('sys.color.font_tertiary'),
+      filled: this.link.connected,
+      trend: this.link.connected ? this.stats.requestTrend : [],
+      minPeak: MIN_COUNT_PEAK,
+      interactive: this.interactive,
+      onPress: this.onOpen
+    })
+  }
+}
+
+@ComponentV2
+struct DnsConnectionTile {
+  @Local private appStyle: AppearanceState = appAppearance;
+  @Local private link: DashboardLink = dashboardLink;
+  @Local private stats: DiagnosticStats = diagnosticStats;
+  @Param interactive: boolean = true;
+  @Event onOpen: () => void = (): void => {};
+
+  private caption(): ResourceStr {
     if (!this.link.connected || this.stats.dns === 0) {
       return '—';
     }
@@ -86,61 +186,19 @@ export struct DashboardConnections {
     return $r('app.string.dash_conn_cached', `${percent}%`);
   }
 
-  private trendColor(connected: ResourceColor): ResourceColor {
-    return this.link.connected ? connected : $r('sys.color.font_tertiary');
-  }
-
   build() {
-    Column({ space: 12 }) {
-      DashboardCardHeader({ title: $r('app.string.card_conn_stats'), glyph: 'connections' })
-      Row({ space: 8 }) {
-        ConnectionStatTile({
-          label: $r('app.string.dash_conn_live'),
-          count: this.stats.live,
-          caption: this.liveCaption(),
-          captionColor: this.trendColor(this.appStyle.palette.brand),
-          trendColor: this.trendColor(this.appStyle.palette.brand),
-          filled: this.link.connected,
-          trend: this.liveTrend(),
-          minPeak: MIN_RATE_PEAK,
-          interactive: this.interactive,
-          onPress: (): void => { this.onOpen('live'); }
-        })
-          .layoutWeight(1)
-        ConnectionStatTile({
-          label: $r('app.string.dash_conn_recent'),
-          count: this.stats.recent,
-          caption: this.failedCaption(),
-          captionColor: this.link.connected && this.stats.failed > 0 ? $r('app.color.status_error') :
-            $r('sys.color.font_tertiary'),
-          trendColor: this.trendColor($r('app.color.warning')),
-          filled: this.link.connected,
-          trend: this.link.connected ? this.stats.requestTrend : [],
-          minPeak: MIN_COUNT_PEAK,
-          interactive: this.interactive,
-          onPress: (): void => { this.onOpen('recent'); }
-        })
-          .layoutWeight(1)
-        ConnectionStatTile({
-          label: $r('app.string.dash_conn_dns'),
-          count: this.stats.dns,
-          caption: this.cachedCaption(),
-          captionColor: $r('sys.color.font_tertiary'),
-          trendColor: this.trendColor(this.appStyle.palette.brand),
-          filled: this.link.connected,
-          trend: this.link.connected ? this.stats.dnsTrend : [],
-          minPeak: MIN_COUNT_PEAK,
-          interactive: this.interactive,
-          onPress: (): void => { this.onOpen('dns'); }
-        })
-          .layoutWeight(1)
-      }
-      .width('100%')
-    }
-    .alignItems(HorizontalAlign.Start)
-    .attributeModifier(DASHBOARD_CARD)
-    .backgroundColor(this.appStyle.palette.cardBackground)
-    .accessibilityText($r('app.string.card_conn_stats'))
+    ConnectionStatTile({
+      label: $r('app.string.dash_conn_dns'),
+      count: this.stats.dns,
+      caption: this.caption(),
+      captionColor: $r('sys.color.font_tertiary'),
+      trendColor: this.link.connected ? this.appStyle.palette.brand : $r('sys.color.font_tertiary'),
+      filled: this.link.connected,
+      trend: this.link.connected ? this.stats.dnsTrend : [],
+      minPeak: MIN_COUNT_PEAK,
+      interactive: this.interactive,
+      onPress: this.onOpen
+    })
   }
 }
 

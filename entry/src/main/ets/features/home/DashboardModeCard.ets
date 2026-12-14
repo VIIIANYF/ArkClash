@@ -1,5 +1,6 @@
 import { curves } from '@kit.ArkUI';
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
+import { INTERACTIVE_FRAME_RATE } from '../../components/Motion';
 import { connection, Connection } from '../../client/Connection';
 import { OutboundMode } from '../../client/Controller';
 import { DASHBOARD_MODE_CARD } from '../../components/Theme';
@@ -70,7 +71,9 @@ export struct DashboardModeCard {
             .borderRadius(INNER_RADIUS)
             .backgroundColor(this.appStyle.palette.brandSoft)
             .translate({ x: this.thumbWidth() * this.selectedIndex() })
-            .animation(this.motionEnabled ? { curve: curves.springMotion(0.32, 0.86) } : { duration: 0 })
+            .animation(this.motionEnabled ?
+              { curve: curves.springMotion(0.32, 0.86), expectedFrameRateRange: INTERACTIVE_FRAME_RATE } :
+              { duration: 0 })
         }
         Row() {
           ForEach(MODE_OPTIONS, (option: ModeSegmentOption, index: number) => {

@@ -10,7 +10,7 @@ import { DashboardGroups } from './DashboardGroups';
 import { DashboardLan } from './DashboardLan';
 import { dashboardCardHalf, DASHBOARD_CARDS } from './DashboardLayout';
 import { DASHBOARD_GRID_ID, DashboardDrag, dashboardCardNodeId } from './DashboardDrag';
-import { animationsEnabled } from '../../components/Motion';
+import { animationsEnabled, INTERACTIVE_FRAME_RATE } from '../../components/Motion';
 import { DashboardMemory } from './DashboardMemory';
 import { DashboardUsage } from './DashboardUsage';
 import { DashboardProfile } from './DashboardProfile';
@@ -250,7 +250,9 @@ export struct HomePage {
       return;
     }
     // Monitor 不能同步刷新 UI；只在用户保存完成后提交呈现动画。
-    this.getUIContext().animateTo({ curve: curves.springMotion(0.3, 0.9) }, (): void => {
+    this.getUIContext().animateTo({
+      curve: curves.springMotion(0.3, 0.9), expectedFrameRateRange: INTERACTIVE_FRAME_RATE
+    }, (): void => {
       this.displayedCards = cards;
       UIUtils.flushUIUpdates();
     });
@@ -388,7 +390,9 @@ export struct HomePage {
         this.scroller.scrollTo({ xOffset: 0, yOffset: target,
           animation: { duration: 380, curve: EDIT_TRANSITION_CURVE } });
       }
-      this.getUIContext().animateTo({ curve: EDIT_TRANSITION_CURVE }, (): void => {
+      this.getUIContext().animateTo({
+        curve: EDIT_TRANSITION_CURVE, expectedFrameRateRange: INTERACTIVE_FRAME_RATE
+      }, (): void => {
         this.heroCollapsed = editing;
         this.editing = editing;
         UIUtils.flushUIUpdates();
@@ -399,7 +403,9 @@ export struct HomePage {
     this.heroCollapsed = editing;
     UIUtils.flushUIUpdates();
     this.scroller.scrollTo({ xOffset: 0, yOffset: target });
-    this.getUIContext().animateTo({ curve: EDIT_CONTROLS_CURVE }, (): void => {
+    this.getUIContext().animateTo({
+      curve: EDIT_CONTROLS_CURVE, expectedFrameRateRange: INTERACTIVE_FRAME_RATE
+    }, (): void => {
       this.editing = editing;
       UIUtils.flushUIUpdates();
     });
@@ -537,9 +543,10 @@ export struct HomePage {
 
   @Builder
   Card(id: string) {
+    // 有限状态过渡的 motionEnabled 只随减弱动态设置走，不随页签可见态翻转，避免切页时批量重评 .animation 触发整页重排。
     if (id === 'exit') {
       DashboardExit({ visible: this.visible, interactive: !this.editing,
-        motionEnabled: this.visible && !this.reduceMotion })
+        motionEnabled: !this.reduceMotion })
     } else if (id === 'profile') {
       DashboardProfile({
         visible: this.visible, interactive: !this.editing, profileLoaded: this.profileLoaded,
@@ -552,27 +559,26 @@ export struct HomePage {
       })
     } else if (id === 'groups') {
       DashboardGroups({ visible: this.visible, interactive: !this.editing,
-        motionEnabled: this.visible && !this.reduceMotion, profileLoaded: this.profileLoaded,
+        motionEnabled: !this.reduceMotion, profileLoaded: this.profileLoaded,
         profileReady: this.profileReady, profileId: this.profileId, summaryGroups: this.summaryGroups,
         latencyRevision: this.latencyRevision, onOpenGroup: (group: string): void => { this.onOpenNodes(group); } })
     } else if (id === 'vpn') {
       DashboardVpn({ visible: this.visible, interactive: !this.editing,
-        motionEnabled: this.visible && !this.reduceMotion })
+        motionEnabled: !this.reduceMotion })
     } else if (id === 'services') {
       DashboardServices({ visible: this.visible, interactive: !this.editing,
-        motionEnabled: this.visible && !this.reduceMotion, profileId: this.profileId })
+        motionEnabled: !this.reduceMotion, profileId: this.profileId })
     } else if (id === 'connections') {
       DashboardConnections({ visible: this.visible, interactive: !this.editing,
         onOpen: (target: DiagnosticFeedTarget): void => { this.onOpenDiagnostic(target); } })
     } else if (id === 'lan') {
       DashboardLan({ visible: this.visible, interactive: !this.editing,
-        motionEnabled: this.visible && !this.reduceMotion, routeRevision: this.routeRevision })
+        motionEnabled: !this.reduceMotion, routeRevision: this.routeRevision })
     } else if (id === 'memory') {
       DashboardMemory({ visible: this.visible, interactive: !this.editing })
     } else if (id === 'traffic') {
       DashboardUsage({ visible: this.visible })
     } else if (id === 'mode') {
-      // 分段的按压动效只在点按时出现，开关不跟可见性和编辑态走：切页签时改它会让整组原生分段重建一遍。
       DashboardModeCard({ visible: this.visible, interactive: !this.editing, motionEnabled: !this.reduceMotion })
     }
   }
@@ -611,7 +617,8 @@ export struct HomePage {
       Stack({ alignContent: Alignment.Top }) {
         DashboardHero({
           visible: this.visible, interactive: !this.editing,
-          motionEnabled: this.visible && !this.editing && !this.reduceMotion,
+          motionEnabled: !this.reduceMotion,
+          ambientActive: this.visible && !this.editing && !this.reduceMotion,
           profileLoaded: this.profileLoaded, profileReady: this.profileReady, profileId: this.profileId,
           scroll: this.heroScroll, entering: this.entering,
           latencyTesting: this.latencyTesting, latencyRevision: this.latencyRevision,
@@ -652,7 +659,9 @@ export struct HomePage {
         .onAppear((): void => {
           if (this.sheetShown) { return; }
           if (this.entering && !this.editing) {
-            this.getUIContext().animateTo({ duration: 600, delay: 360, curve: ENTER_SHEET_CURVE }, (): void => {
+            this.getUIContext().animateTo({
+              duration: 600, delay: 360, curve: ENTER_SHEET_CURVE, expectedFrameRateRange: INTERACTIVE_FRAME_RATE
+            }, (): void => {
               this.sheetShown = true;
             });
           } else {
@@ -809,7 +818,7 @@ export struct HomePage {
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .flexShrink(1)
-          DashboardMiniRate({ motionEnabled: this.visible && !this.reduceMotion })
+          DashboardMiniRate({ motionEnabled: !this.reduceMotion })
         }
         .opacity(this.editing ? 0 : 1)
         .hitTestBehavior(HitTestMode.None)
@@ -895,7 +904,8 @@ export struct HomePage {
   build() {
     Stack({ alignContent: Alignment.TopStart }) {
       DashboardSky({ power: this.link.power, contentTop: this.topInset + TAB_HEADER_HEIGHT, skyWidth: this.pageWidth,
-        motionEnabled: this.visible && !this.reduceMotion, entering: this.entering, scroll: this.heroScroll })
+        motionEnabled: !this.reduceMotion, ambientActive: this.visible && !this.reduceMotion,
+        entering: this.entering, scroll: this.heroScroll })
         .opacity(this.heroCollapsed ? 0 : 1)
       TabPage({ customTitle: true, titleContent: (): void => this.HomeTitleBar(),
         topInset: this.topInset, scroller: this.scroller, content: (): void => this.DashboardContent(),

@@ -12,56 +12,83 @@ export struct DashboardSparkline {
   // 纵轴满刻度的最小值：空闲时的零星数据不放大成尖峰。
   @Param minPeak: number = 1;
   @Local private trackWidth: number = 0;
+  @Local private lineCommands: string = '';
+  @Local private areaCommands: string = '';
+  private density: number = 0;
 
-  // Path 的坐标是物理像素。
-  private point(x: number, y: number): string {
-    const context = this.getUIContext();
-    return `${context.vp2px(x)} ${context.vp2px(y)}`;
+  aboutToAppear(): void {
+    this.density = this.getUIContext().vp2px(1);
+    this.rebuildPaths();
   }
 
-  private line(): string {
+  // 折线与面积在单次遍历中用缓存的像素密度直接算出，避免每帧循环里上百次跨桥调用 vp2px。
+  @Monitor('values', 'trackWidth', 'minPeak')
+  rebuildPaths(): void {
+    if (this.trackWidth <= 0) {
+      this.lineCommands = '';
+      this.areaCommands = '';
+      return;
+    }
+    const density = this.density > 0 ? this.density : this.getUIContext().vp2px(1);
+    this.density = density;
+    const widthPx = Math.round(this.trackWidth * density * 10) / 10;
+    const heightPx = Math.round(SPARK_HEIGHT * density * 10) / 10;
+    const bottomPx = Math.round(SPARK_BOTTOM * density * 10) / 10;
+    let line: string;
     if (this.values.length < 2) {
-      return `M${this.point(0, SPARK_BOTTOM)} L${this.point(this.trackWidth, SPARK_BOTTOM)}`;
+      line = `M0 ${bottomPx} L${widthPx} ${bottomPx}`;
+    } else {
+      let peak = this.minPeak;
+      for (const value of this.values) {
+        if (value > peak) {
+          peak = value;
+        }
+      }
+      const stepPx = widthPx / (this.values.length - 1);
+      const spanPx = (SPARK_BOTTOM - SPARK_TOP) * density;
+      const parts: string[] = [];
+      for (let index = 0; index < this.values.length; index++) {
+        const value = this.values[index];
+        const x = Math.round(index * stepPx * 10) / 10;
+        const y = Math.round((bottomPx - spanPx * Math.max(0, value) / peak) * 10) / 10;
+        parts.push(`${index === 0 ? 'M' : 'L'}${x} ${y}`);
+      }
+      line = parts.join(' ');
     }
-    let peak = this.minPeak;
-    for (const value of this.values) {
-      peak = Math.max(peak, value);
-    }
-    const step = this.trackWidth / (this.values.length - 1);
-    return this.values.map((value: number, index: number): string => (index === 0 ? 'M' : 'L') +
-      this.point(index * step, SPARK_BOTTOM - (SPARK_BOTTOM - SPARK_TOP) * Math.max(0, value) / peak)).join(' ');
-  }
-
-  private area(): string {
-    return `${this.line()} L${this.point(this.trackWidth, SPARK_HEIGHT)} L${this.point(0, SPARK_HEIGHT)} Z`;
+    this.lineCommands = line;
+    this.areaCommands = `${line} L${widthPx} ${heightPx} L0 ${heightPx} Z`;
   }
 
   build() {
     Stack() {
-      if (this.trackWidth > 0) {
+      if (this.lineCommands !== '') {
         Path()
           .width('100%')
           .height(SPARK_HEIGHT)
-          .commands(this.area())
+          .commands(this.areaCommands)
           .fill(this.color)
           .fillOpacity(this.filled ? 0.12 : 0)
           .strokeWidth(0)
         Path()
           .width('100%')
           .height(SPARK_HEIGHT)
-          .commands(this.line())
+          .commands(this.lineCommands)
           .fillOpacity(0)
           .stroke(this.color)
           .strokeWidth(1.6)
           .strokeLineCap(LineCapStyle.Round)
           .strokeLineJoin(LineJoinStyle.Round)
+          .strokeMiterLimit(4)
       }
     }
     .width('100%')
     .height(SPARK_HEIGHT)
     .accessibilityLevel('no')
     .onSizeChange((_previous: SizeOptions, current: SizeOptions): void => {
-      this.trackWidth = Number(current.width);
+      const nextWidth = Number(current.width);
+      if (nextWidth > 0 && Math.abs(nextWidth - this.trackWidth) > 0.5) {
+        this.trackWidth = nextWidth;
+      }
     })
   }
 }
