@@ -4,6 +4,7 @@ import { AppearanceState, appAppearance } from '../../components/AppearanceState
 import { curves } from '@kit.ArkUI';
 import { AppGlyph } from '../../components/AppGlyph';
 import { LeafBadge } from '../../components/LeafBadge';
+import { INTERACTIVE_FRAME_RATE } from '../../components/Motion';
 import { SETTLE_SPRING } from '../../components/SheetParts';
 import { uiResourceText } from '../../components/ResourceText';
 import { ProxyLatencyChip } from './ProxyLatencyChip';
@@ -70,7 +71,8 @@ export struct ProxyGroupHeader {
   }
 
   private spring(): AnimateParam {
-    return this.motionEnabled ? { curve: PROXY_FOLD_CURVE } : { duration: 0 };
+    return this.motionEnabled ? { curve: PROXY_FOLD_CURVE, expectedFrameRateRange: INTERACTIVE_FRAME_RATE } :
+      { duration: 0 };
   }
 
   // 右侧延迟与操作按钮共用同一固定槽位，先淡出再淡入，避免两层重叠叠影。
@@ -78,8 +80,8 @@ export struct ProxyGroupHeader {
     if (!this.motionEnabled) {
       return { duration: 0 };
     }
-    return showing ? { duration: 140, delay: 70, curve: Curve.EaseOut } :
-      { duration: 70, curve: Curve.EaseOut };
+    return showing ? { duration: 140, delay: 70, curve: Curve.EaseOut, expectedFrameRateRange: INTERACTIVE_FRAME_RATE } :
+      { duration: 70, curve: Curve.EaseOut, expectedFrameRateRange: INTERACTIVE_FRAME_RATE };
   }
 
   @Builder

@@ -227,10 +227,21 @@ export struct ProxyGroupList {
     if (!this.listBound) {
       return;
     }
+    const groups = this.browser.groups;
+    let activeCount = 0;
+    for (let index = 0; index < groups.length; index++) {
+      const group = groups[index];
+      if ((group.expanded && !group.reveal.running) || group.floating !== 0 || group.lift !== 0) {
+        activeCount++;
+      }
+    }
+    if (activeCount === 0) {
+      return;
+    }
     const headerHeight = this.headerExtent();
     const noticeOffset = this.notice === '' ? 0 : 1;
-    for (let index = 0; index < this.browser.groups.length; index++) {
-      const group = this.browser.groups[index];
+    for (let index = 0; index < groups.length; index++) {
+      const group = groups[index];
       if (!group.expanded || group.reveal.running) {
         if (group.floating !== 0 || group.lift !== 0) {
           this.resetFloating(group);

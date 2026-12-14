@@ -89,11 +89,13 @@ export struct ProxyNodeEntry {
     return this.cardType === 'compact' ? ENTRY_COMPACT_RADIUS : ENTRY_RADIUS;
   }
 
-  private nameParts(): NodeNameParts {
+  @Computed
+  get nameParts(): NodeNameParts {
     return this.node.nested ? { name: this.node.name, tag: '', multiplier: 0 } : splitNodeTag(this.node.name);
   }
 
-  private subtitlePrefix(): string {
+  @Computed
+  get subtitlePrefix(): string {
     if (this.node.nested) {
       return '';
     }
@@ -190,9 +192,9 @@ export struct ProxyNodeEntry {
                 .wordBreak(WordBreak.BREAK_ALL)
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
                 .flexShrink(1)
-              } else if (this.subtitlePrefix() !== '') {
+              } else if (this.subtitlePrefix !== '') {
                 Text() {
-                  Span(`${this.subtitlePrefix()} · `)
+                  Span(`${this.subtitlePrefix} · `)
                   Span(proxyNodeProtocol(this.node))
                 }
                 .fontFamily(this.appStyle.fontFamily)
@@ -215,8 +217,8 @@ export struct ProxyNodeEntry {
                   .flexShrink(1)
               }
 
-              if (this.nameParts().tag !== '') {
-                NodeTagChip({ tag: this.nameParts().tag, multiplier: this.nameParts().multiplier })
+              if (this.nameParts.tag !== '') {
+                NodeTagChip({ tag: this.nameParts.tag, multiplier: this.nameParts.multiplier })
               }
             }
             .layoutWeight(1)

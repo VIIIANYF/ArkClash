@@ -134,7 +134,7 @@ export struct TabPage {
         .padding({ left: PAGE_GUTTER, right: PAGE_GUTTER })
         .contentStartOffset(this.topInset + TAB_HEADER_HEIGHT)
         .contentEndOffset((this.appStyle.floating ? FLOATING_BAR_INSET : 16))
-        .cachedCount(2)
+        .cachedCount(4)
         .lanes(this.listLanes, this.listGutter)
         .scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring)

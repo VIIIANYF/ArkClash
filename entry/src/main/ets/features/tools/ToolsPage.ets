@@ -26,16 +26,39 @@ import {
 import { toolsSummary, ToolsSummaryState } from './ToolsSummary';
 import { SymbolIcon } from '../../components/SymbolIcon';
 
-/** 工具一级页：按工具 v3 设计稿分为 5 组，并支持标题栏原地展开搜索设置。 */
+/** 单行工具入口：各行只订阅自己路由用到的实时状态，连接/流量等每秒推送只刷新对应的 1-2 行，不波及整页。 */
 @ComponentV2
-export struct ToolsPage {
-  @Local private appStyle: AppearanceState = appAppearance;
+struct ToolEntryRow {
+  @Param @Require entry: ToolsEntry;
+  @Event onTap: () => void = (): void => {};
   @Local private conn: Connection = connection;
   @Local private keep: BackgroundKeep = backgroundKeep;
   @Local private stats: DiagnosticStats = diagnosticStats;
   @Local private usage: TrafficUsage = trafficUsage;
   @Local private general: GeneralSettingsState = generalSettingsState;
   @Local private updates: AppUpdateState = appUpdateState;
+  @Local private summary: ToolsSummaryState = toolsSummary;
+
+  build() {
+    ListRow({
+      iconName: this.entry.icon,
+      title: this.entry.title,
+      value: toolEntryValue(this.entry.route, this.conn, this.keep, this.stats,
+        this.usage, this.general, this.updates, this.summary),
+      valueDot: toolEntryValueDot(this.entry.route, this.conn, this.keep, this.stats, this.updates),
+      onTap: this.onTap
+    })
+  }
+}
+
+/** 工具一级页：按工具 v3 设计稿分为 5 组，并支持标题栏原地展开搜索设置。 */
+@ComponentV2
+export struct ToolsPage {
+  @Local private appStyle: AppearanceState = appAppearance;
+  @Local private conn: Connection = connection;
+  @Local private stats: DiagnosticStats = diagnosticStats;
+  @Local private usage: TrafficUsage = trafficUsage;
+  @Local private general: GeneralSettingsState = generalSettingsState;
   @Local private summary: ToolsSummaryState = toolsSummary;
   @Local private searching: boolean = false;
   @Local private searchQuery: string = '';
@@ -118,15 +141,6 @@ export struct ToolsPage {
 
   private groupEntries(group: ToolGroup): ToolsEntry[] {
     return toolGroupEntries(group, this.general.saved.captureLogs);
-  }
-
-  private entryValue(route: ToolRoute): ResourceStr {
-    return toolEntryValue(route, this.conn, this.keep, this.stats,
-      this.usage, this.general, this.updates, this.summary);
-  }
-
-  private entryValueDot(route: ToolRoute): ResourceColor | undefined {
-    return toolEntryValueDot(route, this.conn, this.keep, this.stats, this.updates);
   }
 
   private filteredSearchItems(): ToolSearchItem[] {
@@ -314,11 +328,8 @@ export struct ToolsPage {
           .margin({ left: 54, right: 0 })
       }
       Column() {
-        ListRow({
-          iconName: entry.icon,
-          title: entry.title,
-          value: this.entryValue(entry.route),
-          valueDot: this.entryValueDot(entry.route),
+        ToolEntryRow({
+          entry: entry,
           onTap: (): void => this.openFromRow(entry, index, this.groupEntries(group).length)
         })
       }
