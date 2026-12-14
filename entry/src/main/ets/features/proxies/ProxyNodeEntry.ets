@@ -1,5 +1,7 @@
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
-import { displayNodeText, nodeRegionName, NodeNameParts, splitNodeTag } from '../../components/NodeRegion';
+import {
+  displayNodeText, EMPTY_NODE_PARTS, nodeRegionName, NodeNameParts, splitNodeTag
+} from '../../components/NodeRegion';
 import { NodeTagChip } from '../../components/NodeTagChip';
 import { LeafBadge } from '../../components/LeafBadge';
 import { uiResourceText } from '../../components/ResourceText';
@@ -91,7 +93,11 @@ export struct ProxyNodeEntry {
 
   @Computed
   get nameParts(): NodeNameParts {
-    return this.node.nested ? { name: this.node.name, tag: '', multiplier: 0 } : splitNodeTag(this.node.name);
+    if (this.node.nested) {
+      return this.node.leafName !== '' && this.node.leafName !== this.node.name ?
+        splitNodeTag(this.node.leafName) : EMPTY_NODE_PARTS;
+    }
+    return splitNodeTag(this.node.name);
   }
 
   @Computed
@@ -182,7 +188,7 @@ export struct ProxyNodeEntry {
               if (this.node.nested && this.node.leafName !== '' && this.node.leafName !== this.node.name) {
                 Text() {
                   Span(proxyNodeProtocol(this.node))
-                  Span(` · ${displayNodeText(this.node.leafName)}`)
+                  Span(` · ${displayNodeText(this.nameParts.name)}`)
                 }
                 .fontFamily(this.appStyle.fontFamily)
                 .fontSize(this.subSize())

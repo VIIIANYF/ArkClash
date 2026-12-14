@@ -1,4 +1,4 @@
-import { displayNodeText, splitNodeTag } from '../../components/NodeRegion';
+import { displayNodeText, NodeNameParts, splitChainTag } from '../../components/NodeRegion';
 import { NodeTagChip } from '../../components/NodeTagChip';
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
 import { curves } from '@kit.ArkUI';
@@ -166,22 +166,7 @@ export struct ProxyGroupHeader {
         Row() {
           // 按出口名重建文字，换节点时新名字从下方翻上来。
           ForEach(this.chainItems(), (chain: string): void => {
-            // 链路开头的「【1.5x】」前缀提成小标签，名字只留线路和地区。
-            Row({ space: 6 }) {
-              Text(displayNodeText(splitNodeTag(chain).name))
-                .fontFamily(this.appStyle.fontFamily)
-                .fontSize(12.5)
-                .lineHeight(20)
-                .fontColor(this.group.actualRetired ? $r('app.color.warning') : $r('sys.color.font_secondary'))
-                .maxLines(1)
-                .wordBreak(WordBreak.BREAK_ALL)
-                .textOverflow({ overflow: TextOverflow.Ellipsis })
-                .flexShrink(1)
-              if (splitNodeTag(chain).tag !== '') {
-                NodeTagChip({ tag: splitNodeTag(chain).tag, multiplier: splitNodeTag(chain).multiplier })
-              }
-            }
-              .width('100%')
+            ProxyGroupChainText({ chain: chain, retired: this.group.actualRetired })
               .transition(this.motionEnabled ?
                 TransitionEffect.asymmetric(
                   TransitionEffect.OPACITY.combine(TransitionEffect.translate({ y: 8 }))
@@ -306,5 +291,36 @@ export struct ProxyGroupHeader {
     .shadow(this.group.lift > 0 ? { radius: 16 * this.group.lift, offsetY: 4 * this.group.lift,
       color: $r('app.color.dashboard_shadow') } : undefined)
     .bindContextMenu(this.groupMenu, ResponseType.LongPress)
+  }
+}
+
+@ComponentV2
+struct ProxyGroupChainText {
+  @Local private appStyle: AppearanceState = appAppearance;
+  @Param @Require chain: string;
+  @Param retired: boolean = false;
+
+  @Computed
+  get parts(): NodeNameParts {
+    return splitChainTag(this.chain);
+  }
+
+  build() {
+    Row({ space: 6 }) {
+      Text(displayNodeText(this.parts.name))
+        .fontFamily(this.appStyle.fontFamily)
+        .fontSize(12.5)
+        .lineHeight(20)
+        .fontColor(this.retired ? $r('app.color.warning') : $r('sys.color.font_secondary'))
+        .maxLines(1)
+        .wordBreak(WordBreak.BREAK_ALL)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .flexShrink(1)
+      if (this.parts.tag !== '') {
+        NodeTagChip({ tag: this.parts.tag, multiplier: this.parts.multiplier })
+      }
+    }
+    .width('100%')
+    .alignItems(VerticalAlign.Center)
   }
 }

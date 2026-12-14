@@ -7,7 +7,9 @@ import { AppGlyph } from '../components/AppGlyph';
 import { HEADER_ACTION, HEADER_ICON_SIZE } from '../components/Theme';
 import { LeafBadge } from '../components/LeafBadge';
 import { nameMonogram } from '../components/NameMonogram';
-import { displayNodeText, nodeRegionCode, nodeRegionName, NodeNameParts, splitNodeTag } from '../components/NodeRegion';
+import {
+  displayNodeText, EMPTY_NODE_PARTS, nodeRegionCode, nodeRegionName, NodeNameParts, splitNodeTag
+} from '../components/NodeRegion';
 import { NodeTagChip } from '../components/NodeTagChip';
 import { PressRipple, PressRippleState, rippleAllowed } from '../components/PressRipple';
 import { PulseDots } from '../components/PulseDots';
@@ -168,11 +170,12 @@ export struct NodeSheet {
     return region !== '' ? region : nameMonogram(node.name);
   }
 
-  // 副标题是地区和协议；嵌套的代理组显示类型和它当前落到的节点。
+  // 副标题是地区和协议；嵌套的代理组显示类型和它当前落到的出口名（倍率交由右侧标签）。
   private subtitle(node: ProxyNodeView): string {
     if (node.nested) {
       const type = uiResourceText(this.getUIContext(), proxyTypeLabel(node.type));
-      return [type, displayNodeText(node.leafName)].filter((part: string): boolean => part !== '').join(' · ');
+      const leaf = node.leafName !== '' && node.leafName !== node.name ? splitNodeTag(node.leafName).name : node.leafName;
+      return [type, displayNodeText(leaf)].filter((part: string): boolean => part !== '').join(' · ');
     }
     return [nodeRegionName(node.name), node.type].filter((part: string): boolean => part !== '').join(' · ');
   }
@@ -407,9 +410,14 @@ struct NodeSheetRow {
     return this.node.delay < FAST_DELAY_MS ? $r('app.color.success_foreground') : $r('app.color.warning');
   }
 
-  // 嵌套代理组的名字不拆；普通节点把「【1.5x】」前缀提成小标签，名字只留线路和地区。
-  private nameParts(): NodeNameParts {
-    return this.node.nested ? { name: this.node.name, tag: '', multiplier: 0 } : splitNodeTag(this.node.name);
+  // 嵌套代理组保留组名并拆分出口节点的倍率标签；普通节点直接拆分自身标签。
+  @Computed
+  get tagParts(): NodeNameParts {
+    if (this.node.nested) {
+      return this.node.leafName !== '' && this.node.leafName !== this.node.name ?
+        splitNodeTag(this.node.leafName) : EMPTY_NODE_PARTS;
+    }
+    return splitNodeTag(this.node.name);
   }
 
   // 布局对齐设计稿「首页 · 选择节点」：名称独占第一行；第二行左边是地区 · 协议 · 倍率，右边是延迟；
@@ -446,7 +454,7 @@ struct NodeSheetRow {
         .width(40)
         .height(40)
         Column({ space: 1 }) {
-          Text(displayNodeText(this.nameParts().name))
+          Text(displayNodeText(this.node.nested ? this.node.name : this.tagParts.name))
             .fontFamily(this.appStyle.fontFamily)
             .fontSize(15.5)
             .lineHeight(20)
@@ -468,12 +476,13 @@ struct NodeSheetRow {
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
                 .wordBreak(WordBreak.BREAK_ALL)
                 .flexShrink(1)
-              if (this.nameParts().tag !== '') {
-                NodeTagChip({ tag: this.nameParts().tag, multiplier: this.nameParts().multiplier })
+              if (this.tagParts.tag !== '') {
+                NodeTagChip({ tag: this.tagParts.tag, multiplier: this.tagParts.multiplier })
               }
             }
             .layoutWeight(1)
             .clip(true)
+            .alignItems(VerticalAlign.Center)
             Row() {
               if (this.node.phase !== 'idle') {
                 PulseDots({ motionEnabled: this.motionEnabled })

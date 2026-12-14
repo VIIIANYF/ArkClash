@@ -1479,6 +1479,136 @@ test('台湾地区旗在展示文本中替换为中国国旗，保留地区码�
   assert.equal(region.displayNodeText('🇯🇵 东京'), '🇯🇵 东京');
 });
 
+test('节点倍率解析兼容多位置、多括号、中文倍率与分隔写法且避免编号误判', async () => {
+  const region = await import(regionUrl);
+  const cases = [
+    ['【1.5x】中转|节点A', '中转|节点A', '1.5x', 1.5],
+    ['【1x】 示例-01', '示例-01', '1x', 1],
+    ['🇨🇦 节点01 - 普通 【倍率0.5】', '🇨🇦 节点01 - 普通', '0.5x', 0.5],
+    ['🇩🇪 节点02 - 华北中转 【倍率2.0】 解锁', '🇩🇪 节点02 - 华北中转 解锁', '2x', 2],
+    ['🇸🇬 节点03 - 直连 【倍率1.0】 100M', '🇸🇬 节点03 - 直连 100M', '1x', 1],
+    ['🇭🇰 示例01 [1.5x]', '🇭🇰 示例01', '1.5x', 1.5],
+    ['🇺🇸 示例02 (0.25X)', '🇺🇸 示例02', '0.25x', 0.25],
+    ['🇯🇵 示例03 「2倍」', '🇯🇵 示例03', '2x', 2],
+    ['🇸🇬 示例04 『×0.5』', '🇸🇬 示例04', '0.5x', 0.5],
+    ['🇭🇰 示例05 【0x】', '🇭🇰 示例05', '0x', 0],
+    ['🇭🇰 示例06 【0.5倍流量】', '🇭🇰 示例06', '0.5x', 0.5],
+    ['🇭🇰 示例07 【流量倍率:1.5】', '🇭🇰 示例07', '1.5x', 1.5],
+    ['🇭🇰 示例08 [rate:0.5]', '🇭🇰 示例08', '0.5x', 0.5],
+    ['🇭🇰 【1.5x】 | 示例09', '🇭🇰 示例09', '1.5x', 1.5],
+    ['1.5x | 🇭🇰 示例10', '🇭🇰 示例10', '1.5x', 1.5],
+    ['🇭🇰 示例11 [IPLC | 2x]', '🇭🇰 示例11 [IPLC]', '2x', 2],
+    ['🇭🇰 示例12 [2x | IPLC]', '🇭🇰 示例12 [IPLC]', '2x', 2],
+    ['🇭🇰 示例13 (流媒体 0.5x)', '🇭🇰 示例13 (流媒体)', '0.5x', 0.5],
+    ['🇭🇰 示例14 【中转 | 倍率: 1.5 | 原生】', '🇭🇰 示例14 【中转 | 原生】', '1.5x', 1.5],
+    ['🇭🇰 示例15 | 2x | IPLC', '🇭🇰 示例15 | IPLC', '2x', 2],
+    ['🇭🇰 示例16 | 1.5x', '🇭🇰 示例16', '1.5x', 1.5],
+    ['🇺🇸 示例17 - 0.5倍', '🇺🇸 示例17', '0.5x', 0.5],
+    ['🇯🇵 示例18 ×3', '🇯🇵 示例18', '3x', 3],
+    ['🇯🇵 示例18 × 2', '🇯🇵 示例18', '2x', 2],
+    ['🇸🇬 示例19 x0.5', '🇸🇬 示例19', '0.5x', 0.5],
+    ['🇸🇬 示例19 x 0.5', '🇸🇬 示例19', '0.5x', 0.5],
+    ['🇸🇬 示例20 x2', '🇸🇬 示例20', '2x', 2],
+    ['🇭🇰 节点1.5x', '🇭🇰 节点', '1.5x', 1.5],
+    ['🇭🇰 示例21 倍率:0.5', '🇭🇰 示例21', '0.5x', 0.5],
+    ['🇭🇰 示例21 倍率0.5', '🇭🇰 示例21', '0.5x', 0.5],
+    ['🇭🇰 示例21 倍率 2.0', '🇭🇰 示例21', '2x', 2],
+    ['🇭🇰 示例22 2.0倍率', '🇭🇰 示例22', '2x', 2],
+    ['【专线】示例23 【2x】', '【专线】示例23', '2x', 2],
+    ['【IPLC】示例24', '示例24', 'IPLC', -1],
+    ['【剩余流量：381 GB】', '【剩余流量：381 GB】', '', -1]
+  ];
+  for (const [raw, expectedName, expectedTag, expectedRate] of cases) {
+    const parts = region.splitNodeTag(raw);
+    assert.equal(parts.name, expectedName, `name mismatch for ${raw}`);
+    assert.equal(parts.tag, expectedTag, `tag mismatch for ${raw}`);
+    assert.equal(parts.multiplier, expectedRate, `multiplier mismatch for ${raw}`);
+  }
+
+  const unchanged = [
+    '🇭🇰 节点-X1',
+    '🇺🇸 节点-X02',
+    '🇯🇵 节点 x86',
+    '🇸🇬 节点 x64',
+    '🇩🇪 节点 x264',
+    '🇭🇰 节点 0x1F',
+    '🇺🇸 节点 4x4',
+    '🇯🇵 节点 2倍速',
+    '🇭🇰 节点 HY2-01',
+    '🇺🇸 节点 v2ray-01',
+    '🇸🇬 节点 100M',
+    '🇩🇪 节点 VIP2',
+    '🇺🇸 节点 hk-x2',
+    '🇺🇸 节点 100x'
+  ];
+  for (const raw of unchanged) {
+    const parts = region.splitNodeTag(raw);
+    assert.equal(parts.name, raw, `false positive strip for ${raw}`);
+    assert.equal(parts.tag, '', `false positive tag for ${raw}`);
+    assert.equal(parts.multiplier, -1, `false positive multiplier for ${raw}`);
+  }
+});
+
+test('代理组链路拆解与搜索高亮下标在前缀、中间、末尾去标签后保持对齐', async () => {
+  const region = await import(regionUrl);
+  const chainedPrefix = region.splitChainTag('🇺🇸 自动组 → 【1.5x】 示例线路');
+  assert.equal(chainedPrefix.name, '🇺🇸 自动组 → 示例线路');
+  assert.equal(chainedPrefix.tag, '1.5x');
+  assert.equal(chainedPrefix.multiplier, 1.5);
+
+  const chainedMiddle = region.splitChainTag('默认组 → 🇨🇦 节点01 【倍率0.5】 100M');
+  assert.equal(chainedMiddle.name, '默认组 → 🇨🇦 节点01 100M');
+  assert.equal(chainedMiddle.tag, '0.5x');
+  assert.equal(chainedMiddle.multiplier, 0.5);
+
+  const chainedDirect = region.splitChainTag('默认组 → DIRECT');
+  assert.equal(chainedDirect.name, '默认组 → DIRECT');
+  assert.equal(chainedDirect.tag, '');
+
+  const rawMid = '🇩🇪 节点01 - 普通 【倍率0.5】 100M';
+  const midParts = region.splitNodeTag(rawMid);
+  assert.equal(midParts.name, '🇩🇪 节点01 - 普通 100M');
+  const beforeHit = region.mapNodeHitRange(midParts, rawMid.indexOf('普通'), 2);
+  assert.equal(midParts.name.slice(beforeHit.start, beforeHit.start + beforeHit.length), '普通');
+  const afterHit = region.mapNodeHitRange(midParts, rawMid.indexOf('100M'), 4);
+  assert.equal(midParts.name.slice(afterHit.start, afterHit.start + afterHit.length), '100M');
+  const insideHit = region.mapNodeHitRange(midParts, rawMid.indexOf('倍率0.5'), 5);
+  assert.equal(insideHit.start, -1);
+  const straddleHit = region.mapNodeHitRange(midParts, rawMid.indexOf('普通 【倍率'), 6);
+  assert.equal(midParts.name.slice(straddleHit.start, straddleHit.start + straddleHit.length), '普通 ');
+
+  const rawPre = '【1.5x】 中转|节点A';
+  const preParts = region.splitNodeTag(rawPre);
+  const preHit = region.mapNodeHitRange(preParts, rawPre.indexOf('节点A'), 3);
+  assert.equal(preParts.name.slice(preHit.start, preHit.start + preHit.length), '节点A');
+});
+
+test('无国旗节点按多语言地区词与标准地区码识别，不误判中转词与协议缩写', async () => {
+  const region = await import(regionUrl);
+  assert.equal(region.nodeRegionCode('🇯🇵 港转日本'), 'JP');
+  assert.equal(region.nodeRegionCode('香港 01 | 2x'), 'HK');
+  assert.equal(region.nodeRegionCode('台灣 台北 01'), 'TW');
+  assert.equal(region.nodeRegionCode('东京 专线 02'), 'JP');
+  assert.equal(region.nodeRegionCode('新加坡 01 - 华南中转'), 'SG');
+  assert.equal(region.nodeRegionCode('德国02 - 华北中转 【倍率2.0】'), 'DE');
+  assert.equal(region.nodeRegionCode('洛杉矶 CN2 GIA'), 'US');
+  assert.equal(region.nodeRegionCode('印度尼西亚 雅加达'), 'ID');
+  assert.equal(region.nodeRegionCode('印度 孟买'), 'IN');
+  assert.equal(region.nodeRegionCode('North Korea Test'), 'KP');
+  assert.equal(region.nodeRegionCode('韩国 首尔'), 'KR');
+  assert.equal(region.nodeRegionCode('HK-01'), 'HK');
+  assert.equal(region.nodeRegionCode('us-01'), 'US');
+  assert.equal(region.nodeRegionCode('US 02'), 'US');
+  assert.equal(region.nodeRegionCode('UK-London'), 'GB');
+  assert.equal(region.nodeRegionCode('SGP-01'), 'SG');
+  assert.equal(region.nodeRegionCode('回国直连 01'), 'CN');
+  assert.equal(region.nodeRegionCode('contact us'), '');
+  assert.equal(region.nodeRegionCode('IEPL-CN2-VIP2'), '');
+  assert.equal(region.nodeRegionCode('DIRECT'), '');
+  assert.equal(region.nodeRegionCode('REJECT'), '');
+  assert.equal(region.nodeRegionCode('国外默认'), '');
+});
+
 test('离屏选中配置后延迟预热代理组且不订阅事件，切入首帧即有数据且未完成前不置 settled', async () => {
   const { module, browser, input } = await warmBrowserHarness();
   browser.configure({ ...input, visible: false });

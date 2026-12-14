@@ -12,7 +12,8 @@ import { CapsuleSeg, CapsuleSegOption } from '../../components/CapsuleSeg';
 import { DestinationTitle } from '../../components/DestinationTitle';
 import { formatBytes } from '../../components/Format';
 import { LeafBadge } from '../../components/LeafBadge';
-import { displayNodeText, nodeRegionCode, splitNodeTag } from '../../components/NodeRegion';
+import { displayNodeText, NodeNameParts, nodeRegionCode, splitNodeTag } from '../../components/NodeRegion';
+import { NodeTagChip } from '../../components/NodeTagChip';
 import { ScrollDestination } from '../../components/ScrollDestination';
 import { PAGE_GUTTER } from '../../components/Theme';
 import { hasTrafficAppPermission } from '../../shared/TrafficAppPermission';
@@ -30,54 +31,16 @@ const RANGE_OPTIONS: CapsuleSegOption[] = [
 const BAR_MAX_HEIGHT = 96;
 const BAR_MIN_HEIGHT = 6;
 
-interface RegionKeywordRule {
-  code: string;
-  pattern: RegExp;
-}
-
 interface DomainAppRow {
   bundle: string;
   label: ResourceStr;
   bytes: number;
 }
 
-const REGION_KEYWORD_RULES: RegionKeywordRule[] = [
-  { code: 'JP', pattern: /日本|东京|大阪|埼玉|横滨|japan|tokyo|osaka/i },
-  { code: 'HK', pattern: /香港|港线|hong\s*kong/i },
-  { code: 'TW', pattern: /台湾|台北|新北|高雄|彰化|台中|taiwan|taipei/i },
-  { code: 'SG', pattern: /新加坡|狮城|singapore/i },
-  { code: 'US', pattern: /美国|洛杉矶|圣何塞|硅谷|西雅图|纽约|芝加哥|达拉斯|凤凰城|america|united\s*states/i },
-  { code: 'KR', pattern: /韩国|首尔|春川|釜山|korea|seoul/i },
-  { code: 'GB', pattern: /英国|伦敦|united\s*kingdom|london|\buk\b/i },
-  { code: 'DE', pattern: /德国|法兰克福|germany|frankfurt/i },
-  { code: 'FR', pattern: /法国|巴黎|france|paris/i },
-  { code: 'NL', pattern: /荷兰|阿姆斯特丹|netherlands/i },
-  { code: 'CA', pattern: /加拿大|多伦多|温哥华|canada/i },
-  { code: 'AU', pattern: /澳大利亚|澳洲|悉尼|墨尔本|australia|sydney/i },
-  { code: 'IN', pattern: /印度|孟买|india/i },
-  { code: 'RU', pattern: /俄罗斯|莫斯科|russia/i },
-  { code: 'MY', pattern: /马来西亚|吉隆坡|malaysia/i },
-  { code: 'TR', pattern: /土耳其|伊斯坦布尔|turkey/i },
-  { code: 'AR', pattern: /阿根廷|argentina/i },
-  { code: 'VN', pattern: /越南|vietnam/i },
-  { code: 'TH', pattern: /泰国|曼谷|thailand/i },
-  { code: 'PH', pattern: /菲律宾|philippines/i }
-];
-
 const LEADING_FLAG_PREFIX: RegExp = new RegExp('^\\p{Regional_Indicator}{2}\\s*', 'u');
 
-// 优先从国旗表情提取两位地区码，缺失时按地区关键词兜底；识别不出返回空串以显示统一代理图标。
 function outboundRegionCode(name: string): string {
-  const flag = nodeRegionCode(name);
-  if (flag !== '') {
-    return flag;
-  }
-  for (const rule of REGION_KEYWORD_RULES) {
-    if (rule.pattern.test(name)) {
-      return rule.code;
-    }
-  }
-  return '';
+  return nodeRegionCode(name);
 }
 
 function outboundDisplayName(name: string, regionCode: string): string {
@@ -91,8 +54,8 @@ function outboundDisplayName(name: string, regionCode: string): string {
   return withoutFlag !== '' ? withoutFlag : base;
 }
 
-function outboundTagText(name: string): string {
-  return splitNodeTag(name).tag;
+function outboundTagParts(name: string): NodeNameParts {
+  return splitNodeTag(name);
 }
 
 function isDirectOutbound(name: string): boolean {
@@ -608,16 +571,11 @@ export struct TrafficStatsPage {
                       .textOverflow({ overflow: TextOverflow.Ellipsis })
                       .layoutWeight(1)
                     if (!isDirectOutbound(ri.item.name) && !isRejectOutbound(ri.item.name) &&
-                      outboundTagText(ri.item.name) !== '') {
-                      Text(outboundTagText(ri.item.name))
-                        .fontFamily(this.appStyle.fontFamily)
-                        .fontSize(11)
-                        .fontWeight(FontWeight.Medium)
-                        .fontColor(this.appStyle.palette.brand)
-                        .backgroundColor(this.appStyle.palette.brandSoft)
-                        .borderRadius(6)
-                        .padding({ left: 5, right: 5, top: 1, bottom: 1 })
-                        .maxLines(1)
+                      outboundTagParts(ri.item.name).tag !== '') {
+                      NodeTagChip({
+                        tag: outboundTagParts(ri.item.name).tag,
+                        multiplier: outboundTagParts(ri.item.name).multiplier
+                      })
                     }
                     Text(`${formatBytes(this.outboundBytesByName(ri.item.name, ri.item))} · ${this.outboundShareLabel(this.outboundBytesByName(ri.item.name, ri.item), this.outboundShareBase)}`)
                       .fontFamily(this.appStyle.fontFamily)
