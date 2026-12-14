@@ -114,10 +114,16 @@ const STAGGER_PRELOAD_DELAY_MS = 550;
  */
 @ObservedV2
 class MainTabShell {
-  /** 已落定的当前页签：在切页动画结束后提交，避免离场与入场数据刷新抢占切页帧预算。 */
-  @Trace activeTab: number = Tab.Home;
-  /** 底栏即时高亮页签：点击起手立刻切换图标与颜色，不等待滑屏完成。 */
-  @Trace selectedTab: number = Tab.Home;
+  /** 各页签是否已落定激活：拆成独立布尔字段，切页时只通知离开与进入的两个页签宿主，避免无关页签重建。 */
+  @Trace homeActive: boolean = true;
+  @Trace proxiesActive: boolean = false;
+  @Trace profilesActive: boolean = false;
+  @Trace toolsActive: boolean = false;
+  /** 底栏各页签即时高亮态：点击起手只刷新失焦与获焦两个按钮，不唤醒其余页签按钮。 */
+  @Trace homeSelected: boolean = true;
+  @Trace proxiesSelected: boolean = false;
+  @Trace profilesSelected: boolean = false;
+  @Trace toolsSelected: boolean = false;
   /** 代理页尚未预热且正在滑入时提前唤醒加载。 */
   @Trace enteringProxies: boolean = false;
   @Trace tabAlpha: number = 1;
@@ -129,6 +135,38 @@ class MainTabShell {
   @Trace closeToolsSearchSignal: number = 0;
   @Trace miniBarExpanded: boolean = false;
   @Trace reduceMotion: boolean = true;
+  /** 非观测记录当前已落定页签，供切页去重与动画起手判断使用。 */
+  activeTab: number = Tab.Home;
+
+  setSelected(index: number): void {
+    const home = index === Tab.Home;
+    const proxies = index === Tab.Proxies;
+    const profiles = index === Tab.Profiles;
+    const tools = index === Tab.Tools;
+    if (this.homeSelected !== home) { this.homeSelected = home; }
+    if (this.proxiesSelected !== proxies) { this.proxiesSelected = proxies; }
+    if (this.profilesSelected !== profiles) { this.profilesSelected = profiles; }
+    if (this.toolsSelected !== tools) { this.toolsSelected = tools; }
+  }
+
+  setActive(index: number): void {
+    this.activeTab = index;
+    const home = index === Tab.Home;
+    const proxies = index === Tab.Proxies;
+    const profiles = index === Tab.Profiles;
+    const tools = index === Tab.Tools;
+    if (this.homeActive !== home) { this.homeActive = home; }
+    if (this.proxiesActive !== proxies) { this.proxiesActive = proxies; }
+    if (this.profilesActive !== profiles) { this.profilesActive = profiles; }
+    if (this.toolsActive !== tools) { this.toolsActive = tools; }
+  }
+
+  isSelected(index: number): boolean {
+    if (index === Tab.Home) { return this.homeSelected; }
+    if (index === Tab.Proxies) { return this.proxiesSelected; }
+    if (index === Tab.Profiles) { return this.profilesSelected; }
+    return this.toolsSelected;
+  }
 }
 
 @ComponentV2
@@ -142,14 +180,14 @@ struct MainTabBarItem {
   build() {
     Column({ space: 3 }) {
       AppIcon({
-        name: this.icon, iconSize: 24, solid: this.shell.selectedTab === this.index,
-        iconColor: this.shell.selectedTab === this.index ? this.appStyle.palette.brand : $r('sys.color.font_secondary')
+        name: this.icon, iconSize: 24, solid: this.shell.isSelected(this.index),
+        iconColor: this.shell.isSelected(this.index) ? this.appStyle.palette.brand : $r('sys.color.font_secondary')
       })
       Text(this.label)
         .fontFamily(this.appStyle.fontFamily)
         .fontSize(TAB_LABEL_SIZE)
         .fontWeight(600)
-        .fontColor(this.shell.selectedTab === this.index ? this.appStyle.palette.brand : $r('sys.color.font_secondary'))
+        .fontColor(this.shell.isSelected(this.index) ? this.appStyle.palette.brand : $r('sys.color.font_secondary'))
     }
     .justifyContent(FlexAlign.Center)
     .width('100%')
@@ -173,7 +211,7 @@ struct HomeTabHost {
     Column() {
       DashboardTab({
         store: this.profiles, scroller: this.scroller, topInset: this.topInset,
-        visible: this.shell.activeTab === Tab.Home && this.shell.foreground && this.shell.mainVisible,
+        visible: this.shell.homeActive && this.shell.foreground && this.shell.mainVisible,
         closeEditSignal: this.shell.closeEditSignal,
         onEditingChanged: this.onEditingChanged,
         onOpenProfiles: this.onOpenProfiles,
@@ -212,7 +250,7 @@ struct ProxiesTabHost {
       ProxiesPage({
         scroller: this.scroller,
         topInset: this.topInset,
-        visible: this.shell.foreground && (this.shell.activeTab === Tab.Proxies || this.shell.enteringProxies),
+        visible: this.shell.foreground && (this.shell.proxiesActive || this.shell.enteringProxies),
         profileId: this.profiles.active()?.id ?? '',
         profileReady: this.profiles.ready && (this.conn.coreReady || !this.profiles.summaryPending),
         profileResolving: this.profileResolving(),
@@ -248,7 +286,7 @@ struct ProfilesTabHost {
         onScrollDirection: this.onScrollDirection,
         store: this.profiles,
         topInset: this.topInset,
-        visible: this.shell.foreground && this.shell.activeTab === Tab.Profiles,
+        visible: this.shell.foreground && this.shell.profilesActive,
         reduceMotion: this.shell.reduceMotion,
         onExtension: this.onExtension,
         onRuntimePreview: this.onRuntimePreview
@@ -278,7 +316,7 @@ struct ToolsTabHost {
         onScrollDirection: this.onScrollDirection,
         topInset: this.topInset,
         // 行展开/收回动画期间工具页仍露在屏幕外侧，延后退订避免「连接」等实时数值在首帧突然消失。
-        visible: this.shell.activeTab === Tab.Tools && this.shell.foreground &&
+        visible: this.shell.toolsActive && this.shell.foreground &&
           (this.shell.mainVisible || this.rowTransition.active),
         reduceMotion: this.shell.reduceMotion,
         transitionHostId: this.transitionHostId,
@@ -543,17 +581,17 @@ struct Index {
 
   private switchTab(index: number): void {
     this.currentTab = index;
-    this.shell.selectedTab = index;
+    this.shell.setSelected(index);
     this.preloadedTabs.add(index);
     if (index === this.shell.activeTab) { return; }
     if (this.appStyle.motion === 'fade' && !this.shell.reduceMotion) {
       const ui = this.getUIContext();
-      ui.animateTo({ duration: 0 }, () => { this.shell.tabAlpha = 0; this.shell.activeTab = index; });
+      ui.animateTo({ duration: 0 }, () => { this.shell.tabAlpha = 0; this.shell.setActive(index); });
       ui.animateTo({
         duration: 220, curve: Curve.EaseOut, expectedFrameRateRange: INTERACTIVE_FRAME_RATE
       }, () => { this.shell.tabAlpha = 1; });
     } else {
-      this.shell.activeTab = index;
+      this.shell.setActive(index);
     }
     if (index !== Tab.Home && this.shell.homeEditing) { ++this.shell.closeEditSignal; }
     if (index !== Tab.Tools && this.toolsSearching) { ++this.shell.closeToolsSearchSignal; }
@@ -963,7 +1001,7 @@ struct Index {
         .barFloatingStyle(this.floatingBarStyle)
         .onSelected((index: number): void => {
           this.currentTab = index;
-          this.shell.selectedTab = index;
+          this.shell.setSelected(index);
           this.preloadedTabs.add(index);
         })
         .onAnimationStart((_index: number, targetIndex: number): void => {
