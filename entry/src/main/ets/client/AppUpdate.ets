@@ -89,10 +89,14 @@ function comparePrerelease(before: string, after: string): number {
   return afterParts.length - beforeParts.length;
 }
 
+// HarmonyOS 包内版本名只允许纯数字，四段 x.y.z.N 在界面展示和比较时还原为 x.y.z-beta.N。
+export function formatDisplayVersion(versionName: string): string {
+  const beta = BETA_BUNDLE_VERSION.exec(versionName);
+  return beta === null ? versionName : `${beta[1]}-beta.${beta[2]}`;
+}
+
 export function isNewerRelease(installed: string, release: string): boolean {
-  // Hvigor 把 GitHub 的 x.y.z-beta.N 写成 HarmonyOS 包版本 x.y.z.N。
-  const beta = BETA_BUNDLE_VERSION.exec(installed);
-  const before = VERSION.exec(beta === null ? installed : `${beta[1]}-beta.${beta[2]}`);
+  const before = VERSION.exec(formatDisplayVersion(installed));
   const after = VERSION.exec(release);
   if (before === null || after === null) { throw new Error('app_update_version'); }
   for (let index = 1; index <= 3; index++) {

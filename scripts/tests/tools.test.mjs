@@ -2500,7 +2500,13 @@ test('AppUpdate 版本比较支持预发布通道与正式版晋级判断', asyn
     '@kit.NetworkKit': {}
   });
   try {
-    const { isNewerRelease } = h.load('client/AppUpdate.ets');
+    const { formatDisplayVersion, isNewerRelease } = h.load('client/AppUpdate.ets');
+    assert.equal(formatDisplayVersion('0.7.2'), '0.7.2');
+    assert.equal(formatDisplayVersion('0.7.3'), '0.7.3');
+    assert.equal(formatDisplayVersion('0.7.3.1'), '0.7.3-beta.1');
+    assert.equal(formatDisplayVersion('0.7.3.98'), '0.7.3-beta.98');
+    assert.equal(formatDisplayVersion('0.7.3.99'), '0.7.3.99');
+    assert.equal(formatDisplayVersion('0.7.3.0'), '0.7.3.0');
     assert.equal(isNewerRelease('0.6.9', 'v0.7.0'), true);
     assert.equal(isNewerRelease('0.6.9', 'v0.7.0-beta.1'), true);
     assert.equal(isNewerRelease('0.7.0-beta.1', 'v0.7.0'), true);
