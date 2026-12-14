@@ -1,7 +1,7 @@
 # Geo 数据锁文件：由 scripts/geodata/update.sh 生成，每周由机器人开 PR 更新，不要手改。
-# 上游：MetaCubeX/meta-rules-dat，Release 2026-12-01 19:00
+# 上游：MetaCubeX/meta-rules-dat，Release 2026-12-14 18:03
 # <文件名> <sha256> <下载地址>
-geoip.metadb 5285c75515d034b561dd42561ae8256fe0ed0f2b3f3575eb1f34e17143022df0 https://github.com/VOD-Studio/ArkClash/releases/download/geodata/geoip-5285c75515d0.metadb
-geosite.dat 914d35ee8b753bf9d752219b158fa0e5938826a109cbf7f17c52d5e7a716d1a4 https://github.com/VOD-Studio/ArkClash/releases/download/geodata/geosite-914d35ee8b75.dat
-GeoIP.dat 9dc8e7de8db8300ce27b606f4a30632265713d2f33bcc568c0d2c44c825c8687 https://github.com/VOD-Studio/ArkClash/releases/download/geodata/GeoIP-9dc8e7de8db8.dat
-ASN.mmdb cb8dcc465b4a1e90940520c74ed87972ea962e390580912bfe4aa94bc82cf1d0 https://github.com/VOD-Studio/ArkClash/releases/download/geodata/ASN-cb8dcc465b4a.mmdb
+geoip.metadb 49d76c5fbc83414d5858c7565440e3d3848780043a10c99d69bb921b773e66d7 https://github.com/VOD-Studio/ArkClash/releases/download/geodata/geoip-49d76c5fbc83.metadb
+geosite.dat 346e6ea9fe56ad1d72d5b1b9a91cd849fdfae705c09c4c2619e283d53e7fbf4d https://github.com/VOD-Studio/ArkClash/releases/download/geodata/geosite-346e6ea9fe56.dat
+GeoIP.dat 51f2d65dc6427334235b09e1477963c087241d25f0c16bbf9da744d1f4b51013 https://github.com/VOD-Studio/ArkClash/releases/download/geodata/GeoIP-51f2d65dc642.dat
+ASN.mmdb e8cede591d160c88646a255db7f25da9088bbc9fcf8a3301425e375da07f462b https://github.com/VOD-Studio/ArkClash/releases/download/geodata/ASN-e8cede591d16.mmdb
