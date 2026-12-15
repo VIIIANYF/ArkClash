@@ -6,22 +6,24 @@ import { logEvent } from '../shared/EventLog';
 const CONFIRM_LOSS_MS = 1500;
 
 // 本应用绕过 VPN，默认网络通常是 Wi-Fi 或蜂窝，不能用它判断隧道是否存在。
-async function tunnelVisible(): Promise<boolean | undefined> {
+export async function readTunnelState(): Promise<'present' | 'other' | 'absent' | 'unknown'> {
   try {
     const nets = await connection.getAllNets();
+    let otherVpn = false;
     for (const net of nets) {
       const caps = await connection.getNetCapabilities(net);
       if (!caps.bearerTypes.includes(connection.NetBearType.BEARER_VPN)) { continue; }
       const props = await connection.getConnectionProperties(net);
       if (props.interfaceName === 'vpn-tun' && props.linkAddresses.some((link: connection.LinkAddress): boolean =>
         link.address.address === TUN_IPV4 && link.prefixLength === 30)) {
-        return true;
+        return 'present';
       }
+      otherVpn = true;
     }
-    return false;
+    return otherVpn ? 'other' : 'absent';
   } catch (_error) {
     // 网络枚举与读取属性之间，任一网络都可能消失。这一帧不能证明隧道丢失。
-    return undefined;
+    return 'unknown';
   }
 }
 
@@ -33,9 +35,9 @@ export class TunnelMonitor {
   private queued: boolean = false;
   private timer: number = -1;
   private baselineChecks: number = 0;
-  private onLost: (monitor: TunnelMonitor) => void;
+  private onLost: (monitor: TunnelMonitor, canRecover: boolean) => void;
 
-  constructor(onLost: (monitor: TunnelMonitor) => void) {
+  constructor(onLost: (monitor: TunnelMonitor, canRecover: boolean) => void) {
     this.onLost = onLost;
   }
 
@@ -85,14 +87,14 @@ export class TunnelMonitor {
     }
     clearTimeout(this.timer);
     this.checking = true;
-    this.inspect(false);
+    this.inspect();
   }
 
-  private async inspect(confirming: boolean): Promise<void> {
-    const visible = await tunnelVisible();
+  private async inspect(previous?: 'absent' | 'other'): Promise<void> {
+    const state = await readTunnelState();
     this.checking = false;
     if (this.stopped) { return; }
-    if (visible && !this.seen) {
+    if (state === 'present' && !this.seen) {
       this.seen = true;
       logEvent('info', 'vpn_tunnel_visible');
     }
@@ -111,14 +113,14 @@ export class TunnelMonitor {
       }
       return;
     }
-    if (visible !== false) { return; }
-    if (confirming) {
-      this.onLost(this);
+    if (state === 'present' || state === 'unknown') { return; }
+    if (previous !== undefined) {
+      this.onLost(this, previous === 'absent' && state === 'absent');
       return;
     }
     this.timer = setTimeout((): void => {
       this.checking = true;
-      this.inspect(true);
+      this.inspect(state);
     }, CONFIRM_LOSS_MS);
   }
 }
