@@ -100,6 +100,9 @@ export function appEventLabel(code: string, fallback: string): ResourceStr {
     case 'vpn_disconnect_done': return $r('app.string.event_vpn_disconnect_done');
     case 'vpn_disconnect_failed': return $r('app.string.event_vpn_disconnect_failed');
     case 'vpn_tun_failed': return $r('app.string.event_vpn_tun_failed');
+    case 'vpn_tunnel_visible': return $r('app.string.event_vpn_tunnel_visible');
+    case 'vpn_tunnel_unobserved': return $r('app.string.event_vpn_tunnel_unobserved');
+    case 'vpn_tunnel_lost': return $r('app.string.event_vpn_tunnel_lost');
     case 'core_start_begin': return $r('app.string.event_core_start_begin');
     case 'core_stage': return $r('app.string.event_core_stage');
     case 'core_started': return $r('app.string.event_core_started');

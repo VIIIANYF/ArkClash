@@ -6205,6 +6205,18 @@
       "value": "关闭隧道失败"
     },
     {
+      "name": "event_vpn_tunnel_visible",
+      "value": "已检测到系统 VPN 隧道"
+    },
+    {
+      "name": "event_vpn_tunnel_unobserved",
+      "value": "无法监测系统 VPN 隧道"
+    },
+    {
+      "name": "event_vpn_tunnel_lost",
+      "value": "系统 VPN 隧道已丢失，请停止后重连"
+    },
+    {
       "name": "event_vpn_tun_failed",
       "value": "隧道步骤失败"
     },

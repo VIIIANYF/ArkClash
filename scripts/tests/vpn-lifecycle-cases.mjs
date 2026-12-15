@@ -111,6 +111,33 @@ function fixture(t, { empty = false, historicalIntent = 'stopped' } = {}) {
     },
     emit(body) { calls.push({ name: 'emit', args: [JSON.parse(body)] }); }
   };
+  const vpnNet = { netId: 42, bearer: 4, address: '172.19.0.1' };
+  const network = {
+    NetBearType: { BEARER_VPN: 4 },
+    nets: [vpnNet],
+    observers: [],
+    async getAllNets() {
+      const snapshot = this.nets;
+      await invoke('getAllNets');
+      return snapshot;
+    },
+    async getNetCapabilities(net) { return { bearerTypes: [net.bearer] }; },
+    async getConnectionProperties(net) {
+      await invoke('getConnectionProperties');
+      return { interfaceName: 'vpn-tun', linkAddresses: [{ address: { address: net.address }, prefixLength: 30 }] };
+    },
+    createNetConnection() {
+      const handlers = new Map();
+      const observer = {
+        on(name, listener) { handlers.set(name, listener); },
+        register(done) { invoke('register').then(() => done(), done); },
+        unregister(done) { this.closed = true; done(); },
+        emit(name) { handlers.get(name)(); }
+      };
+      this.observers.push(observer);
+      return observer;
+    }
+  };
   const connection = {
     async protectProcessNet() { await invoke('protectProcessNet'); },
     async create(config) {
@@ -193,7 +220,7 @@ function fixture(t, { empty = false, historicalIntent = 'stopped' } = {}) {
       taskpool: { execute: async (operation, ...args) => operation(...args) } }],
     ['@kit.CoreFileKit', { fileIo: fs }],
     ['@kit.PerformanceAnalysisKit', { hilog: { info() {}, error() {}, warn() {} } }],
-    ['@kit.NetworkKit', { VpnExtensionAbility: class { constructor() { this.context = context; } },
+    ['@kit.NetworkKit', { connection: network, VpnExtensionAbility: class { constructor() { this.context = context; } },
       vpnExtension: {
         createVpnConnection() { calls.push({ name: 'createVpnConnection', args: [] }); return connection; },
         async stopVpnExtensionAbility() { await invoke('stopVpnExtensionAbility'); }
@@ -244,7 +271,7 @@ function fixture(t, { empty = false, historicalIntent = 'stopped' } = {}) {
   const instance = new Ability();
   const runtime = () => JSON.parse(read(runtimePath));
   const api = {
-    instance, calls, files, native, schedulers, snapshot,
+    instance, calls, files, native, schedulers, snapshot, network, vpnNet,
     get environmentCallback() { return environmentCallback; },
     count: name => calls.filter(call => call.name === name).length,
     get registrations() { return registrations; },
@@ -360,6 +387,125 @@ test('VPN宿主预热不创建系统VPN，历史连接意图也不自动接管',
   assert.equal(options.muninAppVersion, '0.7.3');
   assert.equal(options.muninOSAPI, 26);
   assert.equal(options.trafficAppAttribution, false);
+});
+
+const drainNetwork = () => new Promise(resolve => setImmediate(resolve));
+
+test('隧道空闲不轮询，系统网络连续缺失才撤销转发状态，保留停止和重连入口', async t => {
+  const f = fixture(t);
+  await f.warm();
+  assert.equal(f.network.observers.length, 0);
+  await connect(f);
+  await drainNetwork();
+  const observer = f.network.observers[0];
+  const reads = f.count('getAllNets');
+  f.fireTimers(1500);
+  await drainNetwork();
+  assert.equal(f.count('getAllNets'), reads);
+  assertConnected(f);
+
+  f.network.nets = [{ ...f.vpnNet, bearer: 1 }, { ...f.vpnNet, address: '10.0.0.1' }];
+  observer.emit('netLost');
+  await drainNetwork();
+  assertConnected(f);
+  f.fireTimers(1500);
+  await drainNetwork();
+  assert.equal(f.snapshot().forward, 'failed');
+  assert.equal(f.snapshot().startedAt, 0);
+  assert.equal(f.snapshot().tunAttached, true);
+  assert.equal(f.count('destroy'), 0);
+  assert.equal(f.count('create'), 1);
+  assert.equal(observer.closed, true);
+  assert.equal(f.events().filter(event => event.ev === 'vpn_tunnel_lost').length, 1);
+  assert.equal((await f.request('disconnect', 'stop-lost').result).status, 200);
+  assertWarm(f);
+  f.network.nets = [f.vpnNet];
+  await connect(f, 'restart');
+  await drainNetwork();
+  assertConnected(f);
+});
+
+test('系统起初不可见、切网短暂缺失和属性查询失败不误报隧道丢失', async t => {
+  const f = fixture(t);
+  f.network.nets = [];
+  await f.warm();
+  await connect(f);
+  await drainNetwork();
+  const observer = f.network.observers[0];
+  const confirm = async () => { await drainNetwork(); f.fireTimers(1500); await drainNetwork(); };
+  await confirm();
+  observer.emit('netLost');
+  await confirm();
+  assertConnected(f);
+  assert.equal(f.events().filter(event => event.ev === 'vpn_tunnel_unobserved').length, 1);
+
+  f.network.nets = [f.vpnNet];
+  observer.emit('netAvailable');
+  await drainNetwork();
+  assert.ok(f.events().some(event => event.ev === 'vpn_tunnel_visible'));
+  f.network.nets = [];
+  observer.emit('netLost');
+  await drainNetwork();
+  f.network.nets = [f.vpnNet];
+  await confirm();
+  assertConnected(f);
+  f.network.nets = [];
+  observer.emit('netConnectionPropertiesChange');
+  await drainNetwork();
+  f.network.nets = [f.vpnNet];
+  f.fail('getConnectionProperties');
+  await confirm();
+  assertConnected(f);
+  f.fail('getAllNets');
+  observer.emit('netLost');
+  await confirm();
+  assertConnected(f);
+  assert.equal(f.events().some(event => event.ev === 'vpn_tunnel_lost'), false);
+});
+
+test('系统拒绝事件订阅时不影响连接，界面重新绑定宿主仍能复核隧道', async t => {
+  const f = fixture(t);
+  await f.warm();
+  f.fail('register');
+  await connect(f);
+  await drainNetwork();
+  assert.ok(f.events().some(event => event.ev === 'vpn_tunnel_unobserved'));
+  assertConnected(f);
+  f.network.nets = [];
+  f.instance.onConnect({});
+  await drainNetwork();
+  f.fireTimers(1500);
+  await drainNetwork();
+  assert.equal(f.snapshot().forward, 'failed');
+});
+
+test('旧会话延迟返回的丢失确认和注册回调不影响下一次连接', async t => {
+  const f = fixture(t);
+  await f.warm();
+  await connect(f);
+  await drainNetwork();
+  f.network.nets = [];
+  const first = f.network.observers[0];
+  first.emit('netLost');
+  await drainNetwork();
+  const query = f.hold('getAllNets');
+  f.fireTimers(1500);
+  await query.entered;
+  await f.request('disconnect', 'disconnect-1').result;
+  const registration = f.hold('register');
+  await connect(f, 'connect-2');
+  await registration.entered;
+  await f.request('disconnect', 'disconnect-2').result;
+  f.network.nets = [f.vpnNet];
+  await connect(f, 'connect-3');
+  registration.release();
+  query.release();
+  first.emit('netLost');
+  await drainNetwork();
+  assert.equal(first.closed, true);
+  assert.equal(f.network.observers[1].closed, true);
+  assertConnected(f);
+  assert.equal(f.events().some(event => event.ev === 'vpn_tunnel_lost'), false);
 });
 
 test('空配置可以预热，但不能创建系统VPN', async t => {
