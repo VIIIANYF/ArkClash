@@ -6213,6 +6213,14 @@
       "value": "无法监测系统 VPN 隧道"
     },
     {
+      "name": "event_vpn_forward_stalled",
+      "value": "VPN 本地转发停滞"
+    },
+    {
+      "name": "event_vpn_read_watch_unavailable",
+      "value": "无法监测 VPN 读取队列"
+    },
+    {
       "name": "event_vpn_tunnel_lost",
       "value": "系统 VPN 隧道已丢失"
     },

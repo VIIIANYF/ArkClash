@@ -94,7 +94,7 @@ function fixture(t, { empty = false, historicalIntent = 'stopped' } = {}) {
     async updateVpnState(intent, forward, vpnCreated) {
       await invoke('updateVpnState', [intent, forward, vpnCreated]);
       status = { ...status, intent, forward, vpnCreated, revision: status.revision + 1,
-        startedAt: forward === 'running' ? 1000 : 0 };
+        startedAt: forward === 'running' ? now : 0 };
     },
     async runtimeStatus() { await invoke('runtimeStatus'); return JSON.stringify(snapshot()); },
     runningProfile() { return running ? status.profile : ''; },
@@ -396,6 +396,58 @@ async function loseTunnel(f) {
   f.fireTimers(1500);
   await drainNetwork();
 }
+
+test('网卡仍在但转发停滞时只重建当前会话，旧告警、监测不可用与正常空闲均不重连', async t => {
+  for (const reason of ['read', 'write']) {
+    const f = fixture(t);
+    await f.warm();
+    await connect(f);
+    await drainNetwork();
+    const { bootId, startedAt } = f.snapshot();
+    const notify = change => f.command('vpn/stalled', { bootId, startedAt, reason, ...change }).result;
+    await notify({ bootId: 'old' });
+    await notify({ reason: 'unavailable' });
+    await drainNetwork();
+    assert.equal(f.count('destroy'), 0);
+    f.advance(8000);
+    const release = f.hold('destroy');
+    assert.equal((await notify()).status, 200);
+    await release.entered;
+    f.network.nets = [];
+    release.release();
+    await drainNetwork();
+    assertConnected(f);
+    assert.equal(f.count('create'), 2);
+    assert.equal(f.count('start'), 1);
+    assert.equal(f.events().find(event => event.ev === 'vpn_forward_stalled').kv.direction, reason);
+    f.network.nets = [f.vpnNet];
+    f.advance(60000);
+    await notify();
+    await drainNetwork();
+    assertConnected(f);
+    assert.equal(f.count('create'), 2);
+  }
+});
+
+test('转发故障遇到其他 VPN、网络未知和用户主动停止时不抢占', async t => {
+  for (const reason of ['other', 'unknown', 'stop']) {
+    const f = fixture(t);
+    await f.warm();
+    await connect(f);
+    await drainNetwork();
+    if (reason === 'other') f.network.nets = [{ ...f.vpnNet, address: '10.0.0.1' }];
+    if (reason === 'unknown') f.fail('getAllNets');
+    if (reason === 'stop') f.intent('stopped', 'stop');
+    const { bootId, startedAt } = f.snapshot();
+    await f.command('vpn/stalled', { bootId, startedAt, reason: 'read' }).result;
+    await drainNetwork();
+    assert.equal(f.count('create'), 1);
+    assert.equal(f.count('destroy'), 0);
+    assert.equal(f.snapshot().forward, 'failed');
+    assert.equal((await f.request('disconnect', 'stop').result).status, 200);
+    assertWarm(f);
+  }
+});
 
 test('隧道意外消失时复用宿主、当前配置和原始网络设置，短时间再次丢失不反复重建', async t => {
   const f = fixture(t);

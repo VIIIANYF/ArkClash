@@ -103,6 +103,8 @@ export function appEventLabel(code: string, fallback: string): ResourceStr {
     case 'vpn_tunnel_visible': return $r('app.string.event_vpn_tunnel_visible');
     case 'vpn_tunnel_unobserved': return $r('app.string.event_vpn_tunnel_unobserved');
     case 'vpn_tunnel_lost': return $r('app.string.event_vpn_tunnel_lost');
+    case 'vpn_forward_stalled': return $r('app.string.event_vpn_forward_stalled');
+    case 'vpn_read_watch_unavailable': return $r('app.string.event_vpn_read_watch_unavailable');
     case 'core_start_begin': return $r('app.string.event_core_start_begin');
     case 'core_stage': return $r('app.string.event_core_stage');
     case 'core_started': return $r('app.string.event_core_started');

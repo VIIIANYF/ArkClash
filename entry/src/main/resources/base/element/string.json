@@ -6233,6 +6233,14 @@
       "value": "System VPN monitoring unavailable"
     },
     {
+      "name": "event_vpn_forward_stalled",
+      "value": "Local VPN forwarding stalled"
+    },
+    {
+      "name": "event_vpn_read_watch_unavailable",
+      "value": "VPN read queue monitoring unavailable"
+    },
+    {
       "name": "event_vpn_tunnel_lost",
       "value": "System VPN tunnel lost"
     },
