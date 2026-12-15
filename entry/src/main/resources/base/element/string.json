@@ -6234,7 +6234,7 @@
     },
     {
       "name": "event_vpn_tunnel_lost",
-      "value": "System VPN tunnel lost. Stop and reconnect."
+      "value": "System VPN tunnel lost"
     },
     {
       "name": "event_vpn_tun_failed",

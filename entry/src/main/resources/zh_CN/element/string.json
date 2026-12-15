@@ -6214,7 +6214,7 @@
     },
     {
       "name": "event_vpn_tunnel_lost",
-      "value": "系统 VPN 隧道已丢失，请停止后重连"
+      "value": "系统 VPN 隧道已丢失"
     },
     {
       "name": "event_vpn_tun_failed",

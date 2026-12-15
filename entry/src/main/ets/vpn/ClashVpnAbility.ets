@@ -24,7 +24,7 @@ import { serveCommands, VpnCommandError } from './Commands';
 import { installGeoData } from './GeoData';
 import { KernelDownloader } from './KernelDownloader';
 import { emitUpdated } from './ProfileCommands';
-import { TunnelMonitor } from './TunnelMonitor';
+import { readTunnelState, TunnelMonitor } from './TunnelMonitor';
 
 const DOMAIN = 0x0A11;
 const TAG = 'ClashVpnAbility';
@@ -34,6 +34,7 @@ const FAMILY_IPV6 = 2;
 // 鸿蒙 NetworkVpnService 错误码（@ohos.net.vpnExtension.d.ts）：2203002 为已有激活 VPN，2200002 在非创建者 destroy 时返回。
 const VPN_ERROR_OPERATION_FAILED = 2200002;
 const VPN_ERROR_ALREADY_EXISTS = 2203002;
+const TUN_RECOVERY_COOLDOWN_MS = 60 * 1000;
 // 内核就绪后再补齐其他配置的 rule-provider，不和启动抢资源。
 const PREFETCH_DELAY_MS = 10000;
 // UI 发出停止后最多等 5 秒确认宿主退出（CoreClient.stopRuntimeResources）。清理超过这个时间多半卡在
@@ -126,6 +127,7 @@ export default class ClashVpnAbility extends VpnExtensionAbility {
   private nativeInitialized: boolean = false;
   private vpnCreated: boolean = false;
   private tunnelMonitor?: TunnelMonitor;
+  private nextTunnelRecoveryAt: number = 0;
   // create 拒绝也必须尝试 destroy，不能把没有 fd 当作平台已释放的证据。
   private platformNeedsCleanup: boolean = false;
   private runtimeSecret: string = '';
@@ -562,19 +564,29 @@ export default class ClashVpnAbility extends VpnExtensionAbility {
     return pending;
   }
 
-  private async connect(operation: VpnQueuedOperation): Promise<Object> {
+  private async connect(operation: VpnQueuedOperation, recovering: boolean = false): Promise<Object> {
     await this.checkOperation(operation);
     const status = await this.nativeStatus();
     const runtime = await this.checkOperation(operation);
     const request = operation.request;
-    if (!status.running || status.bootId !== request.bootId || status.profile !== request.profile ||
-      status.configRevision !== request.configRevision || status.profile === '') {
+    // 连接后可能已热切配置。恢复使用当前快照，挂载时仍由内核原子核对配置代次。
+    if (!status.running || status.bootId !== request.bootId || status.profile === '' ||
+      (!recovering && (status.profile !== request.profile || status.configRevision !== request.configRevision))) {
       throw new VpnCommandError(409, 'conflict');
     }
-    if (status.forward === 'running' && status.intent === 'started' && status.tunAttached && status.vpnCreated) {
+    const active = status.forward === 'running' && status.intent === 'started' && status.tunAttached && status.vpnCreated;
+    if (recovering) {
+      if (!active) { throw new VpnCommandError(409, 'conflict'); }
+      this.nextTunnelRecoveryAt = Date.now() + TUN_RECOVERY_COOLDOWN_MS;
+      logEvent('info', 'recover_start', { run: this.run });
+      const preparing: Promise<void> = core.updateVpnState('started', 'preparing', true);
+      await preparing;
+      const released = await this.releaseForwarding(operation);
+      if (released.errors.length > 0) { throw new VpnCommandError(500, released.errors.join(';')); }
+      if (released.canceled !== undefined) { throw released.canceled; }
+    } else if (active) {
       return status;
-    }
-    if (status.tunAttached || status.listenersOpen || status.vpnCreated || this.platformNeedsCleanup) {
+    } else if (status.tunAttached || status.listenersOpen || status.vpnCreated || this.platformNeedsCleanup) {
       throw new VpnCommandError(409, 'conflict');
     }
     const connection = this.connection;
@@ -591,7 +603,12 @@ export default class ClashVpnAbility extends VpnExtensionAbility {
       const network = normalizeVpnNetworkSettings(runtime.network ?? defaults, this.context.applicationInfo.name, true);
       const config = this.vpnConfig(network);
       phase = 'vpn_create_failed';
-      const tunFd = await this.createPlatformVpn(connection, config, operation);
+      if (recovering) {
+        // 释放旧资源期间用户可能已切换 VPN，查询失败也不主动接管。
+        if (await readTunnelState() !== 'absent') { throw new VpnCommandError(409, 'conflict'); }
+        await this.checkOperation(operation);
+      }
+      const tunFd = await this.createPlatformVpn(connection, config, operation, recovering);
       this.vpnCreated = true;
       await this.checkOperation(operation);
       phase = 'vpn_state_failed';
@@ -599,8 +616,8 @@ export default class ClashVpnAbility extends VpnExtensionAbility {
       await registered;
       await this.checkOperation(operation);
       phase = 'vpn_attach_failed';
-      const attaching: Promise<void> = core.attachTun(tunFd, JSON.stringify(network), request.bootId, request.profile ?? '',
-        request.configRevision ?? 0);
+      const attaching: Promise<void> = core.attachTun(tunFd, JSON.stringify(network), status.bootId, status.profile,
+        status.configRevision);
       await attaching;
       await this.checkOperation(operation);
       phase = 'vpn_state_failed';
@@ -612,7 +629,9 @@ export default class ClashVpnAbility extends VpnExtensionAbility {
       if (!ready.running || ready.forward !== 'running' || !ready.tunAttached || !ready.vpnCreated) {
         throw new VpnCommandError(500, 'vpn_state_failed');
       }
-      this.tunnelMonitor = new TunnelMonitor((monitor: TunnelMonitor): void => this.tunnelLost(monitor));
+      this.tunnelMonitor = new TunnelMonitor((monitor: TunnelMonitor, canRecover: boolean): void => {
+        this.tunnelLost(monitor, canRecover);
+      });
       this.tunnelMonitor.start();
       return ready;
     } catch (error) {
@@ -639,22 +658,42 @@ export default class ClashVpnAbility extends VpnExtensionAbility {
     this.tunnelMonitor = undefined;
   }
 
-  private tunnelLost(monitor: TunnelMonitor): void {
-    // 与启停串行，旧隧道的迟到回调不能把重连后的新会话标成失败。
+  private tunnelLost(monitor: TunnelMonitor, canRecover: boolean): void {
+    // 复用本次连接的意图和串行队列，停止命令可在每个异步边界取消恢复。
     this.operationQueue = this.operationQueue.then(async (): Promise<void> => {
       if (this.tunnelMonitor !== monitor) { return; }
-      logEvent('warning', 'vpn_tunnel_lost', { run: this.run });
-      // 仍持有 fd 和平台连接，保留清理责任；不自动抢占可能已由用户切换的 VPN。
-      const failed: Promise<void> = core.updateVpnState('started', 'failed', true);
-      await failed;
       this.stopTunnelMonitor();
+      logEvent('warning', 'vpn_tunnel_lost', { run: this.run });
+      const operation = this.latestOperation;
+      if (operation?.name === 'connect') {
+        operation.pending = undefined;
+        if (canRecover && Date.now() >= this.nextTunnelRecoveryAt) {
+          try {
+            operation.pending = this.connect(operation, true);
+            await operation.pending;
+            logEvent('info', 'recover_done', { run: this.run });
+            return;
+          } catch (error) {
+            logEvent('warning', 'recover_failed', { run: this.run, msg: (error as Error).message });
+          }
+        } else if (canRecover) {
+          logEvent('warning', 'recover_limited', { run: this.run });
+        }
+      }
+      // 创建失败可能已完整回滚到 stopped；只有残留的运行态和准备态需要纠正。
+      if (this.stopped) { return; }
+      const status = await this.nativeStatus();
+      if (status.forward === 'running' || status.forward === 'preparing') {
+        const failed: Promise<void> = core.updateVpnState('started', 'failed', this.vpnCreated);
+        await failed;
+      }
     }).catch((): void => {
       logEvent('error', 'vpn_tun_failed', { run: this.run, kv: { 'phase': 'vpn_state_failed' } });
     });
   }
 
   private async createPlatformVpn(connection: vpnExtension.VpnConnection, config: vpnExtension.VpnConfig,
-    operation: VpnQueuedOperation): Promise<number> {
+    operation: VpnQueuedOperation, recovering: boolean): Promise<number> {
     this.platformNeedsCleanup = true;
     try {
       return await connection.create(config);
@@ -666,6 +705,9 @@ export default class ClashVpnAbility extends VpnExtensionAbility {
       // 仍报 2203002 或 destroy 因非本应用 VPN 返回 2200002 时确认他方占用，不滞留清理标志。
       const firstMessage = (error as Error).message;
       this.platformNeedsCleanup = false;
+      if (recovering) {
+        throw new PlatformVpnError(firstMessage, VPN_ERROR_ALREADY_EXISTS, new VpnCommandError(409, 'vpn_already_exists'));
+      }
       await this.checkOperation(operation);
       try {
         await connection.destroy();
@@ -782,7 +824,7 @@ export default class ClashVpnAbility extends VpnExtensionAbility {
     }
   }
 
-  private async cleanupForwarding(operation?: VpnQueuedOperation, forceStopped: boolean = false): Promise<VpnCleanupResult> {
+  private async releaseForwarding(operation?: VpnQueuedOperation): Promise<VpnCleanupResult> {
     this.stopTunnelMonitor();
     const result: VpnCleanupResult = { errors: [] };
     if (this.coreTouched) {
@@ -807,6 +849,11 @@ export default class ClashVpnAbility extends VpnExtensionAbility {
       }
       await this.observeCleanup(operation, result);
     }
+    return result;
+  }
+
+  private async cleanupForwarding(operation?: VpnQueuedOperation, forceStopped: boolean = false): Promise<VpnCleanupResult> {
+    const result = await this.releaseForwarding(operation);
     if (forceStopped) {
       await this.clearDestroyIntent();
     }
