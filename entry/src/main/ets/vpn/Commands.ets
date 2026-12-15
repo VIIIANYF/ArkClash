@@ -36,6 +36,7 @@ async function routeCommand(scheduler: UpdateScheduler, env: UpdateEnv,
       return handleProfileCommand(scheduler, env, name.substring('profiles/'.length), body);
     case 'vpn/connect':
     case 'vpn/disconnect':
+    case 'vpn/stalled':
       return vpnHandler(name.substring('vpn/'.length), body);
     case 'usage/connection-app':
       return connectionApps.resolve(parsed as ConnectionAppRequest);

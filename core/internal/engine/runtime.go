@@ -100,6 +100,9 @@ func (e *Engine) updateVpnStateLocked(intent, forward string, vpnCreated bool) e
 	if e.forward != forward {
 		return fmt.Errorf("vpn_resources_inconsistent")
 	}
+	if t, ok := e.tun.(*watchedTun); ok && forward == "running" {
+		t.start(e.bootID, e.startedAt)
+	}
 	return nil
 }
 

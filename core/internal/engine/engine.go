@@ -153,12 +153,15 @@ type Engine struct {
 }
 
 func defaultTunFactory(options LC.Tun) (TunHandle, error) {
-	l, err := sing_tun.New(options, tunnel.Tunnel)
+	watch := &watchedTun{fd: options.FileDescriptor}
+	watch.progress.writeFault = make(chan struct{}, 1)
+	l, err := sing_tun.NewWithTunWrapper(options, tunnel.Tunnel, watch.wrap)
 	if err != nil {
 		// 显式返回无类型 nil，避免 (*sing_tun.Listener)(nil) 落入 tun != nil 判断。
 		return nil, err
 	}
-	return l, nil
+	watch.TunHandle = l
+	return watch, nil
 }
 
 func New() *Engine {

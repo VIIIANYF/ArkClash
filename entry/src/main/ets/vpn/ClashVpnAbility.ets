@@ -71,6 +71,7 @@ interface VpnOperationRequest {
 }
 
 interface VpnNativeStatus {
+  startedAt: number;
   running: boolean;
   bootId: string;
   profile: string;
@@ -80,6 +81,12 @@ interface VpnNativeStatus {
   tunAttached: boolean;
   listenersOpen: boolean;
   vpnCreated: boolean;
+}
+
+interface TunFault {
+  bootId: string;
+  startedAt: number;
+  reason: 'read' | 'write' | 'unavailable';
 }
 
 interface VpnQueuedOperation {
@@ -128,6 +135,7 @@ export default class ClashVpnAbility extends VpnExtensionAbility {
   private vpnCreated: boolean = false;
   private tunnelMonitor?: TunnelMonitor;
   private nextTunnelRecoveryAt: number = 0;
+  private tunnelStartedAt: number = 0;
   // create 拒绝也必须尝试 destroy，不能把没有 fd 当作平台已释放的证据。
   private platformNeedsCleanup: boolean = false;
   private runtimeSecret: string = '';
@@ -522,6 +530,20 @@ export default class ClashVpnAbility extends VpnExtensionAbility {
   }
 
   private async handleVpnCommand(name: string, body: string): Promise<Object> {
+    if (name === 'stalled') {
+      // 仅由当前内核的内部命令桥发送。立即应答，不能让内核等着自己被拆除。
+      const fault = JSON.parse(body) as TunFault;
+      const monitor = this.tunnelMonitor;
+      const reply: Record<string, boolean> = {};
+      if (fault.bootId !== this.bootId || this.stopped) { return reply; }
+      if (fault.reason === 'unavailable') {
+        logEvent('warning', 'vpn_read_watch_unavailable', { run: this.run });
+      } else if (monitor !== undefined && fault.startedAt === this.tunnelStartedAt &&
+        (fault.reason === 'read' || fault.reason === 'write')) {
+        this.tunnelLost(monitor, true, fault.reason);
+      }
+      return reply;
+    }
     if (name !== 'connect' && name !== 'disconnect') {
       throw new VpnCommandError(400, 'unsupported_input');
     }
@@ -629,6 +651,7 @@ export default class ClashVpnAbility extends VpnExtensionAbility {
       if (!ready.running || ready.forward !== 'running' || !ready.tunAttached || !ready.vpnCreated) {
         throw new VpnCommandError(500, 'vpn_state_failed');
       }
+      this.tunnelStartedAt = ready.startedAt;
       this.tunnelMonitor = new TunnelMonitor((monitor: TunnelMonitor, canRecover: boolean): void => {
         this.tunnelLost(monitor, canRecover);
       });
@@ -658,12 +681,18 @@ export default class ClashVpnAbility extends VpnExtensionAbility {
     this.tunnelMonitor = undefined;
   }
 
-  private tunnelLost(monitor: TunnelMonitor, canRecover: boolean): void {
+  private tunnelLost(monitor: TunnelMonitor, canRecover: boolean, stalled?: 'read' | 'write'): void {
     // 复用本次连接的意图和串行队列，停止命令可在每个异步边界取消恢复。
     this.operationQueue = this.operationQueue.then(async (): Promise<void> => {
       if (this.tunnelMonitor !== monitor) { return; }
+      if (stalled !== undefined) {
+        logEvent('warning', 'vpn_forward_stalled', { run: this.run, kv: { 'direction': stalled } });
+        canRecover = await readTunnelState() === 'present';
+        if (this.tunnelMonitor !== monitor) { return; }
+      } else {
+        logEvent('warning', 'vpn_tunnel_lost', { run: this.run });
+      }
       this.stopTunnelMonitor();
-      logEvent('warning', 'vpn_tunnel_lost', { run: this.run });
       const operation = this.latestOperation;
       if (operation?.name === 'connect') {
         operation.pending = undefined;

@@ -80,6 +80,7 @@ ARM64 的运行问题已在真机（Pura 70 Ultra，API 26）上验证；x86_64 
 - `scripts/core/patches/mihomo/tun-fd.patch` 给 Linux `sing_tun.tunNew` 加 `F_DUPFD_CLOEXEC`；平台只关闭原件，Go listener 只关闭副本。固定版本的外部 fd 分支直接包装文件，没有包装后返回错误的路径。
 - `scripts/core/patches/mihomo/mixed-listener.patch` 分别返回混合代理监听的绑定错误和清理错误。升级 mihomo 后复查 TCP 成功、UDP 失败时的清理及 `GetPorts` 快照，并覆盖占用端口时 TUN 继续转发的用例（[ADR-0058](../adr/0058-mixed-port-conflict-does-not-block-vpn.md)）。
 - stack 在 Start 前登记到 listener，构造失败走已有 Close 回滚。不能在 `sing_tun.New` 外层出错后再盲目 close；Close 出错后保留不确定性，不能重试关闭可能已被复用的 fd。
+- `tun-health.patch` 只包装本次挂载的设备。升级时复查外部 fd 仍返回 `*tun.NativeTun`，Mips 在无 VNET 头时仍走 `Read/Write`，gVisor 仍经 `NewEndpoint` 的 `DeliverNetworkPacket`、`WritePackets` 和 `WritePacket`。队列监测用非阻塞副本等可读，不消费数据、不改原件标志；平台不支持时只保留写失败检测。真机验收需分别检查两种栈的空闲、持续下载、切网和主动断开，确认没有误报「VPN 本地转发停滞」或「无法监测 VPN 读取队列」。
 - `CORE_LINUX_FD=1 make test TESTS=core` 在 macOS 上交叉编译后用本机 Docker（默认 `alpine:latest`，可设 `CORE_LINUX_IMAGE`）验证原 fd、副本、构造回滚与复用；Linux 主机直接执行。未配置此项的 macOS 回归会明确跳过 Linux fd 用例。
 - 升级 mihomo/sing-tun 后复查外部 fd 分支、stack 启动回滚及一次性关闭；Linux 容器通过不能替代手机 TUN 成功转发和至少 20 轮连断的 fd/线程验收。无 TUN 预热和驻留边界见 [ADR-0017](../adr/0017-core-ready-without-vpn.md)。
 
