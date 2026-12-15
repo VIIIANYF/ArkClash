@@ -6225,6 +6225,18 @@
       "value": "Failed to close the tunnel"
     },
     {
+      "name": "event_vpn_tunnel_visible",
+      "value": "System VPN interface detected"
+    },
+    {
+      "name": "event_vpn_tunnel_unobserved",
+      "value": "System VPN monitoring unavailable"
+    },
+    {
+      "name": "event_vpn_tunnel_lost",
+      "value": "System VPN tunnel lost. Stop and reconnect."
+    },
+    {
       "name": "event_vpn_tun_failed",
       "value": "Tunnel step failed"
     },

@@ -23,6 +23,7 @@ import { serveCommands, VpnCommandError } from './Commands';
 import { installGeoData } from './GeoData';
 import { KernelDownloader } from './KernelDownloader';
 import { emitUpdated } from './ProfileCommands';
+import { TunnelMonitor } from './TunnelMonitor';
 
 const DOMAIN = 0x0A11;
 const TAG = 'ClashVpnAbility';
@@ -120,6 +121,7 @@ export default class ClashVpnAbility extends VpnExtensionAbility {
   private coreTouched: boolean = false;
   private nativeInitialized: boolean = false;
   private vpnCreated: boolean = false;
+  private tunnelMonitor?: TunnelMonitor;
   // create 拒绝也必须尝试 destroy，不能把没有 fd 当作平台已释放的证据。
   private platformNeedsCleanup: boolean = false;
   private runtimeSecret: string = '';
@@ -180,6 +182,7 @@ export default class ClashVpnAbility extends VpnExtensionAbility {
   // 系统按绑定方中最好的回收优先级加 100 计算本进程的优先级，没有绑定时固定为 500，
   // 先于普通后台应用被回收。绑定不承载业务调用，业务仍走 controller（ADR-0038）。
   onConnect(_want: Want): rpc.RemoteObject {
+    this.tunnelMonitor?.check();
     return new HostBinding();
   }
 
@@ -254,6 +257,7 @@ export default class ClashVpnAbility extends VpnExtensionAbility {
 
   private invalidateHost(): void {
     this.stopped = true;
+    this.stopTunnelMonitor();
     ++this.generation;
     clearTimeout(this.prefetchTimer);
     this.scheduler?.stop(true);
@@ -601,6 +605,8 @@ export default class ClashVpnAbility extends VpnExtensionAbility {
       if (!ready.running || ready.forward !== 'running' || !ready.tunAttached || !ready.vpnCreated) {
         throw new VpnCommandError(500, 'vpn_state_failed');
       }
+      this.tunnelMonitor = new TunnelMonitor((monitor: TunnelMonitor): void => this.tunnelLost(monitor));
+      this.tunnelMonitor.start();
       return ready;
     } catch (error) {
       const platformError = error instanceof PlatformVpnError ? error : undefined;
@@ -619,6 +625,25 @@ export default class ClashVpnAbility extends VpnExtensionAbility {
       }
       throw cleanup.canceled ?? failure;
     }
+  }
+
+  private stopTunnelMonitor(): void {
+    this.tunnelMonitor?.stop();
+    this.tunnelMonitor = undefined;
+  }
+
+  private tunnelLost(monitor: TunnelMonitor): void {
+    // 与启停串行，旧隧道的迟到回调不能把重连后的新会话标成失败。
+    this.operationQueue = this.operationQueue.then(async (): Promise<void> => {
+      if (this.tunnelMonitor !== monitor) { return; }
+      logEvent('warning', 'vpn_tunnel_lost', { run: this.run });
+      // 仍持有 fd 和平台连接，保留清理责任；不自动抢占可能已由用户切换的 VPN。
+      const failed: Promise<void> = core.updateVpnState('started', 'failed', true);
+      await failed;
+      this.stopTunnelMonitor();
+    }).catch((): void => {
+      logEvent('error', 'vpn_tun_failed', { run: this.run, kv: { 'phase': 'vpn_state_failed' } });
+    });
   }
 
   private async createPlatformVpn(connection: vpnExtension.VpnConnection, config: vpnExtension.VpnConfig,
@@ -751,6 +776,7 @@ export default class ClashVpnAbility extends VpnExtensionAbility {
   }
 
   private async cleanupForwarding(operation?: VpnQueuedOperation, forceStopped: boolean = false): Promise<VpnCleanupResult> {
+    this.stopTunnelMonitor();
     const result: VpnCleanupResult = { errors: [] };
     if (this.coreTouched) {
       try {
