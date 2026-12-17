@@ -602,6 +602,8 @@ export struct DashboardHero {
               Text(this.nodeTitle())
                 .fontFamily(this.appStyle.fontFamily)
                 .fontSize(21)
+                .minFontSize(this.conn.connected ? 0 : 16)
+                .maxFontSize(21)
                 .lineHeight(26)
                 .fontWeight(600)
                 .fontColor($r('sys.color.font_primary'))

@@ -22,6 +22,8 @@ export struct DashboardFigure {
       Text(this.label)
         .fontFamily(this.appStyle.fontFamily)
         .fontSize(12)
+        .minFontSize(9.5)
+        .maxFontSize(12)
         .lineHeight(16)
         .fontColor($r('sys.color.font_secondary'))
         .maxLines(1)

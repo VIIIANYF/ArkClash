@@ -120,13 +120,16 @@ export struct DashboardProfile {
       .fontColor(this.expiring() ? $r('app.color.warning') : $r('sys.color.font_secondary'))
       .maxLines(1)
       .margin({ bottom: 8 })
-    Row({ space: this.tight() ? 3 : 8 }) {
+    Row({ space: this.tight() ? 4 : 8 }) {
       DashboardFigure({ figureText: dashboardCount(this.groupCount), label: $r('app.string.card_group') })
-        .layoutWeight(this.tight() ? 1 : 0)
+        .flexShrink(1)
+        .constraintSize({ minWidth: 0 })
       DashboardFigure({ figureText: dashboardCount(this.proxyCount), label: $r('app.string.tab_proxies') })
-        .layoutWeight(this.tight() ? 1 : 0)
+        .flexShrink(1)
+        .constraintSize({ minWidth: 0 })
       DashboardFigure({ figureText: dashboardCount(this.ruleCount), label: $r('app.string.dash_rules') })
-        .layoutWeight(this.tight() ? 1 : 0)
+        .flexShrink(1)
+        .constraintSize({ minWidth: 0 })
     }
     .width('100%')
     .justifyContent(FlexAlign.SpaceBetween)
@@ -211,7 +214,7 @@ export struct DashboardProfile {
     }
     .alignItems(HorizontalAlign.Start)
     .attributeModifier(DASHBOARD_CARD)
-    .onSizeChange((_before: SizeOptions, size: SizeOptions): void => { this.narrow = Number(size.width) < 152; })
+    .onSizeChange((_before: SizeOptions, size: SizeOptions): void => { this.narrow = Number(size.width) < 180; })
     .backgroundColor(this.appStyle.palette.cardBackground)
     .accessibilityDescription($r(this.profileReady ? 'app.string.dash_profile_hint' : 'app.string.action_add_subscription'))
     .onClick((): void => {

@@ -318,6 +318,9 @@ export struct HomePage {
     ++this.heightEpoch;
     if (this.slotHeights.size > 0) {
       this.slotHeights = new Map<string, number>();
+    } else if (this.grid.slots.size > 0) {
+      // slotHeights 为空时清空不会触发网格重测，直接按当前自然测量结果同步，避免首帧被 epoch 吞掉后卡片不再拉齐。
+      this.syncSlotHeights(this.grid);
     }
   }
 
@@ -354,7 +357,8 @@ export struct HomePage {
     this.heightSyncPending = true;
     this.getUIContext().postFrameCallback(new DashboardLayoutFrame((): void => {
       this.heightSyncPending = false;
-      if (!this.appeared || epoch !== this.heightEpoch || this.drag.preview !== undefined) { return; }
+      if (!this.appeared || this.drag.preview !== undefined) { return; }
+      if (epoch !== this.heightEpoch && this.slotHeights.size > 0) { return; }
       this.slotHeights = this.collectStretchedHeights(this.grid);
     }));
   }
@@ -522,6 +526,8 @@ export struct HomePage {
           this.heightSyncPending = false;
           if (this.appeared) { this.resetSlotHeights(); }
         }));
+      } else if (this.slotHeights.size === 0) {
+        this.syncSlotHeights(grid);
       }
     } else {
       this.syncSlotHeights(grid);
