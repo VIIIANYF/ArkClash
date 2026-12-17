@@ -1,3 +1,4 @@
+import { adaptiveSheet } from '../components/WindowInsets';
 import { common } from '@kit.AbilityKit';
 import { AppearanceState, appAppearance } from '../components/AppearanceState';
 import { connection, Connection } from '../client/Connection';
@@ -25,8 +26,7 @@ export struct DashboardTab {
   @Event onEditingChanged: (editing: boolean) => void = () => {};
   @Event onOpenProfiles: () => void = () => {};
   @Event onOpenResources: () => void = () => {};
-  @Event onOpenDiagnostic: (target: DiagnosticFeedTarget) => void = (_target: DiagnosticFeedTarget): void => {};
-  @Event onRuntimePreview: (profile: string, name: string) => void = (_profile: string, _name: string): void => {};
+  @Event onOpenDiagnostic: (target: DiagnosticFeedTarget, fromCard: boolean) => void = (): void => {};
   @Local conn: Connection = connection;
   @Local detailShown: boolean = false;
   @Local detailItem: ProfileItem | undefined = undefined;
@@ -116,13 +116,7 @@ export struct DashboardTab {
   @Builder
   Details() {
     if (this.detailItem !== undefined) {
-      ProfileDetailsSheet({ store: this.store, item: this.detailItem, visible: this.visible && this.detailShown,
-        runtimePreviewAvailable: true,
-        onRuntimePreview: (): void => {
-          const item = this.detailItem;
-          this.detailShown = false;
-          if (item !== undefined) { this.onRuntimePreview(item.id, item.name); }
-        } })
+      ProfileDetailsSheet({ store: this.store, item: this.detailItem, visible: this.visible && this.detailShown })
     }
   }
 
@@ -170,33 +164,33 @@ export struct DashboardTab {
             latencyRevision: this.latencyRevision,
             onTestLatency: (group: string): void => { this.testLatency(group); },
             onOpenResources: (): void => this.onOpenResources(),
-            onOpenDiagnostic: (target: DiagnosticFeedTarget): void => this.onOpenDiagnostic(target)
+            onOpenDiagnostic: this.onOpenDiagnostic
           })
         }
         .width('100%')
         .height('100%')
-        .bindSheet($$this.detailShown, this.Details, {
+        .bindSheet($$this.detailShown, this.Details, adaptiveSheet({
           title: { title: $r('app.string.profile_details_title') },
           detents: [SheetSize.MEDIUM, SheetSize.LARGE], scrollSizeMode: ScrollSizeMode.CONTINUOUS,
           systemMaterial: this.appStyle.sheetMaterial(), showClose: true,
           onDisappear: (): void => { this.detailItem = undefined; }
-        })
+        }))
       }
       .width('100%')
       .height('100%')
-      .bindSheet($$this.nodeShown, this.Nodes, {
-        detents: ['76%', SheetSize.LARGE], scrollSizeMode: ScrollSizeMode.CONTINUOUS, preferType: SheetType.BOTTOM,
+      .bindSheet($$this.nodeShown, this.Nodes, adaptiveSheet({
+        detents: ['76%', SheetSize.LARGE], scrollSizeMode: ScrollSizeMode.CONTINUOUS,
         systemMaterial: this.appStyle.sheetMaterial(), showClose: false,
         // 抽屉里测过速或换过节点，收起后首屏和代理组卡重读。
         onDisappear: (): void => { this.latencyRevision++; }
-      })
+      }))
     }
     .width('100%')
     .height('100%')
-    .bindSheet($$this.addShown, this.Import, {
+    .bindSheet($$this.addShown, this.Import, adaptiveSheet({
       scrollSizeMode: ScrollSizeMode.CONTINUOUS,
       height: SheetSize.LARGE, systemMaterial: this.appStyle.sheetMaterial(), showClose: false,
       onWillDismiss: (action: DismissSheetAction): void => { if (!this.adding) { action.dismiss(); } }
-    })
+    }, false))
   }
 }

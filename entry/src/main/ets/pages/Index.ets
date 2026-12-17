@@ -7,7 +7,8 @@ import { LogsPage } from '../features/tools/LogsPage';
 import { common } from '@kit.AbilityKit';
 import { accessibility } from '@kit.AccessibilityKit';
 import { AppStorageV2 } from '@kit.ArkUI';
-import { HdsBarStyle, HdsTabs, HdsTabsBarChangeMode, HdsAnimationMode, HdsTabsController, HdsTabsFloatingStyle } from '@kit.UIDesignKit';
+import { HdsBarStyle, HdsTabs, HdsTabsAttribute, HdsTabsBarChangeMode, HdsAnimationMode, HdsTabsController,
+  HdsTabsFloatingStyle } from '@kit.UIDesignKit';
 import { appUpdateState } from '../client/AppUpdate';
 import { backgroundKeep } from '../client/BackgroundKeep';
 import { connection, Connection } from '../client/Connection';
@@ -17,7 +18,7 @@ import { traffic } from '../client/Traffic';
 import { AppearanceState, appAppearance } from '../components/AppearanceState';
 import { INTERACTIVE_FRAME_RATE } from '../components/Motion';
 import {
-  ROW_EXPAND_TIMEOUT_MS, RowExpandController, RowExpandLayer, RowExpandRect, destinationMask,
+  ROW_EXPAND_TIMEOUT_MS, RowCornerRadii, RowExpandController, RowExpandLayer, RowExpandRect, destinationMask,
   isRectVisibleInHost, measureRowRect
 } from '../components/RowExpandTransition';
 import {
@@ -39,7 +40,7 @@ import { NetworkPage } from '../features/tools/NetworkPage';
 import { RunPage } from '../features/tools/RunPage';
 import { SpeedSubscriptionPage } from '../features/tools/SpeedSubscriptionPage';
 import { ThemePage } from '../features/tools/ThemePage';
-import { ToolRowGhost, ToolRowOrigin, ToolsEntry, toolRowCorners } from '../features/tools/ToolRowMeta';
+import { ToolGroup, ToolRowGhost, ToolRowOrigin, ToolsEntry, toolGroupEntries, toolRowCorners } from '../features/tools/ToolRowMeta';
 import { ToolRoute } from '../features/tools/ToolRoutes';
 import { ToolsPage } from '../features/tools/ToolsPage';
 import { KernelResourcesPage } from '../features/resources/KernelResourcesPage';
@@ -49,7 +50,8 @@ import { RequestFeed } from '../features/tools/RecordLogic';
 import { DnsPage } from '../features/tools/DnsPage';
 import { DnsOverridesPage } from '../features/tools/DnsOverridesPage';
 import { ProfileExtensionPage } from '../features/profiles/ProfileExtensionPage';
-import { ProfileRuntimePreviewPage } from '../features/profiles/ProfileRuntimePreviewPage';
+import { ToolDetailStack } from '../components/ScrollDestination';
+import { image } from '@kit.ImageKit';
 import { ScriptEditorPage } from '../features/profiles/ScriptEditorPage';
 import { LocalProxiesPage } from '../features/profiles/LocalProxiesPage';
 import { ScriptsPage } from '../features/profiles/ScriptsPage';
@@ -60,7 +62,7 @@ import { TrafficStatsPage } from '../features/tools/TrafficStatsPage';
 import { ProxyFiltersPage } from '../features/tools/ProxyFiltersPage';
 import { IconSetPreviewPage, IconSetsPage } from '../features/tools/IconSetsPage';
 import { AppIcon } from '../components/AppIcon';
-import { WindowInsets, windowInsets } from '../components/WindowInsets';
+import { adaptiveSheet, WindowInsets, windowInsets } from '../components/WindowInsets';
 import { DashboardTab } from './DashboardTab';
 import { PipKeepHost } from './PipKeepHost';
 import lazy { syncDesktopWidgets } from './DesktopWidgets';
@@ -77,11 +79,6 @@ interface IconSetRouteArgument {
 }
 
 interface ScriptRouteArgument { id: string; }
-
-interface ProfilePreviewRouteArgument {
-  id: string;
-  name: string;
-}
 
 interface ConnectionsRouteArgument {
   feed?: RequestFeed;
@@ -106,6 +103,23 @@ interface ActiveToolOrigin {
 }
 
 const TRANSITION_HOST_ID = 'main_transition_host';
+
+// 横向悬浮栏由 HDS 同步计算背景和页签宽度，显式设为 100% 会让背景偏出窗口。
+class TabBarWidth implements AttributeModifier<HdsTabsAttribute> {
+  private readonly rail: boolean;
+
+  constructor(rail: boolean) {
+    this.rail = rail;
+  }
+
+  applyNormalAttribute(tabs: HdsTabsAttribute): void {
+    if (this.rail) { tabs.barWidth(88); }
+  }
+}
+
+const RAIL_WIDTH = new TabBarWidth(true);
+const AUTO_WIDTH = new TabBarWidth(false);
+const DIAGNOSTIC_CARD_ID = 'dashboard_diagnostics';
 const PRELOAD_ORDER: number[] = [Tab.Proxies, Tab.Profiles, Tab.Tools];
 const INITIAL_PRELOAD_DELAY_MS = 350;
 const STAGGER_PRELOAD_DELAY_MS = 550;
@@ -130,6 +144,8 @@ class MainTabShell {
   @Trace tabAlpha: number = 1;
   @Trace foreground: boolean = true;
   @Trace mainVisible: boolean = true;
+  @Trace toolsListVisible: boolean = true;
+  @Trace toolSelection: string = '';
   @Trace homeEditing: boolean = false;
   @Trace closeEditSignal: number = 0;
   @Trace closeProxySearchSignal: number = 0;
@@ -205,8 +221,7 @@ struct HomeTabHost {
   @Event onEditingChanged: (editing: boolean) => void = (): void => {};
   @Event onOpenProfiles: () => void = (): void => {};
   @Event onOpenResources: () => void = (): void => {};
-  @Event onOpenDiagnostic: (target: DiagnosticFeedTarget) => void = (): void => {};
-  @Event onRuntimePreview: (profile: string, name: string) => void = (): void => {};
+  @Event onOpenDiagnostic: (target: DiagnosticFeedTarget, fromCard: boolean) => void = (): void => {};
 
   build() {
     Column() {
@@ -217,8 +232,7 @@ struct HomeTabHost {
         onEditingChanged: this.onEditingChanged,
         onOpenProfiles: this.onOpenProfiles,
         onOpenResources: this.onOpenResources,
-        onOpenDiagnostic: this.onOpenDiagnostic,
-        onRuntimePreview: this.onRuntimePreview
+        onOpenDiagnostic: this.onOpenDiagnostic
       })
     }
     .width('100%')
@@ -278,7 +292,6 @@ struct ProfilesTabHost {
   @Param topInset: number = 0;
   @Event onScrollDirection: (down: boolean) => void = (): void => {};
   @Event onExtension: (profile: string) => void = (): void => {};
-  @Event onRuntimePreview: (profile: string, name: string) => void = (): void => {};
 
   build() {
     Column() {
@@ -289,8 +302,7 @@ struct ProfilesTabHost {
         topInset: this.topInset,
         visible: this.shell.foreground && this.shell.profilesActive,
         reduceMotion: this.shell.reduceMotion,
-        onExtension: this.onExtension,
-        onRuntimePreview: this.onRuntimePreview
+        onExtension: this.onExtension
       })
     }
     .width('100%')
@@ -303,6 +315,7 @@ struct ProfilesTabHost {
 struct ToolsTabHost {
   @Param @Require shell: MainTabShell;
   @Param @Require rowTransition: RowExpandController;
+  @Local private insets: WindowInsets = windowInsets();
   @Param @Require scroller: Scroller;
   @Param topInset: number = 0;
   @Param transitionHostId: string = '';
@@ -317,8 +330,9 @@ struct ToolsTabHost {
         onScrollDirection: this.onScrollDirection,
         topInset: this.topInset,
         // 行展开/收回动画期间工具页仍露在屏幕外侧，延后退订避免「连接」等实时数值在首帧突然消失。
-        visible: this.shell.toolsActive && this.shell.foreground &&
-          (this.shell.mainVisible || this.rowTransition.active),
+        visible: this.shell.toolsActive && this.shell.foreground && this.shell.mainVisible &&
+          (this.shell.toolsListVisible || this.rowTransition.active),
+        selectedRoute: this.insets.wide ? this.shell.toolSelection : '',
         reduceMotion: this.shell.reduceMotion,
         transitionHostId: this.transitionHostId,
         closeSearchSignal: this.shell.closeToolsSearchSignal,
@@ -355,6 +369,11 @@ struct Index {
   @Local private appStyle: AppearanceState = appAppearance;
   @Local private shell: MainTabShell = new MainTabShell();
   @Local stack: NavPathStack = new NavPathStack();
+  @Local private toolStack: ToolDetailStack = new ToolDetailStack();
+  @Local private previousLayout: image.PixelMap | undefined = undefined;
+  @Local private layoutAlpha: number = 0;
+  private layoutGeneration: number = 0;
+  private defaultTool: boolean = false;
   @Local profiles: ProfileStore = new ProfileStore();
   @Local private proxyAlert: ProxyAlertLink = proxyAlertLink;
   @Local private installInbox: ProfileInstallInbox = AppStorageV2.connect(ProfileInstallInbox,
@@ -375,6 +394,7 @@ struct Index {
   private reductionListener: (enabled: boolean) => void = (enabled: boolean): void => {
     this.shell.reduceMotion = enabled;
     if (enabled) {
+      this.clearLayout();
       if (this.shell.tabAlpha !== 1) {
         this.getUIContext().animateTo({ duration: 0 }, () => { this.shell.tabAlpha = 1; });
       }
@@ -391,9 +411,27 @@ struct Index {
   private readonly preloadedTabs: Set<number> = new Set<number>([Tab.Home]);
   private preloadTimer: number = -1;
   private pipHost?: PipKeepHost;
+  @Local private density: number = this.getUIContext().vp2px(1);
+
+  // 只改变窗口密度时物理宽高不变，windowSizeChange 和 onSizeChange 都可能不触发。
+  private readonly onDensityUpdate = (): void => {
+    const ui = this.getUIContext();
+    this.density = ui.vp2px(1);
+    const host = ui.getComponentUtils().getRectangleById(TRANSITION_HOST_ID);
+    if (host !== undefined) {
+      this.insets.resize(ui.px2vp(host.size.width), ui.px2vp(host.size.height));
+    }
+  };
 
   aboutToAppear(): void {
     this.shell.reduceMotion = accessibility.isAnimationReduceEnabledSync();
+    this.insets.beforeReflow = (): void => this.captureLayout();
+    this.getUIContext().getUIObserver().on('densityUpdate', this.onDensityUpdate);
+    this.toolStack.setInterception({ didShow: (): void => {
+      this.shell.toolSelection = this.toolStack.getAllPathName()[0] ?? '';
+      if (this.toolStack.size() !== 1) { this.defaultTool = false; }
+    } });
+    this.resetMiniBar();
     accessibility.onAnimationReduceStateChange(this.reductionListener);
     this.profiles.load(this.context);
     this.pipHost = new PipKeepHost(this.context, this.getUIContext());
@@ -408,6 +446,9 @@ struct Index {
   }
 
   aboutToDisappear(): void {
+    this.insets.beforeReflow = undefined;
+    this.getUIContext().getUIObserver().off('densityUpdate', this.onDensityUpdate);
+    this.clearLayout();
     this.cancelPreload();
     this.rowTransition.cancelImmediately();
     this.pendingToolOrigin = undefined;
@@ -538,6 +579,7 @@ struct Index {
   }
 
   onPageHide(): void {
+    this.clearLayout();
     this.cancelPreload();
     this.shell.enteringProxies = false;
     this.warmRequested = false;
@@ -563,28 +605,45 @@ struct Index {
 
   // 往下看内容时展开连接条、收起页签栏，往回滚时恢复。滚动不会自动触发，要应用自己调控制器。
   private onScrollDirection(down: boolean): void {
-    if (this.appStyle.floating && down !== this.shell.miniBarExpanded) {
+    if (!this.insets.wide && this.appStyle.floating && down !== this.shell.miniBarExpanded) {
       this.tabs.applyMiniBarStyle(down ? HdsBarStyle.EXPAND : HdsBarStyle.COLLAPSE);
     }
   }
 
   private topInset(): number {
-    return this.getUIContext().px2vp(this.insets.top);
+    return this.insets.top / this.density;
+  }
+
+  @Computed
+  get rail(): boolean {
+    return this.insets.large && !this.appStyle.floating;
+  }
+
+  @Computed
+  get hideTabs(): boolean {
+    return this.shell.toolsActive && !this.insets.wide && !this.shell.toolsListVisible;
   }
 
   @Computed
   get floatingBarStyle(): HdsTabsFloatingStyle | undefined {
-    if (!this.appStyle.floating) { return undefined; }
+    if (!this.appStyle.floating || this.hideTabs) { return undefined; }
+    const wide = this.insets.wide;
+    const span = wide ? Math.min(288, (this.insets.widthVp - 64) / 2) : 0;
     return {
+      barWidth: wide ? { mediumWidth: span, largeWidth: span } : undefined,
+      barSideMargin: wide ? 24 : undefined,
       barBottomMargin: FLOATING_BAR_MARGIN,
       adaptToHandedness: true,
       systemMaterialEffect: hdsGlass(this.appStyle.glass),
       // 设置里关掉连接按钮就不放迷你栏，只剩页签。
       miniBar: this.appStyle.runButton ? {
         miniBarBuilder: (): void => this.MiniBar(),
+        miniBarWidth: wide ? { mediumWidth: span, largeWidth: span } : undefined,
+        miniBarStyle: wide ? HdsBarStyle.EXPAND : undefined,
         onBarStyleChange: (miniBarStyle: HdsBarStyle, _tabBarStyle: HdsBarStyle, _miniBarWidth: number,
           _tabBarWidth: number, _mode: HdsTabsBarChangeMode) => {
-          this.shell.miniBarExpanded = this.appStyle.floating && miniBarStyle === HdsBarStyle.EXPAND;
+          this.shell.miniBarExpanded = this.appStyle.floating && this.appStyle.runButton &&
+            (this.insets.wide || miniBarStyle === HdsBarStyle.EXPAND);
         }
       } : undefined
     };
@@ -619,9 +678,42 @@ struct Index {
     }
   }
 
-  @Monitor('appStyle.floating')
+  @Monitor('appStyle.floating', 'appStyle.runButton', 'insets.wide')
   resetMiniBar(): void {
-    this.shell.miniBarExpanded = false;
+    this.shell.miniBarExpanded = this.appStyle.floating && this.appStyle.runButton && this.insets.wide;
+  }
+
+  @Monitor('shell.toolsActive', 'insets.wide')
+  syncToolsLayout(): void {
+    if (!this.insets.wide && this.defaultTool && this.toolStack.size() === 1) {
+      this.defaultTool = false;
+      this.toolStack.pop(false);
+    } else if (this.shell.toolsActive && this.insets.wide && this.toolStack.size() === 0) {
+      this.defaultTool = true;
+      this.toolStack.pushPath({ name: ToolRoute.Connections }, false);
+    }
+  }
+
+  private clearLayout(): void {
+    ++this.layoutGeneration;
+    this.previousLayout = undefined;
+  }
+
+  private captureLayout(): void {
+    this.clearLayout();
+    if (this.rowTransition.active) { this.rowTransition.cancelImmediately(); }
+    if (this.shell.reduceMotion || !this.shell.foreground) { return; }
+    const generation = this.layoutGeneration;
+    const ui = this.getUIContext();
+    // 只在跨断点时保留一张降采样的旧帧，原页签树继续接收尺寸变化。
+    ui.getComponentSnapshot().get(TRANSITION_HOST_ID, { scale: 0.5 }).then((frame: image.PixelMap): void => {
+      if (generation !== this.layoutGeneration) { frame.release(); return; }
+      this.previousLayout = frame;
+      this.layoutAlpha = 1;
+      ui.animateTo({ duration: 320, curve: Curve.EaseOut, onFinish: (): void => {
+        if (generation === this.layoutGeneration) { this.clearLayout(); }
+      } }, (): void => { this.layoutAlpha = 0; });
+    }).catch((): void => { /* 窗口表面切换时可能无法取帧，原生布局仍按新尺寸显示。 */ });
   }
 
   private openProfileExtension(profile: string): void {
@@ -629,64 +721,71 @@ struct Index {
     this.stack.pushPath({ name: ToolRoute.ProfileExtension, param: argumentsForPage });
   }
 
-  private openProfileRuntimePreview(profile: string, name: string): void {
-    const argumentsForPage: ProfilePreviewRouteArgument = { id: profile, name: name };
-    this.stack.pushPath({ name: ToolRoute.ProfileRuntimePreview, param: argumentsForPage });
-  }
-
-  private openScriptEditor(id: string): void {
+  private openScriptEditor(paths: NavPathStack, id: string): void {
     const argumentsForPage: ScriptRouteArgument = { id: id };
-    this.stack.pushPath({ name: ToolRoute.ScriptEditor, param: argumentsForPage });
+    paths.pushPath({ name: ToolRoute.ScriptEditor, param: argumentsForPage });
   }
 
-  private openIconSet(id: string): void {
+  private openIconSet(paths: NavPathStack, id: string): void {
     const argument: IconSetRouteArgument = { id: id };
-    this.stack.pushPath({ name: ToolRoute.IconSetPreview, param: argument });
+    paths.pushPath({ name: ToolRoute.IconSetPreview, param: argument });
   }
 
-  private openDiagnostic(target: DiagnosticFeedTarget, query: string = ''): void {
+  private openDiagnostic(paths: NavPathStack, target: DiagnosticFeedTarget, query: string = ''): void {
     if (target === 'dns') {
-      this.stack.pushPath({ name: ToolRoute.Dns });
+      paths.pushPath({ name: ToolRoute.Dns });
       return;
     }
     const argument: ConnectionsRouteArgument = { feed: target, query: query };
-    this.stack.pushPath({ name: target === 'recent' ? ToolRoute.Requests : ToolRoute.Connections, param: argument });
+    paths.pushPath({ name: target === 'recent' ? ToolRoute.Requests : ToolRoute.Connections, param: argument });
   }
 
-  private openAddRuleForTarget(target: string): void {
+  private openAddRuleForTarget(paths: NavPathStack, target: string): void {
     const argument: RuleTestRouteArgument = { target: target };
-    this.stack.pushPath({ name: ToolRoute.AddedRules, param: argument });
+    paths.pushPath({ name: ToolRoute.AddedRules, param: argument });
   }
 
-  private openRuleTestForTarget(target: string): void {
+  private openRuleTestForTarget(paths: NavPathStack, target: string): void {
     const argument: RuleTestRouteArgument = { target: target };
-    this.stack.pushPath({ name: ToolRoute.RuleTest, param: argument });
+    paths.pushPath({ name: ToolRoute.RuleTest, param: argument });
+  }
+
+  private openHomeDiagnostic(target: DiagnosticFeedTarget, fromCard: boolean): void {
+    if (this.rowTransition.active) { return; }
+    if (fromCard && !this.shell.reduceMotion && this.stack.size() === 0) {
+      const rect = measureRowRect(this.getUIContext(), DIAGNOSTIC_CARD_ID, TRANSITION_HOST_ID, { top: 28, bottom: 28 });
+      const route = target === 'dns' ? ToolRoute.Dns : target === 'recent' ? ToolRoute.Requests : ToolRoute.Connections;
+      const entry = toolGroupEntries(ToolGroup.Records, false).find((item: ToolsEntry): boolean => item.route === route);
+      if (rect !== undefined && isRectVisibleInHost(rect) && entry !== undefined) {
+        this.pendingToolOrigin = { entry: entry, rowId: DIAGNOSTIC_CARD_ID, rect: rect };
+        destinationMask.pendingHiddenRoute = route;
+      }
+    }
+    this.openDiagnostic(this.stack, target);
   }
 
   private openToolRoute(route: ToolRoute, origin?: ToolRowOrigin): void {
-    if (origin !== undefined && this.rowTransition.active) {
+    if (this.rowTransition.active) { return; }
+    this.defaultTool = false;
+    if (this.insets.wide) {
+      if (this.toolStack.size() === 1 && this.shell.toolSelection === route) { return; }
+      if (this.toolStack.guard?.()) { return; }
+      this.toolStack.setPathStack([{ name: route }], false);
       return;
     }
-    if (origin !== undefined && !this.shell.reduceMotion && this.currentTab === Tab.Tools && this.stack.size() === 0) {
+    if (origin !== undefined && !this.shell.reduceMotion && this.toolStack.size() === 0) {
       this.pendingToolOrigin = origin;
       destinationMask.pendingHiddenRoute = route;
     } else {
       this.pendingToolOrigin = undefined;
       destinationMask.pendingHiddenRoute = '';
     }
-    if (route === ToolRoute.Connections) {
-      this.openDiagnostic('live');
-      return;
-    }
-    if (route === ToolRoute.Requests) {
-      this.openDiagnostic('recent');
-      return;
-    }
-    this.stack.pushPath({ name: route });
+    this.toolStack.pushPath({ name: route });
   }
 
   private resolveCurrentToolRect(origin: ToolRowOrigin): RowExpandRect | undefined {
-    const corners = toolRowCorners(origin.entry.route, generalSettingsState.saved.captureLogs);
+    const corners: RowCornerRadii | undefined = origin.rowId === DIAGNOSTIC_CARD_ID ? { top: 28, bottom: 28 } :
+      toolRowCorners(origin.entry.route, generalSettingsState.saved.captureLogs);
     if (corners === undefined) {
       return undefined;
     }
@@ -726,7 +825,8 @@ struct Index {
     if (operation === NavigationOperation.PUSH && from.index === -1) {
       const pending = this.pendingToolOrigin;
       this.pendingToolOrigin = undefined;
-      if (pending === undefined || this.shell.reduceMotion || this.currentTab !== Tab.Tools ||
+      if (pending === undefined || this.shell.reduceMotion ||
+        this.currentTab !== (pending.rowId === DIAGNOSTIC_CARD_ID ? Tab.Home : Tab.Tools) ||
         to.name !== pending.entry.route || to.navDestinationId === undefined || to.navDestinationId === '') {
         destinationMask.pendingHiddenRoute = '';
         this.activeRootOrigin = undefined;
@@ -751,7 +851,8 @@ struct Index {
       this.pendingToolOrigin = undefined;
       const tracked = this.activeRootOrigin;
       this.activeRootOrigin = undefined;
-      if (tracked === undefined || this.shell.reduceMotion || this.currentTab !== Tab.Tools ||
+      if (tracked === undefined || this.shell.reduceMotion ||
+        this.currentTab !== (tracked.origin.rowId === DIAGNOSTIC_CARD_ID ? Tab.Home : Tab.Tools) ||
         from.navDestinationId !== tracked.destId) {
         destinationMask.clear();
         return undefined;
@@ -795,135 +896,146 @@ struct Index {
 
   @Builder
   Routes(name: string, param: Object) {
+    this.Destination(name, param, this.stack)
+  }
+
+  @Builder
+  ToolRoutes(name: string, param: Object) {
+    this.Destination(name, param, this.toolStack)
+  }
+
+  private routeForeground(paths: NavPathStack): boolean {
+    return this.shell.foreground && (paths !== this.toolStack || (this.shell.toolsActive && this.shell.mainVisible));
+  }
+
+  @Builder
+  Destination(name: string, param: Object, paths: NavPathStack) {
     if (name === ToolRoute.Run) {
-      RunPage({ foreground: this.shell.foreground, reduceMotion: this.shell.reduceMotion })
+      RunPage({ foreground: this.routeForeground(paths), reduceMotion: this.shell.reduceMotion })
     } else if (name === ToolRoute.LanSharing) {
       LanSharingPage({
-        foreground: this.shell.foreground,
+        foreground: this.routeForeground(paths),
         reduceMotion: this.shell.reduceMotion,
-        onOpenDevice: (ip: string): void => this.openDiagnostic('live', ip)
+        onOpenDevice: (ip: string): void => this.openDiagnostic(paths, 'live', ip)
       })
     } else if (name === ToolRoute.Theme) {
       ThemePage({ reduceMotion: this.shell.reduceMotion })
     } else if (name === ToolRoute.AccessControl) {
-      AccessControlPage({ foreground: this.shell.foreground, reduceMotion: this.shell.reduceMotion,
-        onClose: (): void => { this.stack.pop(); } })
+      AccessControlPage({ foreground: this.routeForeground(paths), reduceMotion: this.shell.reduceMotion,
+        onClose: (): void => { paths.pop(); } })
     } else if (name === ToolRoute.General) {
       GeneralPage()
     } else if (name === ToolRoute.Logs) {
       LogsPage({
-        foreground: this.shell.foreground,
+        foreground: this.routeForeground(paths),
         reduceMotion: this.shell.reduceMotion,
         initialView: param !== undefined ? ((param as LogsRouteArgument).initialView ?? '') : ''
       })
     } else if (name === ToolRoute.Extensions) {
-      ExtensionsPage({ onOpen: (route: ToolRoute): void => { this.stack.pushPath({ name: route }); } })
+      ExtensionsPage({ onOpen: (route: ToolRoute): void => { paths.pushPath({ name: route }); } })
     } else if (name === ToolRoute.Network) {
       NetworkPage({
-        foreground: this.shell.foreground,
+        foreground: this.routeForeground(paths),
         reduceMotion: this.shell.reduceMotion
       })
     } else if (name === ToolRoute.SpeedSubscription) {
-      SpeedSubscriptionPage({ foreground: this.shell.foreground, reduceMotion: this.shell.reduceMotion })
+      SpeedSubscriptionPage({ foreground: this.routeForeground(paths), reduceMotion: this.shell.reduceMotion })
     } else if (name === ToolRoute.KernelResources) {
       KernelResourcesPage({
-        foreground: this.shell.foreground,
+        foreground: this.routeForeground(paths),
         reduceMotion: this.shell.reduceMotion,
         onOpenResources: (scope: ResourcesScope): void => {
           const argument: ResourcesRouteArgument = { scope: scope };
-          this.stack.pushPath({ name: ToolRoute.Resources, param: argument });
+          paths.pushPath({ name: ToolRoute.Resources, param: argument });
         },
         onOpenEvents: (): void => {
           const argument: LogsRouteArgument = { initialView: 'events' };
-          this.stack.pushPath({ name: ToolRoute.Logs, param: argument });
+          paths.pushPath({ name: ToolRoute.Logs, param: argument });
         }
       })
     } else if (name === ToolRoute.DnsOverrides) {
-      DnsOverridesPage({ foreground: this.shell.foreground, reduceMotion: this.shell.reduceMotion })
+      DnsOverridesPage({ foreground: this.routeForeground(paths), reduceMotion: this.shell.reduceMotion })
     } else if (name === ToolRoute.AddedRules) {
       AddedRulesPage({
-        foreground: this.shell.foreground,
+        foreground: this.routeForeground(paths),
         reduceMotion: this.shell.reduceMotion,
         initialTarget: param !== undefined ? ((param as RuleTestRouteArgument).target ?? '') : ''
       })
     } else if (name === ToolRoute.LocalProxies) {
-      LocalProxiesPage({ foreground: this.shell.foreground })
+      LocalProxiesPage({ foreground: this.routeForeground(paths) })
     } else if (name === ToolRoute.RuleSets) {
-      RuleSetsPage({ foreground: this.shell.foreground })
+      RuleSetsPage({ foreground: this.routeForeground(paths) })
     } else if (name === ToolRoute.ProxyFilters) {
-      ProxyFiltersPage({ foreground: this.shell.foreground })
+      ProxyFiltersPage({ foreground: this.routeForeground(paths) })
     } else if (name === ToolRoute.IconSets) {
-      IconSetsPage({ foreground: this.shell.foreground, onPreview: (id: string): void => this.openIconSet(id) })
+      IconSetsPage({ foreground: this.routeForeground(paths), onPreview: (id: string): void => this.openIconSet(paths, id) })
     } else if (name === ToolRoute.IconSetPreview) {
       IconSetPreviewPage({ setId: (param as IconSetRouteArgument).id })
     } else if (name === ToolRoute.Scripts) {
-      ScriptsPage({ foreground: this.shell.foreground, reduceMotion: this.shell.reduceMotion,
-        onEdit: (id: string): void => this.openScriptEditor(id) })
+      ScriptsPage({ foreground: this.routeForeground(paths), reduceMotion: this.shell.reduceMotion,
+        onEdit: (id: string): void => this.openScriptEditor(paths, id) })
     } else if (name === ToolRoute.ScriptEditor) {
-      ScriptEditorPage({ scriptId: (param as ScriptRouteArgument).id, foreground: this.shell.foreground,
-        onClose: (): void => { this.stack.pop(); } })
+      ScriptEditorPage({ scriptId: (param as ScriptRouteArgument).id, foreground: this.routeForeground(paths),
+        onClose: (): void => { paths.pop(); } })
     } else if (name === ToolRoute.ProfileExtension) {
       ProfileExtensionPage({ profileId: (param as ScriptRouteArgument).id, currentProfile: this.profiles.current,
-        foreground: this.shell.foreground, onScripts: (): void => { this.stack.pushPath({ name: ToolRoute.Scripts }); },
-        onStandardRules: (): void => { this.stack.pushPath({ name: ToolRoute.ProfileRules, param: param }); } })
-    } else if (name === ToolRoute.ProfileRuntimePreview) {
-      ProfileRuntimePreviewPage({ profileId: (param as ProfilePreviewRouteArgument).id,
-        profileName: (param as ProfilePreviewRouteArgument).name, foreground: this.shell.foreground })
+        foreground: this.routeForeground(paths), onScripts: (): void => { paths.pushPath({ name: ToolRoute.Scripts }); },
+        onStandardRules: (): void => { paths.pushPath({ name: ToolRoute.ProfileRules, param: param }); } })
     } else if (name === ToolRoute.ProfileRules) {
       AddedRulesPage({ profileId: (param as ScriptRouteArgument).id,
-        foreground: this.shell.foreground, reduceMotion: this.shell.reduceMotion,
-        onGlobalRules: (): void => { this.stack.pushPath({ name: ToolRoute.AddedRules }); } })
+        foreground: this.routeForeground(paths), reduceMotion: this.shell.reduceMotion,
+        onGlobalRules: (): void => { paths.pushPath({ name: ToolRoute.AddedRules }); } })
     } else if (name === ToolRoute.Resources) {
       ResourcesPage({
-        foreground: this.shell.foreground,
+        foreground: this.routeForeground(paths),
         scope: param !== undefined ? ((param as ResourcesRouteArgument).scope ?? 'all') : 'all',
-        onScript: (id: string): void => this.openScriptEditor(id)
+        onScript: (id: string): void => this.openScriptEditor(paths, id)
       })
     } else if (name === ToolRoute.Connections) {
       ConnectionsPage({
-        foreground: this.shell.foreground,
+        foreground: this.routeForeground(paths),
         initialFeed: 'live',
         initialQuery: param !== undefined ? ((param as ConnectionsRouteArgument).query ?? '') : '',
-        onAddRule: (target: string): void => this.openAddRuleForTarget(target),
-        onRuleTest: (target: string): void => this.openRuleTestForTarget(target)
+        onAddRule: (target: string): void => this.openAddRuleForTarget(paths, target),
+        onRuleTest: (target: string): void => this.openRuleTestForTarget(paths, target)
       })
     } else if (name === ToolRoute.Requests) {
       ConnectionsPage({
-        foreground: this.shell.foreground,
+        foreground: this.routeForeground(paths),
         initialFeed: 'recent',
         initialQuery: param !== undefined ? ((param as ConnectionsRouteArgument).query ?? '') : '',
-        onAddRule: (target: string): void => this.openAddRuleForTarget(target),
-        onRuleTest: (target: string): void => this.openRuleTestForTarget(target)
+        onAddRule: (target: string): void => this.openAddRuleForTarget(paths, target),
+        onRuleTest: (target: string): void => this.openRuleTestForTarget(paths, target)
       })
     } else if (name === ToolRoute.Dns) {
       DnsPage({
-        foreground: this.shell.foreground,
-        onAddRule: (target: string): void => this.openAddRuleForTarget(target),
-        onRuleTest: (target: string): void => this.openRuleTestForTarget(target)
+        foreground: this.routeForeground(paths),
+        onAddRule: (target: string): void => this.openAddRuleForTarget(paths, target),
+        onRuleTest: (target: string): void => this.openRuleTestForTarget(paths, target)
       })
     } else if (name === ToolRoute.RuleTest) {
       RuleTestPage({
-        foreground: this.shell.foreground,
+        foreground: this.routeForeground(paths),
         initialTarget: param !== undefined ? ((param as RuleTestRouteArgument).target ?? '') : '',
-        onAddRule: (target: string): void => this.openAddRuleForTarget(target)
+        onAddRule: (target: string): void => this.openAddRuleForTarget(paths, target)
       })
     } else if (name === ToolRoute.TrafficStats) {
       TrafficStatsPage({
-        foreground: this.shell.foreground,
+        foreground: this.routeForeground(paths),
         reduceMotion: this.shell.reduceMotion,
-        onAddRule: (target: string): void => this.openAddRuleForTarget(target),
-        onRuleTest: (target: string): void => this.openRuleTestForTarget(target)
+        onAddRule: (target: string): void => this.openAddRuleForTarget(paths, target),
+        onRuleTest: (target: string): void => this.openRuleTestForTarget(paths, target)
       })
     } else if (name === ToolRoute.Backup) {
       BackupPage({ reduceMotion: this.shell.reduceMotion, onChanged: (): void => this.backupChanged() })
     } else if (name === ToolRoute.About) {
       AboutPage({
-        foreground: this.shell.foreground,
+        foreground: this.routeForeground(paths),
         reduceMotion: this.shell.reduceMotion,
-        onOpenContributors: (): void => { this.stack.pushPath({ name: ToolRoute.Contributors }); }
+        onOpenContributors: (): void => { paths.pushPath({ name: ToolRoute.Contributors }); }
       })
     } else if (name === ToolRoute.Contributors) {
-      ContributorsPage({ foreground: this.shell.foreground, reduceMotion: this.shell.reduceMotion })
+      ContributorsPage({ foreground: this.routeForeground(paths), reduceMotion: this.shell.reduceMotion })
     }
   }
 
@@ -958,15 +1070,15 @@ struct Index {
     Stack() {
       this.Backdrop()
       Navigation(this.stack) {
-        HdsTabs({ barPosition: BarPosition.End, controller: this.tabs, index: this.currentTab }) {
+        HdsTabs({ barPosition: this.rail ? BarPosition.Start : BarPosition.End, controller: this.tabs, index: this.currentTab }) {
           TabContent() {
             HomeTabHost({
               shell: this.shell, profiles: this.profiles, scroller: this.scrollers[Tab.Home], topInset: this.topInset(),
               onEditingChanged: (editing: boolean): void => { this.shell.homeEditing = editing; },
               onOpenProfiles: (): void => { this.tabs.changeIndex(Tab.Profiles); },
               onOpenResources: (): void => { this.stack.pushPath({ name: ToolRoute.Resources }); },
-              onOpenDiagnostic: (target: DiagnosticFeedTarget): void => this.openDiagnostic(target),
-              onRuntimePreview: (profile: string, name: string): void => this.openProfileRuntimePreview(profile, name)
+              onOpenDiagnostic: (target: DiagnosticFeedTarget, fromCard: boolean): void =>
+                this.openHomeDiagnostic(target, fromCard)
             })
           }
           .tabBar(this.TabItem('dashboard', $r('app.string.tab_home'), Tab.Home))
@@ -985,20 +1097,33 @@ struct Index {
             ProfilesTabHost({
               shell: this.shell, profiles: this.profiles, scroller: this.scrollers[Tab.Profiles], topInset: this.topInset(),
               onScrollDirection: (down: boolean): void => this.onScrollDirection(down),
-              onExtension: (profile: string): void => this.openProfileExtension(profile),
-              onRuntimePreview: (profile: string, name: string): void => this.openProfileRuntimePreview(profile, name)
+              onExtension: (profile: string): void => this.openProfileExtension(profile)
             })
           }
           .tabBar(this.TabItem('profiles', $r('app.string.tab_profiles'), Tab.Profiles))
 
           TabContent() {
-            ToolsTabHost({
-              shell: this.shell, rowTransition: this.rowTransition, scroller: this.scrollers[Tab.Tools],
-              topInset: this.topInset(), transitionHostId: TRANSITION_HOST_ID,
-              onScrollDirection: (down: boolean): void => this.onScrollDirection(down),
-              onSearchingChanged: (searching: boolean): void => { this.toolsSearching = searching; },
-              onOpen: (route: ToolRoute, origin?: ToolRowOrigin): void => this.openToolRoute(route, origin)
+            Navigation(this.toolStack) {
+              ToolsTabHost({
+                shell: this.shell, rowTransition: this.rowTransition, scroller: this.scrollers[Tab.Tools],
+                topInset: this.topInset(), transitionHostId: TRANSITION_HOST_ID,
+                onScrollDirection: (down: boolean): void => this.onScrollDirection(down),
+                onSearchingChanged: (searching: boolean): void => { this.toolsSearching = searching; },
+                onOpen: (route: ToolRoute, origin?: ToolRowOrigin): void => this.openToolRoute(route, origin)
+              })
+            }
+            .mode(this.insets.wide ? NavigationMode.Split : NavigationMode.Stack)
+            .navBarWidth(this.insets.large ? 380 : 320)
+            .hideTitleBar(true)
+            .hideToolBar(true)
+            .backgroundColor(Color.Transparent)
+            .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM])
+            .onNavBarStateChange((visible: boolean): void => { this.shell.toolsListVisible = visible; })
+            .customNavContentTransition((from: NavContentInfo, to: NavContentInfo,
+              operation: NavigationOperation): NavigationAnimatedTransition | undefined => {
+              return this.insets.wide ? undefined : this.customRouteTransition(from, to, operation);
             })
+            .navDestination(this.ToolRoutes)
           }
           .tabBar(this.TabItem('tools', $r('app.string.tab_tools'), Tab.Tools))
         }
@@ -1006,9 +1131,11 @@ struct Index {
         .cachedMaxCount(3, TabsCacheMode.CACHE_BOTH_SIDE)
         .animationDuration(this.shell.reduceMotion || this.appStyle.motion === 'fade' ? 0 : 300)
         .barOverlap(this.appStyle.floating)
-        .barHeight(this.appStyle.floating ? FLOATING_BAR_HEIGHT : DOCKED_BAR_HEIGHT)
+        .barPosition(this.rail ? BarPosition.Start : BarPosition.End)
+        .attributeModifier(this.rail ? RAIL_WIDTH : AUTO_WIDTH)
+        .barHeight(this.rail ? '100%' : this.hideTabs ? 0 : this.appStyle.floating ? FLOATING_BAR_HEIGHT : DOCKED_BAR_HEIGHT)
         .barBackgroundColor(this.appStyle.floating ? Color.Transparent : this.appStyle.palette.cardBackground)
-        .vertical(false)
+        .vertical(this.rail)
         .barFloatingStyle(this.floatingBarStyle)
         .onSelected((index: number): void => {
           this.currentTab = index;
@@ -1027,7 +1154,7 @@ struct Index {
         // 不避让键盘：输入法弹出时页签栏留在键盘后面，不被顶到屏幕中间。
         .expandSafeArea([SafeAreaType.KEYBOARD])
         .height(LayoutPolicy.matchParent)
-        .safeAreaPadding({ bottom: this.appStyle.floating ? 0 : this.getUIContext().px2vp(this.insets.bottom) })
+        .safeAreaPadding({ bottom: this.appStyle.floating ? 0 : this.insets.bottom / this.density })
         .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], this.appStyle.floating ?
           [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM] : [LayoutSafeAreaEdge.TOP])
       }
@@ -1055,12 +1182,21 @@ struct Index {
         return this.customRouteTransition(from, to, operation);
       })
       .navDestination(this.Routes)
-      .bindSheet($$this.installShown, this.InstallSheet(), {
+      .bindSheet($$this.installShown, this.InstallSheet(), adaptiveSheet({
         scrollSizeMode: ScrollSizeMode.CONTINUOUS,
         height: SheetSize.LARGE, systemMaterial: this.appStyle.sheetMaterial(), showClose: false,
         onWillDismiss: (action: DismissSheetAction): void => { if (!this.installingProfile) { action.dismiss(); } },
         onDisappear: (): void => this.finishInstall()
-      })
+      }, false))
+      if (this.previousLayout !== undefined) {
+        Image(this.previousLayout)
+          .width('100%').height('100%')
+          .objectFit(ImageFit.Fill)
+          .syncLoad(true)
+          .opacity(this.layoutAlpha)
+          .scale({ x: 0.97 + 0.03 * this.layoutAlpha, y: 0.97 + 0.03 * this.layoutAlpha })
+          .hitTestBehavior(HitTestMode.None)
+      }
       if (this.rowTransition.active) {
         RowExpandLayer({
           controller: this.rowTransition,
@@ -1071,6 +1207,14 @@ struct Index {
     }
     .width('100%')
     .height('100%')
+    .onSizeChange((_old: SizeOptions, size: SizeOptions): void => {
+      this.insets.resize(Number(size.width), Number(size.height));
+    })
+    .onTouch((event: TouchEvent): void => {
+      if (this.insets.large && event.type === TouchType.Down && event.touches.length > 0) {
+        this.insets.touchX = event.touches[0].windowX;
+      }
+    })
     .expandSafeArea([SafeAreaType.KEYBOARD])
   }
 

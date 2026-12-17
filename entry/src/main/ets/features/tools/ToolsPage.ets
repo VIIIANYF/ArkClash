@@ -12,6 +12,7 @@ import { ListRow } from '../../components/ListRow';
 import { uiResourceText } from '../../components/ResourceText';
 import { measureRowRect, rowCornerRadii } from '../../components/RowExpandTransition';
 import { TabPage } from '../../components/TabPage';
+import { DestinationSearchState } from '../../components/ScrollDestination';
 import {
   CARD_RADIUS, PAGE_GUTTER, TAB_HEADER_HEIGHT, TAB_TITLE_LINE_HEIGHT, TAB_TITLE_SIZE
 } from '../../components/Theme';
@@ -30,6 +31,8 @@ import { SymbolIcon } from '../../components/SymbolIcon';
 @ComponentV2
 struct ToolEntryRow {
   @Param @Require entry: ToolsEntry;
+  @Param selected: boolean = false;
+  @Local private appStyle: AppearanceState = appAppearance;
   @Event onTap: () => void = (): void => {};
   @Local private conn: Connection = connection;
   @Local private keep: BackgroundKeep = backgroundKeep;
@@ -42,6 +45,9 @@ struct ToolEntryRow {
   build() {
     ListRow({
       iconName: this.entry.icon,
+      iconColor: this.selected ? this.appStyle.palette.brand : $r('sys.color.icon_secondary'),
+      titleColor: this.selected ? this.appStyle.palette.brand : $r('sys.color.font_primary'),
+      chevron: !this.selected,
       title: this.entry.title,
       value: toolEntryValue(this.entry.route, this.conn, this.keep, this.stats,
         this.usage, this.general, this.updates, this.summary),
@@ -61,6 +67,8 @@ export struct ToolsPage {
   @Local private general: GeneralSettingsState = generalSettingsState;
   @Local private summary: ToolsSummaryState = toolsSummary;
   @Local private searching: boolean = false;
+  private readonly listSearch: DestinationSearchState = new DestinationSearchState();
+  @Param selectedRoute: string = '';
   @Local private searchQuery: string = '';
   @Param @Require scroller: Scroller;
   @Param topInset: number = 0;
@@ -169,6 +177,7 @@ export struct ToolsPage {
   Toolbar() {
     Row() {
       HeaderSearch({
+        dest: this.listSearch,
         title: (): void => this.TitleText(),
         open: this.searching,
         query: this.searchQuery,
@@ -330,10 +339,12 @@ export struct ToolsPage {
       Column() {
         ToolEntryRow({
           entry: entry,
+          selected: this.selectedRoute === entry.route,
           onTap: (): void => this.openFromRow(entry, index, this.groupEntries(group).length)
         })
       }
       .width('100%')
+      .backgroundColor(this.selectedRoute === entry.route ? this.appStyle.palette.brandSoft : Color.Transparent)
       .id(toolRowId(entry.route))
     }, (entry: ToolsEntry): string => entry.route)
   }

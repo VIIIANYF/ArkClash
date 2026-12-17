@@ -1,3 +1,4 @@
+import { adaptiveSheet } from '../../components/WindowInsets';
 import { common } from '@kit.AbilityKit';
 import { accessibility } from '@kit.AccessibilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
@@ -17,6 +18,7 @@ import { DETAIL_CARD_RADIUS, DetailAction, DetailChip, DetailInfoRow, DetailMete
   DetailTone } from './ProfileDetailParts';
 import { describeError } from './ProfileErrors';
 import { DetailProviderRow, ProfileProvidersCard } from './ProfileProvidersCard';
+import { ProfileRuntimePreviewSheet } from './ProfileRuntimePreviewSheet';
 import { ProfileItem, ProfileStore } from './Profiles';
 import { SourceCodeViewer } from '../../components/SourceCodeViewer';
 import { SymbolIcon } from '../../components/SymbolIcon';
@@ -32,9 +34,8 @@ export struct ProfileDetails {
   @Local private conn: Connection = connection;
   @Param @Require store: ProfileStore;
   @Param @Require item: ProfileItem;
-  @Param runtimePreviewAvailable: boolean = false;
   @Event onEdit: () => void = (): void => {};
-  @Event onRuntimePreview: () => void = (): void => {};
+  @Local private previewShown: boolean = false;
   @Local details: ProfileSummary | undefined = undefined;
   @Local detailsLoading: boolean = true;
   @Local providerRows: DetailProviderRow[] = [];
@@ -485,6 +486,12 @@ export struct ProfileDetails {
   }
 
   @Builder
+  RuntimePreview() {
+    ProfileRuntimePreviewSheet({ profileId: this.item.id, profileName: this.item.name,
+      onClose: (): void => { this.previewShown = false; } })
+  }
+
+  @Builder
   SourcePreview() {
     SourceCodeViewer({
       titleText: this.titleText,
@@ -756,11 +763,9 @@ export struct ProfileDetails {
       }
       DetailAction({ icon: $r('sys.symbol.doc_plaintext'), label: $r('app.string.profile_source_preview'),
         busy: this.loadingSource, onTap: (): void => { this.openSource(); } })
-      if (this.runtimePreviewAvailable) {
-        this.Separator(48)
-        DetailAction({ icon: $r('sys.symbol.layer'), label: $r('app.string.profile_runtime_preview'),
-          onTap: (): void => this.onRuntimePreview() })
-      }
+      this.Separator(48)
+      DetailAction({ icon: $r('sys.symbol.layer'), label: $r('app.string.profile_runtime_preview'),
+        onTap: (): void => { this.previewShown = true; } })
       this.Separator(48)
       DetailAction({ icon: $r('sys.symbol.pencil_line'), label: $r('app.string.action_edit'),
         onTap: (): void => this.onEdit() })
@@ -769,6 +774,11 @@ export struct ProfileDetails {
     .borderRadius(DETAIL_CARD_RADIUS)
     .backgroundColor(this.appStyle.palette.cardBackground)
     .clip(true)
+    .bindSheet($$this.previewShown, this.RuntimePreview(), adaptiveSheet({
+      scrollSizeMode: ScrollSizeMode.CONTINUOUS,
+      height: SheetSize.LARGE, systemMaterial: this.appStyle.sheetMaterial(), showClose: false,
+      keyboardAvoidMode: SheetKeyboardAvoidMode.TRANSLATE_AND_RESIZE
+    }))
   }
 
   build() {
@@ -811,14 +821,13 @@ export struct ProfileDetails {
     .scrollBar(BarState.Off)
     .edgeEffect(EdgeEffect.Spring)
     .onAppear((): void => { this.meterShown = true; })
-    .bindSheet($$this.sourceShown, this.SourcePreview(), {
+    .bindSheet($$this.sourceShown, this.SourcePreview(), adaptiveSheet({
       scrollSizeMode: ScrollSizeMode.CONTINUOUS,
-      preferType: SheetType.BOTTOM,
       height: SheetSize.LARGE,
       systemMaterial: this.appStyle.sheetMaterial(),
       showClose: false,
       keyboardAvoidMode: SheetKeyboardAvoidMode.TRANSLATE_AND_RESIZE,
       onDisappear: (): void => { this.sourceText = ''; }
-    })
+    }))
   }
 }

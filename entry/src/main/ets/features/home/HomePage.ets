@@ -170,7 +170,7 @@ export struct HomePage {
   @Param latencyTesting: boolean = false;
   @Param latencyRevision: number = 0;
   @Event onOpenResources: () => void = () => {};
-  @Event onOpenDiagnostic: (target: DiagnosticFeedTarget) => void = (_target: DiagnosticFeedTarget): void => {};
+  @Event onOpenDiagnostic: (target: DiagnosticFeedTarget, fromCard: boolean) => void = () => {};
   @Event onEditingChanged: (editing: boolean) => void = () => {};
   @Local settings: DashboardSettings = dashboardSettings;
   @Local editing: boolean = false;
@@ -729,7 +729,7 @@ export struct HomePage {
         motionEnabled: !this.reduceMotion, profileId: this.profileId })
     } else if (id === 'connections') {
       DashboardConnections({ visible: this.visible, interactive: !this.editing,
-        onOpen: (target: DiagnosticFeedTarget): void => { this.onOpenDiagnostic(target); } })
+        onOpen: (target: DiagnosticFeedTarget): void => { this.onOpenDiagnostic(target, true); } })
     } else if (id === 'lan') {
       DashboardLan({ visible: this.visible, interactive: !this.editing,
         motionEnabled: !this.reduceMotion, routeRevision: this.routeRevision })
@@ -1104,7 +1104,7 @@ export struct HomePage {
           .clip(true)
           .systemMaterial(this.appStyle.headerMaterial())
           .accessibilityText($r('app.string.dash_records'))
-          .onClick((): void => { if (!this.editing) { this.onOpenDiagnostic('live'); } })
+          .onClick((): void => { if (!this.editing) { this.onOpenDiagnostic('live', false); } })
           // 内层补底色：ArkUI 响应式更新重跑 systemMaterial 时会清掉 Button 自身底色，导致编辑键比相邻键更白。
           Button({ type: ButtonType.Circle }) {
             Stack() {

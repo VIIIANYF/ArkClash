@@ -4,19 +4,18 @@ import { connection } from '../../client/Connection';
 import { fetchProfilePreview, isPreviewHostUnavailable, ProfilePreviewGuard, RuntimeProfilePreview }
   from '../../client/ProfilePreview';
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
-import { DestinationTitle } from '../../components/DestinationTitle';
-import { ScrollDestination } from '../../components/ScrollDestination';
+import { SheetTitleBar } from '../../components/SheetParts';
 import { SourceCodeViewer } from '../../components/SourceCodeViewer';
 import { SymbolIcon } from '../../components/SymbolIcon';
 import { HEADER_ACTION, HEADER_GAP, HEADER_ICON_SIZE, PAGE_GUTTER } from '../../components/Theme';
 import { configScriptError } from './ScriptMessages';
 
 @ComponentV2
-export struct ProfileRuntimePreviewPage {
+export struct ProfileRuntimePreviewSheet {
   @Local private appStyle: AppearanceState = appAppearance;
   @Param @Require profileId: string;
   @Param profileName: string = '';
-  @Param foreground: boolean = true;
+  @Event onClose: () => void = (): void => {};
   @Local private loading: boolean = true;
   @Local private startingCore: boolean = false;
   @Local private hostUnavailable: boolean = false;
@@ -105,27 +104,29 @@ export struct ProfileRuntimePreviewPage {
   }
 
   @Builder
-  HeaderTitle() {
-    DestinationTitle({ titleText: this.profileName !== '' ? this.profileName : $r('app.string.profile_runtime_preview') })
-  }
-
-  @Builder
-  HeaderMenus() {
+  Header() {
     Row({ space: HEADER_GAP }) {
+      SheetTitleBar({ heading: $r('app.string.profile_runtime_preview'), subheading: this.profileName,
+        showClose: false }).layoutWeight(1)
       Button({ type: ButtonType.Circle }) {
         SymbolIcon({ symbol: $r('sys.symbol.arrow_clockwise'), iconSize: HEADER_ICON_SIZE, iconColor: $r('sys.color.font_primary') })
       }.attributeModifier(HEADER_ACTION).systemMaterial(this.appStyle.headerMaterial())
         .accessibilityText($r('app.string.action_retry'))
         .enabled(!this.loading && !this.startingCore)
         .onClick((): void => { this.load(); })
-    }.height('100%').padding({ right: PAGE_GUTTER })
+      Button({ type: ButtonType.Circle }) {
+        SymbolIcon({ symbol: $r('sys.symbol.xmark'), iconSize: 20, iconColor: $r('sys.color.icon_primary') })
+      }.attributeModifier(HEADER_ACTION).systemMaterial(this.appStyle.headerMaterial())
+        .accessibilityText($r('app.string.action_close'))
+        .onClick((): void => this.onClose())
+    }
+    .width('100%')
+    .padding({ left: PAGE_GUTTER, right: PAGE_GUTTER, top: 18, bottom: 10 })
   }
 
   build() {
-    ScrollDestination({
-      heading: (): void => this.HeaderTitle(),
-      actions: (): void => this.HeaderMenus()
-    }) {
+    Column() {
+      this.Header()
       Column() {
         if (this.loading || this.startingCore) {
           Column({ space: 12 }) {
@@ -161,7 +162,9 @@ export struct ProfileRuntimePreviewPage {
             reduceMotion: this.reduceMotion
           })
         }
-      }.width('100%').height('100%')
+      }.width('100%').layoutWeight(1)
     }
+    .width('100%')
+    .height('100%')
   }
 }
