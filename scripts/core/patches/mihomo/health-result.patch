@@ -1,0 +1,58 @@
+--- /dev/null
++++ b/adapter/provider/health_result.go
+@@ -0,0 +1,22 @@
++package provider
++
++import (
++	"time"
++
++	"github.com/metacubex/mihomo/common/utils"
++	C "github.com/metacubex/mihomo/constant"
++)
++
++// 只上报健康检查，手动测速也调用 URLTest，但不应触发节点提醒。
++type HealthCheckResult struct {
++	Proxy   C.Proxy
++	URL     string
++	Started time.Time
++	Alive   bool
++}
++
++var healthResults = utils.NewCallback[HealthCheckResult]()
++
++func HealthCheckResults() *utils.Callback[HealthCheckResult] {
++	return healthResults
++}
+--- a/adapter/provider/healthcheck.go
++++ b/adapter/provider/healthcheck.go
+@@ -184,2 +184,7 @@
+-			_, _ = p.URLTest(ctx, url, expectedStatus)
+-			log.Debugln("Health Checked, proxy: %s, url: %s, alive: %t, delay: %d ms uid: {%s}", p.Name(), url, p.AliveForTestUrl(url), p.LastDelayForTestUrl(url), uid)
++			started := time.Now()
++			_, _ = p.URLTest(ctx, url, expectedStatus)
++			alive := p.AliveForTestUrl(url)
++			if hc.ctx.Err() == nil {
++				healthResults.EmitSync(HealthCheckResult{Proxy: p, URL: url, Started: started, Alive: alive})
++			}
++			log.Debugln("Health Checked, proxy: %s, url: %s, alive: %t, delay: %d ms uid: {%s}", p.Name(), url, alive, p.LastDelayForTestUrl(url), uid)
+--- /dev/null
++++ b/adapter/outboundgroup/health_url.go
+@@ -0,0 +1,18 @@
++package outboundgroup
++
++import C "github.com/metacubex/mihomo/constant"
++
++// 与组的 MarshalJSON 一致，手选组没有专用地址时沿用上层或提供方的健康检查。
++func HealthCheckURL(group C.ProxyAdapter) string {
++	switch g := group.(type) {
++	case *URLTest:
++		return g.testUrl
++	case *Fallback:
++		return g.testUrl
++	case *Selector:
++		if g.testUrl != C.DefaultTestURL {
++			return g.testUrl
++		}
++	}
++	return ""
++}
