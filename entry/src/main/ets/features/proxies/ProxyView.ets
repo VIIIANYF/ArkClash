@@ -196,7 +196,6 @@ export class ProxyGroupView {
   @Trace rowItems: ProxyNodeRow[] = [];
   @Trace floating: number = 0;
   @Trace lift: number = 0;
-  @Trace clipRect: RectResult | undefined = undefined;
   @Trace reveal: ProxyGroupReveal = new ProxyGroupReveal();
   readonly rows: KeyedListSource<ProxyNodeRow> = new KeyedListSource<ProxyNodeRow>();
   nodes: ProxyNodeView[] = [];

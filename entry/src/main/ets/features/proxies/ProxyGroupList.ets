@@ -1,5 +1,5 @@
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
-import { ComponentContent, curves, RectShape, UIUtils } from '@kit.ArkUI';
+import { ComponentContent, curves, UIUtils } from '@kit.ArkUI';
 import { EmptyState } from '../../components/EmptyState';
 import { FLOATING_BAR_INSET, PAGE_GUTTER } from '../../components/Theme';
 import { ProxyBrowser, ProxyLane } from './Proxies';
@@ -77,12 +77,14 @@ export struct ProxyGroupList {
     this.syncHeaderEnv();
   }
 
-  @Monitor('browser', 'active', 'motionEnabled', 'gutter')
+  @Monitor('browser', 'active', 'motionEnabled', 'gutter', 'viewportHeight', 'contentInset')
   syncHeaderEnv(): void {
     const env = this.headerEnv;
     env.browser = this.browser;
     env.active = this.active;
     env.motionEnabled = this.motionEnabled;
+    env.viewportHeight = this.viewportHeight;
+    env.contentInset = this.contentInset;
     env.headerExtent = this.headerExtent();
     env.textScale = this.textScale;
     this.listEnv.wide = this.gutter !== PAGE_GUTTER;
@@ -237,7 +239,7 @@ export struct ProxyGroupList {
     for (let index = 0; index < groups.length; index++) {
       const group = groups[index];
       if (!group.expanded || group.reveal.running) {
-        this.resetFloating(group);
+        if (group.floating !== 0 || group.lift !== 0) { this.resetFloating(group); }
         continue;
       }
       let rect: RectResult | undefined = undefined;
@@ -253,15 +255,6 @@ export struct ProxyGroupList {
       }
       // 只在本组内容滚过标题后浮起；组尾推出标题时先收掉阴影。
       const under = Math.max(0, this.contentInset - rect.y);
-      // 吸顶标题是组卡新的圆角顶边。只裁本组，保留其余分组从沉浸标题栏后方滚过。
-      const top = Math.min(under, rect.height - headerHeight);
-      const previous = group.clipRect;
-      if (top <= 0) {
-        if (previous !== undefined) { group.clipRect = undefined; }
-      } else if (previous === undefined || previous.y !== top || previous.width !== rect.width ||
-        previous.height !== rect.height - top) {
-        group.clipRect = { x: 0, y: top, width: rect.width, height: rect.height - top };
-      }
       const floating = Math.min(1, under / 16);
       const remaining = rect.height - headerHeight - under;
       const lift = Math.max(0, Math.min(1, Math.min(under, remaining) / 16));
@@ -274,14 +267,7 @@ export struct ProxyGroupList {
     }
   }
 
-  private stickyClip(rect: RectResult | undefined): RectShape | undefined {
-    if (rect === undefined) { return undefined; }
-    return new RectShape({ width: rect.width, height: rect.height, radius: PROXY_GROUP_RADIUS })
-      .offset({ x: 0, y: rect.y });
-  }
-
   private resetFloating(group: ProxyGroupView): void {
-    if (group.clipRect !== undefined) { group.clipRect = undefined; }
     if (group.floating !== 0) {
       group.floating = 0;
     }
@@ -592,7 +578,6 @@ export struct ProxyGroupList {
         .backgroundColor(group.expanded || group.reveal.running ? this.appStyle.palette.cardBackground : Color.Transparent)
         .borderRadius(group.expanded || group.reveal.running ? PROXY_GROUP_RADIUS : 0)
         .clip(group.expanded || group.reveal.running)
-        .clipShape(this.stickyClip(group.clipRect))
         .transition(TransitionEffect.IDENTITY)
       }, (group: ProxyGroupView): string => group.key)
     }
@@ -684,6 +669,8 @@ class ProxyHeaderEnv {
   @Trace browser: ProxyBrowser | undefined = undefined;
   @Trace active: boolean = false;
   @Trace motionEnabled: boolean = false;
+  @Trace viewportHeight: number = 0;
+  @Trace contentInset: number = 0;
   @Trace headerExtent: number = 0;
   @Trace textScale: number = 1;
 }
@@ -715,10 +702,24 @@ function proxyHeaderSlot(slot: ProxyHeaderSlot) {
 
 @ComponentV2
 struct ProxyHeaderHost {
+  @Local private appStyle: AppearanceState = appAppearance;
   @Param @Require slot: ProxyHeaderSlot;
+
+  private maskExtent(): number {
+    return Math.max(this.slot.env.viewportHeight, this.slot.env.contentInset + 120);
+  }
 
   build() {
     Stack() {
+      if (this.slot.group.expanded || this.slot.group.reveal.running) {
+        // 遮挡层随原生吸顶标题同帧移动，由本组边界裁剪，不影响其他分组的沉浸滚动。
+        Column()
+          .width('100%')
+          .height(this.maskExtent() + PROXY_GROUP_RADIUS)
+          .position({ x: 0, y: -this.maskExtent() })
+          .backgroundColor(this.appStyle.palette.pageBackground)
+          .hitTestBehavior(HitTestMode.None)
+      }
       ProxyGroupHeader({
         group: this.slot.group, online: this.slot.env.browser?.online ?? false,
         offlineWritable: this.slot.env.browser?.offlineWritable ?? false,

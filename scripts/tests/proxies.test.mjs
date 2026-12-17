@@ -1940,20 +1940,36 @@ test('代理分组折叠动画中途反切单次提交、拖动不瞬切且吸�
   assert.equal(currentOffset, 160 + group.reveal.skipped + group.reveal.crop,
     '复位偏移应基于实时偏移而非旧 anchorOffset');
 
-  // 右栏的第一个组对应全局第二个组，吸顶裁剪只能读本栏索引，不能改动左栏。
+  // 吸顶后收起时，组标题回到原位，后续滚动不能把已折叠的组重新浮起。
+  list.syncFloating();
+  assert.equal(group.floating, 1);
+  assert.equal(group.lift, 1);
+  list.toggleGroup(group);
+  assert.equal(group.floating, 0);
+  assert.equal(group.lift, 0);
+  list.foldAnimation(group).onFinish();
+  list.syncFloating();
+  assert.equal(group.expanded, false);
+  assert.equal(group.floating, 0);
+  assert.equal(group.lift, 0);
+
+  // 右栏的第一个组对应全局第二个组，吸顶只能读本栏索引，不能改动左栏。
+  list.toggleGroup(group);
+  list.foldAnimation(group).onFinish();
   const other = makeGroup(true);
   other.floating = 0.5;
   list.browser.groups = [other, group];
   list.scroller.getItemRect = index => index === 0 ? { x: 0, y: -300, width: 422, height: 1800 } : undefined;
   list.syncFloating();
-  assert.deepEqual(group.clipRect, { x: 0, y: 400, width: 422, height: 1400 });
+  assert.equal(group.floating, 1);
+  assert.equal(group.lift, 1);
   assert.equal(other.floating, 0.5);
   list.scroller.getItemRect = () => ({ x: 0, y: -1700, width: 422, height: 1800 });
   list.syncFloating();
-  assert.equal(group.clipRect.height, 64);
+  assert.equal(group.floating, 1);
   assert.equal(group.lift, 0);
   list.scroller.getItemRect = () => ({ x: 0, y: 100, width: 422, height: 1800 });
   list.syncFloating();
-  assert.equal(group.clipRect, undefined);
+  assert.equal(group.lift, 0);
   assert.equal(group.floating, 0);
 });
