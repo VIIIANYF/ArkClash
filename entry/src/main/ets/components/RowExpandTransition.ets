@@ -230,9 +230,20 @@ export class RowExpandController {
     }
   }
 
+  /**
+   * 展开动画铺满屏幕后立刻归还 proxy，让 Navigation 在正文淡入阶段即可响应返回，
+   * 覆盖层继续留在顶层完成淡出；若用户中途返回，beginClose 会递增 token 接管该覆盖层。
+   */
+  releaseOpenProxy(token: number): void {
+    if (token !== this.token) {
+      return;
+    }
+    this.releaseProxy();
+  }
+
   /** Navigation.onTransitionEnd 兜底清理：若本次代次已超时或被系统中断，立刻复位可见性与覆盖层。 */
   onSystemEnd(token: number): void {
-    if (token !== this.token) {
+    if (token !== this.token || this.proxy === undefined) {
       return;
     }
     this.proxy = undefined;
@@ -347,6 +358,10 @@ export struct RowExpandLayer {
     }
     this.ghostW = rect.width;
     this.ghostH = rect.height;
+    if (rect.hostWidth > 0 && rect.hostHeight > 0) {
+      this.hostW = rect.hostWidth;
+      this.hostH = rect.hostHeight;
+    }
     if (this.controller.mode === 'open') {
       this.frameX = rect.x;
       this.frameY = rect.y;
@@ -388,6 +403,19 @@ export struct RowExpandLayer {
     this.mounted = false;
     this.expandingPhase = false;
     this.controller.detachLayer(this.callbacks);
+  }
+
+  private startIfReady(): void {
+    const rect = this.controller.rect;
+    const token = this.controller.token;
+    if (rect === undefined || token === this.startedToken || this.hostW <= 0 || this.hostH <= 0) {
+      return;
+    }
+    if (this.controller.mode === 'open') {
+      this.runOpen(rect, this.controller.destId, token, true);
+    } else if (this.controller.mode === 'close') {
+      this.runClose(rect, this.controller.destId, token, false);
+    }
   }
 
   private runOpen(rect: RowExpandRect, destId: string, token: number, initialMount: boolean): void {
@@ -441,6 +469,8 @@ export struct RowExpandLayer {
           this.pageAlpha = 1;
           destinationMask.hiddenRouteId = '';
         });
+        // Navigation 在自定义转场 finishTransition 前会吞掉目标页点击，外框铺满后立刻归还 proxy。
+        this.controller.releaseOpenProxy(token);
         ui.animateTo({
           duration: OPEN_CONTENT_IN_MS,
           curve: Curve.EaseOut,
@@ -575,11 +605,13 @@ export struct RowExpandLayer {
           .height('100%')
           .backgroundColor(this.sourceStyle?.background ?? this.appStyle.palette.cardBackground)
           .opacity(this.cardAlpha)
+          .hitTestBehavior(HitTestMode.None)
         Column()
           .width('100%')
           .height('100%')
           .backgroundColor(this.appStyle.palette.pageBackground)
           .opacity(this.pageAlpha)
+          .hitTestBehavior(HitTestMode.None)
         Column() {
           this.ghost()
         }
@@ -599,12 +631,16 @@ export struct RowExpandLayer {
         bottomRight: this.radiusBottom
       })
       .clip(true)
+      .hitTestBehavior(HitTestMode.None)
     }
     .width('100%')
     .height('100%')
     .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP])
     .expandSafeArea([SafeAreaType.KEYBOARD])
-    .hitTestBehavior(this.controller.blockTouch ? HitTestMode.Default : HitTestMode.None)
+    .hitTestBehavior(this.controller.blockTouch ? HitTestMode.Block : HitTestMode.None)
+    .onAppear((): void => {
+      this.startIfReady();
+    })
     .onAreaChange((_old: Area, area: Area): void => {
       const w = Number(area.width);
       const h = Number(area.height);
@@ -613,16 +649,7 @@ export struct RowExpandLayer {
       }
       this.hostW = w;
       this.hostH = h;
-      const rect = this.controller.rect;
-      const token = this.controller.token;
-      if (rect === undefined || token === this.startedToken) {
-        return;
-      }
-      if (this.controller.mode === 'open') {
-        this.runOpen(rect, this.controller.destId, token, true);
-      } else if (this.controller.mode === 'close') {
-        this.runClose(rect, this.controller.destId, token, false);
-      }
+      this.startIfReady();
     })
   }
 }
