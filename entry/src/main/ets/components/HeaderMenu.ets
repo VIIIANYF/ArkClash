@@ -97,13 +97,15 @@ export function valueMenuOptions(motionEnabled?: boolean, options?: MenuAnchorOp
   });
 }
 
-/** 确认框过渡（须在菜单 onDisappear 后弹出）：从 0.92 弹簧升起，周期 0.5s、回弹 0.25。 */
+/** 确认框过渡（须在菜单 onDisappear 后弹出）：从下方 20vp 与 0.92 弹簧升起，周期 0.5s、回弹 0.25。 */
 export function confirmDialogTransition(motionEnabled?: boolean): TransitionEffect {
   if (!resolveMotion(motionEnabled)) {
     return TransitionEffect.IDENTITY;
   }
-  const enter = TransitionEffect.OPACITY.animation({ duration: 150, curve: Curve.EaseOut })
-    .combine(TransitionEffect.scale({ x: 0.92, y: 0.92 }).animation({ curve: curves.springMotion(0.5, 0.75) }));
+  const enter = TransitionEffect.OPACITY.animation({ duration: 200, curve: Curve.EaseOut })
+    .combine(TransitionEffect.translate({ y: 20 })
+      .combine(TransitionEffect.scale({ x: 0.92, y: 0.92 }))
+      .animation({ curve: curves.springMotion(0.5, 0.75) }));
   const exit = TransitionEffect.OPACITY.animation({ duration: 140, curve: Curve.EaseIn })
     .combine(TransitionEffect.scale({ x: 0.96, y: 0.96 }).animation({ duration: 140, curve: Curve.FastOutSlowIn }));
   return TransitionEffect.asymmetric(enter, exit);
@@ -192,6 +194,7 @@ export struct HeaderMoreButton {
     }
     .attributeModifier(HEADER_ACTION)
     .clip(true)
+    .clickEffect(this.effectiveMotion() ? { level: ClickEffectLevel.LIGHT, scale: 0.92 } : undefined)
     .systemMaterial(this.appStyle.headerMaterial())
     .accessibilityText(uiResourceText(this.getUIContext(), this.label))
     .id(this.inspectorId)
@@ -248,6 +251,7 @@ export struct HeaderMenuActionButton {
     }
     .attributeModifier(HEADER_ACTION)
     .clip(true)
+    .clickEffect(this.effectiveMotion() ? { level: ClickEffectLevel.LIGHT, scale: 0.92 } : undefined)
     .systemMaterial(this.appStyle.headerMaterial())
     .accessibilityText(uiResourceText(this.getUIContext(), this.label))
     .enabled(this.available)

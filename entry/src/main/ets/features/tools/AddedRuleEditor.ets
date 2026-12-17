@@ -298,6 +298,8 @@ export struct AddedRuleEditor {
               content: kind,
               symbolEndIcon: headerMenuCheckMark(kind === this.draft.kind, this.appStyle.palette.brand)
             })
+              .contentFontColor(kind === this.draft.kind ?
+                this.appStyle.palette.brand : $r('sys.color.font_primary'))
               .accessibilitySelected(kind === this.draft.kind)
               .onClick((): void => this.pickKind(kind))
           }, (kind: string): string => kind)
@@ -317,6 +319,8 @@ export struct AddedRuleEditor {
           content: item.name,
           symbolEndIcon: headerMenuCheckMark(item.id === this.draft.payloadText, this.appStyle.palette.brand)
         })
+          .contentFontColor(item.id === this.draft.payloadText ?
+            this.appStyle.palette.brand : $r('sys.color.font_primary'))
           .accessibilitySelected(item.id === this.draft.payloadText)
           .onClick((): void => this.change((): void => { this.draft.payloadText = item.id; }))
       }, (item: RuleSetItem): string => item.id)

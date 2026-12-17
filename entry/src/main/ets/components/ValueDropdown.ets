@@ -1,8 +1,10 @@
 import { accessibility } from '@kit.AccessibilityKit';
+import { curves } from '@kit.ArkUI';
 import { AppearanceState, appAppearance } from './AppearanceState';
 import {
   HEADER_MENU_FONT, HEADER_MENU_RADIUS, headerMenuCheckMark, VALUE_MENU_WIDTH, valueMenuOptions
 } from './HeaderMenu';
+import { PressRipple, PressRippleState } from './PressRipple';
 import { SymbolIcon } from './SymbolIcon';
 
 export interface ValueDropdownOption {
@@ -13,6 +15,8 @@ export interface ValueDropdownOption {
 const SELECT_DISMISS_DELAY_MS = 170;
 const VALUE_SWAP_DURATION_MS = 300;
 const VALUE_SWAP_OFFSET_VP = 8;
+const CHEVRON_CURVE: ICurve = curves.cubicBezierCurve(0.32, 1.36, 0.52, 1);
+const VALUE_FLIP_CURVE: ICurve = curves.cubicBezierCurve(0.2, 0.9, 0.25, 1);
 
 /**
  * 设置页单选值下拉行（不超过 8 项）：
@@ -39,6 +43,7 @@ export struct ValueDropdownRow {
   private dismissTimer: number = -1;
   private queuedSwapKey: string | undefined = undefined;
   private mounted: boolean = false;
+  private press: PressRippleState = new PressRippleState();
   private readonly reduceMotionChanged = (enabled: boolean): void => { this.systemReduceMotion = enabled; };
 
   aboutToAppear(): void {
@@ -51,6 +56,7 @@ export struct ValueDropdownRow {
   aboutToDisappear(): void {
     this.mounted = false;
     this.clearDismissTimer();
+    this.press.reset();
     accessibility.offAnimationReduceStateChange(this.reduceMotionChanged);
   }
 
@@ -130,7 +136,7 @@ export struct ValueDropdownRow {
       this.swapOpacity = 0;
       this.swapOffsetY = VALUE_SWAP_OFFSET_VP;
     });
-    ui.animateTo({ duration: VALUE_SWAP_DURATION_MS, curve: Curve.EaseOut }, (): void => {
+    ui.animateTo({ duration: VALUE_SWAP_DURATION_MS, curve: VALUE_FLIP_CURVE }, (): void => {
       this.swapOpacity = 1;
       this.swapOffsetY = 0;
     });
@@ -144,6 +150,8 @@ export struct ValueDropdownRow {
           content: option.label,
           symbolEndIcon: headerMenuCheckMark(this.activeMenuKey() === option.key, this.appStyle.palette.brand)
         })
+          .contentFontColor(this.activeMenuKey() === option.key ?
+            this.appStyle.palette.brand : $r('sys.color.font_primary'))
           .accessibilitySelected(this.activeMenuKey() === option.key)
           .onClick((): void => { this.choose(option.key); })
       }, (option: ValueDropdownOption): string => option.key)
@@ -154,60 +162,81 @@ export struct ValueDropdownRow {
   }
 
   build() {
-    Row({ space: 12 }) {
-      Text(this.title)
-        .fontFamily(this.appStyle.fontFamily)
-        .fontSize(16)
-        .lineHeight(22)
-        .fontWeight(FontWeight.Medium)
-        .fontColor($r('sys.color.font_primary'))
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .layoutWeight(1)
-      if (this.busy) {
-        LoadingProgress()
-          .width(20)
-          .height(20)
-          .color(this.appStyle.palette.brand)
-      } else {
-        Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL }) {
-          Row({ space: 4 }) {
-            Text(this.labelFor(this.displayedKey))
-              .fontFamily(this.appStyle.fontFamily)
-              .fontSize(14)
-              .fontFeature('"tnum" on')
-              .fontColor($r('sys.color.font_secondary'))
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-              .opacity(this.swapOpacity)
-              .translate({ y: this.swapOffsetY })
-            SymbolIcon({ symbol: $r('sys.symbol.chevron_down'), iconSize: 13,
-              iconColor: $r('sys.color.font_tertiary') })
-              .rotate({ angle: this.menuOpen ? 180 : 0 })
-              .animation(this.effectiveMotion() ? { duration: 220, curve: Curve.EaseOut } : { duration: 0 })
+    Stack({ alignContent: Alignment.TopStart }) {
+      PressRipple({ feedback: this.press })
+      Row({ space: 12 }) {
+        Text(this.title)
+          .fontFamily(this.appStyle.fontFamily)
+          .fontSize(16)
+          .lineHeight(22)
+          .fontWeight(FontWeight.Medium)
+          .fontColor($r('sys.color.font_primary'))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .layoutWeight(1)
+        if (this.busy) {
+          LoadingProgress()
+            .width(20)
+            .height(20)
+            .color(this.appStyle.palette.brand)
+        } else {
+          Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL }) {
+            Row({ space: 2 }) {
+              Text(this.labelFor(this.displayedKey))
+                .fontFamily(this.appStyle.fontFamily)
+                .fontSize(14)
+                .fontFeature('"tnum" on')
+                .fontColor($r('sys.color.font_secondary'))
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+                .opacity(this.swapOpacity)
+                .translate({ y: this.swapOffsetY })
+              SymbolIcon({ symbol: $r('sys.symbol.chevron_down'), iconSize: 16,
+                iconColor: $r('sys.color.font_tertiary') })
+                .rotate({ angle: this.menuOpen ? 180 : 0 })
+                .animation(this.effectiveMotion() ? { duration: 360, curve: CHEVRON_CURVE } : { duration: 0 })
+            }
+            .alignItems(VerticalAlign.Center)
+            .padding({ left: 12, right: 6 })
           }
-          .alignItems(VerticalAlign.Center)
-          .padding({ left: 12, right: 10 })
+          .height(32)
+          .backgroundColor(this.menuOpen ? $r('sys.color.interactive_pressed') : this.appStyle.palette.surfaceBlock)
+          .enabled(this.available)
+          .constraintSize({ maxWidth: '52%' })
+          .bindMenu(this.menuOpen, this.DropdownMenu(), valueMenuOptions(this.effectiveMotion(), {
+            onOpenChange: (open: boolean): void => {
+              this.menuOpen = open;
+              if (!open) {
+                this.press.fadeOut(this.getUIContext(), false);
+              }
+            },
+            onDisappear: (): void => { this.handleDisappear(); }
+          }))
+          .onClick((): void => {
+            if (this.available && !this.busy) {
+              this.menuOpen = true;
+            }
+          })
         }
-        .height(34)
-        .backgroundColor(this.menuOpen ? $r('sys.color.interactive_pressed') : this.appStyle.palette.surfaceBlock)
-        .enabled(this.available)
-        .constraintSize({ maxWidth: '52%' })
-        .bindMenu(this.menuOpen, this.DropdownMenu(), valueMenuOptions(this.effectiveMotion(), {
-          onOpenChange: (open: boolean): void => { this.menuOpen = open; },
-          onDisappear: (): void => { this.handleDisappear(); }
-        }))
-        .onClick((): void => {
-          if (this.available && !this.busy) {
-            this.menuOpen = true;
-          }
-        })
       }
+      .width('100%')
+      .constraintSize({ minHeight: 56 })
+      .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+      .alignItems(VerticalAlign.Center)
+      .onSizeChange((_before: SizeOptions, after: SizeOptions): void => {
+        this.press.resize(Number(after.width), Number(after.height));
+      })
     }
     .width('100%')
-    .constraintSize({ minHeight: 56 })
-    .padding({ left: 16, right: 14, top: 8, bottom: 8 })
-    .alignItems(VerticalAlign.Center)
+    .clip(true)
+    .onTouch((event: TouchEvent): void => {
+      if (!this.available || this.busy) {
+        this.press.reset();
+        return;
+      }
+      // 值下拉展开期间保留行波纹，菜单收起时在 onOpenChange(false) 中淡出。
+      this.press.touch(event, this.getUIContext(), this.effectiveMotion(), true);
+    })
     .onClick((): void => {
       if (this.available && !this.busy) {
         this.menuOpen = true;
