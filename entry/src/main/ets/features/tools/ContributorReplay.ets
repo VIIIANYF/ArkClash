@@ -210,6 +210,7 @@ export struct ContributorReplay {
   private cachedTotalIssues: number = 0;
   private frameAnimator: AnimatorResult | undefined = undefined;
   private syncRunning: boolean = false;
+  private waitingForSound: boolean = false;
   private lastFrameNs: number = 0;
   private lastTouchMs: number = 0;
   private alive: boolean = false;
@@ -280,6 +281,10 @@ export struct ContributorReplay {
     }
     this.syncState(0, true);
     this.initFrameAnimator();
+    if (soundPreferred && startAt === 0 && !this.reduceMotion) {
+      // 从头带声播放时先等开场音效解码完再起帧循环，避免首段和弦与第一位登场音被跳过。
+      this.waitingForSound = true;
+    }
     this.updateFrameLoop();
     if (soundPreferred) {
       this.enableSound(false);
@@ -288,6 +293,7 @@ export struct ContributorReplay {
 
   aboutToDisappear(): void {
     this.alive = false;
+    this.waitingForSound = false;
     this.disarmRead();
     this.mounted = false;
     this.releaseFrameAnimator();
@@ -350,7 +356,7 @@ export struct ContributorReplay {
     if (animator === undefined || scene === undefined) {
       return;
     }
-    const shouldRun = this.alive && this.foreground && scene.needsAnimation();
+    const shouldRun = this.alive && this.foreground && !this.waitingForSound && scene.needsAnimation();
     if (shouldRun && !this.syncRunning) {
       this.lastFrameNs = 0;
       this.syncRunning = true;
@@ -435,9 +441,8 @@ export struct ContributorReplay {
     // 铺底和弦每 3.2 秒换一次，拼完后再延 3 秒；之后不再响（省电）
     if (scene.playing && !scene.scrubbing && scene.elapsed < model.endAt + 3000) {
       const slot = Math.floor(scene.elapsed / 3200);
-      if (slot !== this.bedSlot) {
+      if (slot !== this.bedSlot && this.sound.bed(slot)) {
         this.bedSlot = slot;
-        this.sound.bed(slot);
       }
     }
     this.sound.setRustle(scene.rustleLevel());
@@ -445,15 +450,25 @@ export struct ContributorReplay {
 
   private async enableSound(confirm: boolean): Promise<void> {
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-    // 先把开关亮起来，资源读完之前的触发点自然跳过
     this.soundOn = true;
     this.bedSlot = -1;
-    if (await this.sound.prepare(context)) {
-      if (confirm && this.soundOn) {
-        this.sound.blip();
+    try {
+      const ready = await this.sound.prepare(context);
+      if (!this.alive) {
+        return;
       }
-    } else {
-      this.soundOn = false;
+      if (ready) {
+        if (confirm && this.soundOn) {
+          this.sound.blip();
+        }
+      } else {
+        this.soundOn = false;
+      }
+    } finally {
+      if (this.waitingForSound) {
+        this.waitingForSound = false;
+        this.updateFrameLoop();
+      }
     }
   }
 
@@ -462,6 +477,10 @@ export struct ContributorReplay {
       this.soundOn = false;
       soundPreferred = false;
       this.sound.hush();
+      if (this.waitingForSound) {
+        this.waitingForSound = false;
+        this.updateFrameLoop();
+      }
       return;
     }
     soundPreferred = true;
@@ -647,6 +666,7 @@ export struct ContributorReplay {
       return;
     }
     const before = scene.elapsed;
+    this.waitingForSound = false;
     scene.playing = false;
     scene.seek(value);
     this.scrubSound(before, value);
@@ -684,6 +704,7 @@ export struct ContributorReplay {
     if (scene === undefined || model === undefined) {
       return;
     }
+    this.waitingForSound = false;
     if (scene.elapsed >= model.endAt) {
       scene.restart();
       this.bedSlot = -1;

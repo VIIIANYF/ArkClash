@@ -8,18 +8,19 @@ const BASS_COUNT = 2;
 const BED_COUNT = 4;
 const TICK_COUNT = 3;
 const PING_COUNT = 6;
+// 等待 SoundPool 解码完成的上限，避免异常音频设备拖住开场播放。
+const LOAD_WAIT_TIMEOUT_MS = 2000;
 
 function soundNames(): string[] {
-  const names: string[] = ['riser', 'finale', 'rustle', 'blip'];
-  for (let i = 0; i < NOTE_COUNT; i++) {
+  // 开场最先用到的和弦、首音与低音排在前面，优先进入解码队列。
+  const names: string[] = ['bed_0', 'note_0', 'bass_0', 'note_1', 'bass_1', 'blip'];
+  for (let i = 2; i < NOTE_COUNT; i++) {
     names.push(`note_${i}`);
   }
-  for (let i = 0; i < BASS_COUNT; i++) {
-    names.push(`bass_${i}`);
-  }
-  for (let i = 0; i < BED_COUNT; i++) {
+  for (let i = 1; i < BED_COUNT; i++) {
     names.push(`bed_${i}`);
   }
+  names.push('riser', 'finale', 'rustle');
   for (let i = 0; i < TICK_COUNT; i++) {
     names.push(`tick_${i}`);
   }
@@ -39,51 +40,126 @@ export class ReplaySound {
   private loaded: Set<number> = new Set<number>();
   private rustleStream: number = -1;
   private rustleVolume: number = 0;
-  private preparing: boolean = false;
+  private preparePromise: Promise<boolean> | undefined = undefined;
+  private generation: number = 0;
+  private onLoadProgress: (() => void) | undefined = undefined;
 
   isReady(): boolean {
     return this.pool !== undefined && this.loaded.size > 0;
   }
 
-  async prepare(context: common.Context): Promise<boolean> {
-    if (this.pool !== undefined) {
-      return true;
+  prepare(context: common.Context): Promise<boolean> {
+    if (this.preparePromise !== undefined) {
+      return this.preparePromise;
     }
-    if (this.preparing) {
-      return false;
+    if (this.pool !== undefined && this.loaded.size >= this.ids.size && this.ids.size > 0) {
+      return Promise.resolve(true);
     }
-    this.preparing = true;
+    const gen = ++this.generation;
+    const task = this.doPrepare(context, gen).finally((): void => {
+      if (this.preparePromise === task) {
+        this.preparePromise = undefined;
+      }
+    });
+    this.preparePromise = task;
+    return task;
+  }
+
+  private async doPrepare(context: common.Context, gen: number): Promise<boolean> {
     try {
-      const info: audio.AudioRendererInfo = { usage: audio.StreamUsage.STREAM_USAGE_AUDIOBOOK, rendererFlags: 0 };
-      const pool = await media.createSoundPool(16, info);
-      pool.on('loadComplete', (soundId: number): void => {
-        this.loaded.add(soundId);
-      });
-      this.pool = pool;
-      for (const name of soundNames()) {
+      let pool = this.pool;
+      if (pool === undefined) {
+        const info: audio.AudioRendererInfo = { usage: audio.StreamUsage.STREAM_USAGE_AUDIOBOOK, rendererFlags: 0 };
+        const created = await media.createSoundPool(16, info);
+        if (gen !== this.generation) {
+          created.release().catch((): void => {});
+          return false;
+        }
+        created.on('loadComplete', (soundId: number): void => {
+          this.loaded.add(soundId);
+          this.onLoadProgress?.();
+        });
+        created.on('error', (): void => {
+          this.onLoadProgress?.();
+        });
+        this.pool = created;
+        pool = created;
+      }
+      const names = soundNames();
+      const loadTasks: Array<Promise<void>> = names.map(async (name: string): Promise<void> => {
+        if (this.ids.has(name) || gen !== this.generation || pool === undefined) {
+          return;
+        }
         const path = `${SOUND_DIR}/${name}.ogg`;
+        let opened = false;
         try {
           const fd = await context.resourceManager.getRawFd(path);
+          opened = true;
+          if (gen !== this.generation) {
+            return;
+          }
           const id = await pool.load(fd.fd, fd.offset, fd.length);
-          this.ids.set(name, id);
-          await context.resourceManager.closeRawFd(path);
-        } catch (e) {
+          if (gen === this.generation) {
+            this.ids.set(name, id);
+          }
+        } catch (_e) {
           // 个别文件读不到就缺这一个声音，不影响其余
+        } finally {
+          if (opened) {
+            context.resourceManager.closeRawFd(path).catch((): void => {});
+          }
         }
+      });
+      await Promise.all(loadTasks);
+      if (gen !== this.generation) {
+        return false;
       }
-      return true;
-    } catch (e) {
-      this.pool = undefined;
+      await this.waitForDecode(gen);
+      return gen === this.generation && this.pool !== undefined;
+    } catch (_e) {
+      if (gen === this.generation) {
+        this.pool = undefined;
+      }
       return false;
-    } finally {
-      this.preparing = false;
     }
   }
 
-  private play(name: string, volume: number, pan: number): void {
+  private waitForDecode(gen: number): Promise<void> {
+    if (this.ids.size === 0 || this.loaded.size >= this.ids.size) {
+      return Promise.resolve();
+    }
+    return new Promise<void>((resolve: () => void): void => {
+      let done = false;
+      let timer: number = -1;
+      const finish = (): void => {
+        if (done) {
+          return;
+        }
+        done = true;
+        if (timer >= 0) {
+          clearTimeout(timer);
+          timer = -1;
+        }
+        if (this.onLoadProgress === check) {
+          this.onLoadProgress = undefined;
+        }
+        resolve();
+      };
+      const check = (): void => {
+        if (gen !== this.generation || this.loaded.size >= this.ids.size) {
+          finish();
+        }
+      };
+      this.onLoadProgress = check;
+      timer = setTimeout(finish, LOAD_WAIT_TIMEOUT_MS);
+      check();
+    });
+  }
+
+  private play(name: string, volume: number, pan: number): boolean {
     const id = this.ids.get(name);
     if (this.pool === undefined || id === undefined || !this.loaded.has(id)) {
-      return;
+      return false;
     }
     const left = volume * (pan > 0 ? 1 - pan : 1);
     const right = volume * (pan < 0 ? 1 + pan : 1);
@@ -94,6 +170,7 @@ export class ReplaySound {
       rightVolume: right,
       priority: 0
     }).catch((): void => {});
+    return true;
   }
 
   // 每位贡献者登场一个音，按到达顺序在五声音阶里一路上行；大户再叠一个低音。
@@ -119,8 +196,8 @@ export class ReplaySound {
     this.play('finale', 0.9, 0);
   }
 
-  bed(slot: number): void {
-    this.play(`bed_${slot % BED_COUNT}`, 0.6, 0);
+  bed(slot: number): boolean {
+    return this.play(`bed_${slot % BED_COUNT}`, 0.6, 0);
   }
 
   ping(index: number, pan: number, major: boolean): void {
@@ -184,6 +261,11 @@ export class ReplaySound {
   }
 
   release(): void {
+    ++this.generation;
+    const progress = this.onLoadProgress;
+    this.onLoadProgress = undefined;
+    progress?.();
+    this.preparePromise = undefined;
     this.stopRustle();
     const pool = this.pool;
     this.pool = undefined;
@@ -191,6 +273,7 @@ export class ReplaySound {
     this.loaded.clear();
     if (pool !== undefined) {
       pool.off('loadComplete');
+      pool.off('error');
       pool.release().catch((): void => {});
     }
   }
