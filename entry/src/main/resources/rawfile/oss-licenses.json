@@ -45,9 +45,19 @@
     "url": "https://github.com/metacubex/chi"
   },
   {
+    "name": "github.com/metacubex/gvisor",
+    "license": "Apache-2.0",
+    "url": "https://github.com/metacubex/gvisor"
+  },
+  {
     "name": "github.com/metacubex/http",
     "license": "BSD-3-Clause",
     "url": "https://github.com/metacubex/http"
+  },
+  {
+    "name": "github.com/metacubex/sing-tun",
+    "license": "GPL-3.0-or-later",
+    "url": "https://github.com/metacubex/sing-tun"
   },
   {
     "name": "github.com/metacubex/tailscale",
