@@ -141,6 +141,7 @@ export struct DashboardMask {
   private rimTimer: number = -1;
   private waveTimer: number = -1;
   private lastPower: MaskPower = 'off';
+  private readonly refreshDensity = (): void => this.updatePaths();
 
   private clearRimTimer(): void {
     if (this.rimTimer !== -1) {
@@ -215,10 +216,12 @@ export struct DashboardMask {
     this.lastPower = this.power;
     this.waveSettled = !this.ambientActive || this.stale || this.power !== 'busy';
     this.updatePaths();
+    this.getUIContext().getUIObserver().on('densityUpdate', this.refreshDensity);
   }
 
   aboutToDisappear(): void {
     this.mounted = false;
+    this.getUIContext().getUIObserver().off('densityUpdate', this.refreshDensity);
     this.clearRimTimer();
     this.clearWaveTimer();
   }
@@ -231,7 +234,9 @@ export struct DashboardMask {
   updatePaths(): void {
     // 路径坐标按 px 解释，先把设计坐标换算到当前尺寸；裁剪和绘制共用同一份结果。
     // 不用 Shape 的 viewPort：首帧后宽度收窄时它仍按旧尺寸映射，描边和鼻子会与裁出的眼罩错开。
-    this.pixels = this.getUIContext().vp2px(this.maskWidth / MASK_VIEW_WIDTH);
+    const pixels = this.getUIContext().vp2px(this.maskWidth / MASK_VIEW_WIDTH);
+    if (pixels === this.pixels && this.outlinePath !== '') { return; }
+    this.pixels = pixels;
     this.outlinePath = scalePath(MASK_OUTLINE, this.pixels);
     this.swooshPath = scalePath(MASK_SWOOSH, this.pixels);
     this.nosePath = scalePath(MASK_NOSE, this.pixels);

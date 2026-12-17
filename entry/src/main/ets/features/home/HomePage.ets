@@ -99,7 +99,9 @@ struct DashboardCardGrid {
     for (let i = 0; i < children.length; i++) {
       const id = this.cards[i];
       const width = dashboardCardWidth(id, grid.width, grid.columns, DASHBOARD_GAP);
-      grid.heights.set(id, children[i].measure({ minWidth: width, maxWidth: width }).height);
+      // 上一轮为了同行等高写过固定高度，换列后先清掉旧约束，再量内容自然高度。
+      grid.heights.set(id, children[i].measure({ minWidth: width, maxWidth: width,
+        minHeight: 0, maxHeight: constraint.maxHeight }).height);
     }
     grid.slots = dashboardSlots(this.cards, grid.heights, grid.width, DASHBOARD_GAP, grid.columns);
     let height = 0;
@@ -488,6 +490,12 @@ export struct HomePage {
   resizeDashboard(): void {
     // 失效的手势坐标不能继续触发旧滚动区的边缘滚动。
     this.drag.finish(false);
+    const ui = this.getUIContext();
+    const bounds = ui.getComponentUtils().getRectangleById(PAGE_ID);
+    if (bounds !== undefined) {
+      this.pageHeight = ui.px2vp(bounds.size.height);
+      this.pageWidth = ui.px2vp(bounds.size.width);
+    }
     if (this.insets.large) { this.updateParallax(0); }
     // 折叠前后的卡片区可能恰好等宽，这时框架可以直接复用测量结果。
     if (this.gridLarge !== this.insets.large) { this.gridMeasured(this.grid); }
@@ -789,7 +797,7 @@ export struct HomePage {
   @Builder
   HeroPane() {
     Column() {
-      // 外层用数值高度加裁剪驱动收起与展开，Visibility.None 会跳过 animateTo 直接瞬切。
+      // 展开时由内容决定高度，避免折叠后沿用窄窗高度裁掉连接按钮。
       Stack({ alignContent: Alignment.Top }) {
         DashboardHero({
           visible: this.visible, interactive: !this.editing,
@@ -812,7 +820,7 @@ export struct HomePage {
           })
       }
       .width('100%')
-      .height(this.heroCollapsed ? 0 : (this.heroHeight > 0 ? this.heroHeight : 'auto'))
+      .height(this.heroCollapsed ? 0 : 'auto')
       .opacity(this.heroCollapsed ? 0 : 1)
       .translate({ y: this.heroCollapsed ? -24 : 0 })
       .scale({ x: this.heroScale(), y: this.heroScale(), centerY: 0 })
@@ -974,6 +982,7 @@ export struct HomePage {
   CardItems() {
     ForEach(this.displayedCards, (id: string): void => {
       Row() { this.EditableCard(id) }
+        .width('100%')
         .height(this.drag.preview?.get(id)?.height ?? 'auto')
         .translate({ x: this.drag.motion(id).x, y: this.drag.motion(id).y })
         .zIndex(this.drag.motion(id).raised ? 10 : 0)
