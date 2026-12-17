@@ -17,6 +17,11 @@ import { vpnHostBinding } from './VpnHostBinding';
 // Generous until Geo data is bundled: the first start may download it.
 const READY_TIMEOUT_MS = 30000;
 const READY_POLL_MS = 200;
+// startVpnExtensionAbility / stopVpnExtensionAbility 是纯本地 IPC（不经过网络），
+// 但模拟器或异常固件可能让 Promise 永不返回；自动预热给 15s，手动连接给 30s，避免锁死 readyPending / recheck。
+const AUTO_EXTENSION_START_TIMEOUT_MS = 15000;
+const MANUAL_EXTENSION_START_TIMEOUT_MS = READY_TIMEOUT_MS;
+const STOP_TIMEOUT_MS = 5000;
 
 let pendingStart: Promise<CoreStart> | undefined = undefined;
 let hostGeneration: number = 0;
@@ -253,9 +258,36 @@ async function performStartCore(context: common.UIAbilityContext, mode: string,
       throw new Error('启动已取消');
     }
     // 系统 Promise 已报告授权结果；部分固件回收 VpnObserver 时会使 UI 进程崩溃。
+    const startTimeoutMs = recoverUnconfirmed ? MANUAL_EXTENSION_START_TIMEOUT_MS : AUTO_EXTENSION_START_TIMEOUT_MS;
+    const startPromise = vpnExtension.startVpnExtensionAbility(vpnWant(context));
+    let startTimedOut = false;
+    let startTimer = -1;
     try {
-      await vpnExtension.startVpnExtensionAbility(vpnWant(context));
+      await Promise.race<void>([
+        startPromise,
+        new Promise<void>((_resolve: () => void, reject: (error: Error) => void): void => {
+          startTimer = setTimeout((): void => {
+            startTimedOut = true;
+            reject(new Error('extension_start_timeout'));
+          }, startTimeoutMs);
+        })
+      ]);
     } catch (error) {
+      if (startTimedOut) {
+        startPromise.then((): void => {
+          // 仅清理仍属于本次超时代次的晚到扩展，避免误停后续新启动的宿主。
+          readRuntime(filesDir).then((latest: RuntimeConfig | undefined): Promise<void> | undefined => {
+            if (latest?.secret === secret) {
+              return stopRuntimeResources(context, 'timeout');
+            }
+            return undefined;
+          }).catch((): void => {});
+        }).catch((): void => {});
+        reported = true;
+        logEvent('error', 'extension_start_failed', { run: run, ms: Date.now() - begin,
+          msg: 'extension_start_timeout', kv: { 'code': -1, 'timeout': true, 'manual': recoverUnconfirmed } });
+        throw new Error('代理启动超时，请重试');
+      }
       const code = error === undefined ? -1 : (error as BusinessError).code;
       reported = true;
       logEvent('error', 'extension_start_failed', { run: run, ms: Date.now() - begin,
@@ -265,6 +297,10 @@ async function performStartCore(context: common.UIAbilityContext, mode: string,
         throw new Error('vpn_authorization_denied');
       }
       throw error as Error;
+    } finally {
+      if (startTimer !== -1) {
+        clearTimeout(startTimer);
+      }
     }
     extensionStarted = true;
     logEvent('info', 'extension_started', { run: run, ms: Date.now() - begin });
@@ -455,10 +491,22 @@ async function stopRuntimeResources(context: common.UIAbilityContext, reason: st
   const begin = Date.now();
   logEvent('info', 'host_stop_request', { kv: { 'reason': reason } });
   await vpnHostBinding.release();
+  let stopTimer = -1;
   try {
-    await vpnExtension.stopVpnExtensionAbility(vpnWant(context));
+    await Promise.race<void>([
+      vpnExtension.stopVpnExtensionAbility(vpnWant(context)),
+      new Promise<void>((_resolve: () => void, reject: (error: Error) => void): void => {
+        stopTimer = setTimeout((): void => {
+          reject(new Error('extension_stop_timeout'));
+        }, STOP_TIMEOUT_MS);
+      })
+    ]);
   } catch (error) {
     stopError = error as Error;
+  } finally {
+    if (stopTimer !== -1) {
+      clearTimeout(stopTimer);
+    }
   }
   const deadline = Date.now() + 5000;
   while (Date.now() < deadline) {

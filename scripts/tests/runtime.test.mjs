@@ -102,10 +102,30 @@ const kits = {
   './VpnHostBinding': { vpnHostBinding: hostBinding }, './BackgroundKeep': { backgroundKeep: keep },
   './Controller': {}
 };
+let nextRealmTimer = 1;
+const realmTimeouts = new Map();
+function fireRealmTimeouts() {
+  const entries = [...realmTimeouts.entries()];
+  realmTimeouts.clear();
+  for (const [, entry] of entries) {
+    state.now += entry.milliseconds;
+    entry.callback();
+  }
+}
 const module = { exports: {} };
 const realm = vm.createContext({
   Date: Clock, Uint8Array, Promise, Error, JSON, Number, Math,
-  setTimeout(callback, milliseconds) { state.now += milliseconds; queueMicrotask(callback); },
+  setTimeout(callback, milliseconds) {
+    const id = nextRealmTimer++;
+    if (milliseconds >= 5000) {
+      realmTimeouts.set(id, { callback, milliseconds });
+      return id;
+    }
+    state.now += milliseconds;
+    queueMicrotask(callback);
+    return id;
+  },
+  clearTimeout(id) { realmTimeouts.delete(id); },
   require(name) { assert.ok(name in kits, `unexpected module ${name}`); return kits[name]; },
   module, exports: module.exports
 });
@@ -126,7 +146,17 @@ function loadConsumer(relative, bindings, modules = new Map()) {
     Date: Clock, Promise, Error, JSON, Number, Math, Set, Map,
     canIUse: () => false,
     $r: key => key,
-    setTimeout(callback, milliseconds) { state.now += milliseconds; queueMicrotask(callback); },
+    setTimeout(callback, milliseconds) {
+      const id = nextRealmTimer++;
+      if (milliseconds >= 5000 && relative.endsWith('CoreClient.ets')) {
+        realmTimeouts.set(id, { callback, milliseconds });
+        return id;
+      }
+      state.now += milliseconds;
+      queueMicrotask(callback);
+      return id;
+    },
+    clearTimeout(id) { realmTimeouts.delete(id); },
     require(name) {
       if (name in bindings) { return bindings[name]; }
       if (name === '@kit.PerformanceAnalysisKit') { return { hilog: { info() {}, warn() {}, error() {} } }; }
@@ -185,6 +215,7 @@ const { Connection } = loadConsumer('../../entry/src/main/ets/client/Connection.
 const runControls = loadConsumer('../../entry/src/main/ets/features/home/HomeRunControls.ets', {});
 
 beforeEach(() => {
+  realmTimeouts.clear();
   eventLog.events.length = 0;
   Object.assign(state, { now: 1000, started: 0, stopped: 0, status: undefined,
     runtime: { secret: 'fixture-session', stack: 'gvisor', mode: 'rule' },
@@ -1883,5 +1914,45 @@ test('用户主动启动遇到连不上的残留宿主时先停掉再启动，�
   assert.ok(names.indexOf('host_recover_stop') < names.indexOf('host_stopped'), names.join(','));
   assert.ok(names.includes('core_ready'), names.join(','));
   assert.equal(state.runtime.attempt, 'run.fixture', 'the attempt id must reach runtime.json for VPN and core');
+});
+
+test('系统启动回调挂起超时后释放等待，并仅清理同 secret 的晚到扩展实例', async () => {
+  let releaseLate;
+  state.startGate = new Promise(resolve => { releaseLate = resolve; });
+  state.stopCleans = true;
+  const connection = new Connection();
+  connection.restore(context);
+  connection.foreground = true;
+
+  const warming = connection.ensureReady(context, true);
+  while (state.started === 0) await Promise.resolve();
+  assert.equal(realmTimeouts.size, 1);
+  assert.equal([...realmTimeouts.values()][0].milliseconds, 15000);
+
+  const rechecking = connection.recheck(context);
+  fireRealmTimeouts();
+  await assert.rejects(warming, /代理启动超时/);
+  assert.equal(await rechecking, false);
+  assert.equal(connection.hostState, 'stopped');
+  assert.equal(connection.offlineWritable, true);
+  assert.ok(eventLog.events.some(event => event.name === 'extension_start_failed' && event.kv?.timeout === true));
+
+  // 晚到成功仍属于本次超时 secret：触发清理。
+  releaseLate();
+  for (let turn = 0; turn < 10; turn++) await Promise.resolve();
+  assert.equal(state.stopped, 1);
+
+  // 手动启动使用 30s 超时；若 secret 已换代，晚到成功不得误停新宿主。
+  let releaseStale;
+  state.startGate = new Promise(resolve => { releaseStale = resolve; });
+  const manual = core.startCore(context, 'rule', undefined, () => true, true);
+  while (state.started === 1) await Promise.resolve();
+  assert.equal([...realmTimeouts.values()][0].milliseconds, 30000);
+  fireRealmTimeouts();
+  await assert.rejects(manual, /代理启动超时/);
+  state.runtime = { secret: 'newer-session', stack: 'gvisor', mode: 'rule' };
+  releaseStale();
+  for (let turn = 0; turn < 10; turn++) await Promise.resolve();
+  assert.equal(state.stopped, 1);
 });
 
