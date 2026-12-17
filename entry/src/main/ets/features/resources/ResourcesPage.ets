@@ -1,3 +1,4 @@
+import { adaptiveSheet } from '../../components/WindowInsets';
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
 import { common } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
@@ -997,32 +998,32 @@ export struct ResourcesPage {
           .align(Alignment.Top)
           .clipContent(ContentClipMode.SAFE_AREA)
         }
-        Column().bindSheet($$this.editing, this.EditorSheet, {
+        Column().bindSheet($$this.editing, this.EditorSheet, adaptiveSheet({
           scrollSizeMode: ScrollSizeMode.CONTINUOUS,
           height: SheetSize.LARGE, systemMaterial: this.appStyle.sheetMaterial(), showClose: false,
           keyboardAvoidMode: SheetKeyboardAvoidMode.RESIZE_ONLY,
           onWillDismiss: (action: DismissSheetAction): void => this.dismissEditor((): void => action.dismiss()),
           onDisappear: (): void => { this.draft = undefined; this.presentFailures(); }
-        })
-        Column().bindSheet($$this.failuresShown, this.FailureSheet, {
+        }))
+        Column().bindSheet($$this.failuresShown, this.FailureSheet, adaptiveSheet({
           scrollSizeMode: ScrollSizeMode.CONTINUOUS,
           height: SheetSize.MEDIUM, systemMaterial: this.appStyle.sheetMaterial(), showClose: true,
           onDisappear: (): void => { this.failures = []; }
-        })
-        Column().bindSheet($$this.providerMenuShown, this.ProviderActionSheet, {
+        }))
+        Column().bindSheet($$this.providerMenuShown, this.ProviderActionSheet, adaptiveSheet({
           scrollSizeMode: ScrollSizeMode.CONTINUOUS,
           title: { title: this.providerMenuTarget?.name ?? '' },
-          height: SheetSize.FIT_CONTENT, preferType: SheetType.BOTTOM,
+          height: SheetSize.FIT_CONTENT,
           systemMaterial: this.appStyle.sheetMaterial(), showClose: true,
           onDisappear: (): void => { this.finishProviderMenu(); }
-        })
-        Column().bindSheet($$this.geoMenuShown, this.GeoActionSheet, {
+        }))
+        Column().bindSheet($$this.geoMenuShown, this.GeoActionSheet, adaptiveSheet({
           scrollSizeMode: ScrollSizeMode.CONTINUOUS,
           title: { title: this.geoMenuTarget?.id.toUpperCase() ?? '' },
-          height: SheetSize.FIT_CONTENT, preferType: SheetType.BOTTOM,
+          height: SheetSize.FIT_CONTENT,
           systemMaterial: this.appStyle.sheetMaterial(), showClose: true,
           onDisappear: (): void => { this.finishGeoMenu(); }
-        })
+        }))
       }
       .width('100%')
       .height('100%')

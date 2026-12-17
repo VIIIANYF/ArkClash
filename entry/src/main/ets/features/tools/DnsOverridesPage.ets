@@ -15,7 +15,7 @@ import { ListRow } from '../../components/ListRow';
 import { uiResourceText } from '../../components/ResourceText';
 import { PrimaryButton, SecondaryButton, SHEET_CARD_RADIUS, SheetTitleBar } from '../../components/SheetParts';
 import { HEADER_ACTION, HEADER_ICON_SIZE, PAGE_GUTTER } from '../../components/Theme';
-import { sheetKeyboardBottom, WindowInsets, windowInsets } from '../../components/WindowInsets';
+import { adaptiveSheet, sheetKeyboardBottom, WindowInsets, windowInsets } from '../../components/WindowInsets';
 import { DNS_OVERRIDE_SECTIONS, DnsFieldKind, DnsOverrideField, DnsOverrideSection } from './DnsOverrideFields';
 import { SettingsSection } from './SettingsSection';
 import { SymbolIcon } from '../../components/SymbolIcon';
@@ -1087,39 +1087,39 @@ export struct DnsOverridesPage {
       Stack() {
         this.Content()
         Column()
-          .bindSheet($$this.pickerShown, this.Picker, {
+          .bindSheet($$this.pickerShown, this.Picker, adaptiveSheet({
             scrollSizeMode: ScrollSizeMode.CONTINUOUS,
             title: { title: $r('app.string.dns_override_add') }, height: SheetSize.LARGE,
-            preferType: SheetType.BOTTOM, showClose: true, systemMaterial: this.appStyle.sheetMaterial(),
+            showClose: true, systemMaterial: this.appStyle.sheetMaterial(),
             onWillDismiss: (action: DismissSheetAction): void => { if (!this.saving) { action.dismiss(); } },
             onDisappear: (): void => this.openPendingEditor()
-          })
+          }))
         Column()
-          .bindSheet($$this.editorShown, this.Editor, {
+          .bindSheet($$this.editorShown, this.Editor, adaptiveSheet({
             scrollSizeMode: ScrollSizeMode.CONTINUOUS,
             height: this.field?.kind === 'list' || this.field?.kind === 'policy' ? SheetSize.LARGE : SheetSize.FIT_CONTENT,
-            preferType: SheetType.BOTTOM, showClose: false,
+            showClose: false,
             keyboardAvoidMode: this.field?.kind === 'text' || this.field?.kind === 'number' ?
               SheetKeyboardAvoidMode.NONE : SheetKeyboardAvoidMode.TRANSLATE_AND_RESIZE,
             systemMaterial: this.appStyle.sheetMaterial(),
             onWillDismiss: (action: DismissSheetAction): void => { if (!this.saving) { action.dismiss(); } }
-          })
+          }))
         Column()
-          .bindSheet($$this.serverSheetOpen, this.AddServerSheet, {
+          .bindSheet($$this.serverSheetOpen, this.AddServerSheet, adaptiveSheet({
             scrollSizeMode: ScrollSizeMode.CONTINUOUS,
-            height: SheetSize.FIT_CONTENT, preferType: SheetType.BOTTOM, showClose: false,
+            height: SheetSize.FIT_CONTENT, showClose: false,
             keyboardAvoidMode: SheetKeyboardAvoidMode.NONE,
             systemMaterial: this.appStyle.sheetMaterial(),
             backgroundColor: this.appStyle.palette.cardBackground
-          })
+          }))
         Column()
-          .bindSheet($$this.hostsSheetOpen, this.HostsSheet, {
+          .bindSheet($$this.hostsSheetOpen, this.HostsSheet, adaptiveSheet({
             scrollSizeMode: ScrollSizeMode.CONTINUOUS,
-            height: SheetSize.LARGE, preferType: SheetType.BOTTOM, showClose: false,
+            height: SheetSize.LARGE, showClose: false,
             keyboardAvoidMode: SheetKeyboardAvoidMode.RESIZE_ONLY,
             systemMaterial: this.appStyle.sheetMaterial(),
             backgroundColor: this.appStyle.palette.cardBackground
-          })
+          }))
       }
       .width('100%')
       .height('100%')

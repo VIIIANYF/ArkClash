@@ -42,6 +42,16 @@ export function observeWindowInsets(win: window.Window): () => void {
     });
   };
 
+  const onWindowSizeChange = (size: window.Size): void => {
+    if (detached) { return; }
+    // loadContent 之前系统就可能发尺寸事件，此时 getUIContext 会抛 1300002。
+    const info = win.getWindowDensityInfo();
+    const density = info.customDensity > 0 ? info.customDensity : info.systemDensity;
+    if (density > 0) { insets.resize(size.width / density, size.height / density); }
+  };
+  const readWindowSize = (): void => {
+    if (!detached) { onWindowSizeChange(win.getWindowProperties().windowRect); }
+  };
   const onAvoidAreaChange = (): void => { readAvoidAreas(); };
   const onWindowStatusChange = (): void => { readAvoidAreas(); };
   const onKeyboardHeightChange = (height: number): void => {
@@ -56,6 +66,13 @@ export function observeWindowInsets(win: window.Window): () => void {
     freeWindow = false;
   }
   applyFreeWindow(freeWindow);
+  try {
+    readWindowSize();
+    win.on('windowSizeChange', onWindowSizeChange);
+    win.on('systemDensityChange', readWindowSize);
+  } catch (e) {
+    hilog.warn(DOMAIN, TAG, 'window size unavailable: %{public}s', JSON.stringify(e));
+  }
 
   try {
     win.on('avoidAreaChange', onAvoidAreaChange);
@@ -83,5 +100,7 @@ export function observeWindowInsets(win: window.Window): () => void {
     try { win.off('freeWindowModeChange', applyFreeWindow); } catch (_e) {}
     try { win.off('windowStatusChange', onWindowStatusChange); } catch (_e) {}
     try { win.off('keyboardHeightChange', onKeyboardHeightChange); } catch (_e) {}
+    try { win.off('windowSizeChange', onWindowSizeChange); } catch (_e) {}
+    try { win.off('systemDensityChange', readWindowSize); } catch (_e) {}
   };
 }

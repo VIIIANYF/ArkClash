@@ -1,3 +1,4 @@
+import { adaptiveSheet } from '../../components/WindowInsets';
 import { bundleManager, common } from '@kit.AbilityKit';
 import { BusinessError, pasteboard } from '@kit.BasicServicesKit';
 import lazy { antifraudPicker } from '@kit.DeviceSecurityKit';
@@ -953,21 +954,19 @@ export struct AccessControlPage {
 
         // 多个 bindSheet 必须挂在独立节点上，避免同节点后一个覆盖前一个。
         Column()
-          .bindSheet($$this.importShown, this.ImportSheet, {
+          .bindSheet($$this.importShown, this.ImportSheet, adaptiveSheet({
             scrollSizeMode: ScrollSizeMode.CONTINUOUS,
             title: { title: $r('app.string.access_control_import') },
             height: SheetSize.FIT_CONTENT,
-            preferType: SheetType.BOTTOM,
             showClose: true,
             keyboardAvoidMode: SheetKeyboardAvoidMode.TRANSLATE_AND_RESIZE,
             systemMaterial: this.appStyle.sheetMaterial()
-          })
+          }))
         Column()
           // 继续编辑靠下滑或点遮罩，抽屉里只放「放弃 / 保存」。
-          .bindSheet($$this.leaveShown, this.LeaveSheet, {
+          .bindSheet($$this.leaveShown, this.LeaveSheet, adaptiveSheet({
             scrollSizeMode: ScrollSizeMode.CONTINUOUS,
             height: SheetSize.FIT_CONTENT,
-            preferType: SheetType.BOTTOM,
             showClose: false,
             systemMaterial: this.appStyle.sheetMaterial(),
             onWillDismiss: (action: DismissSheetAction): void => {
@@ -975,7 +974,7 @@ export struct AccessControlPage {
                 action.dismiss();
               }
             }
-          })
+          }))
       }
       .width('100%')
       .height('100%')

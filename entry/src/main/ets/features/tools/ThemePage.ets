@@ -1,3 +1,4 @@
+import { adaptiveSheet } from '../../components/WindowInsets';
 import { AppearanceColorStyle, appearanceHex } from '../../components/AppearancePalette';
 import {
   AppearanceGlass, AppearanceMode, AppearanceMotion, AppearanceSettings, AppearanceState, appAppearance
@@ -255,15 +256,14 @@ export struct ThemePage {
     .accessibilityText($r('app.string.theme_custom_color'))
     .accessibilitySelected(this.customSeed() !== 0)
     .onClick((): void => { this.customOpen = true; })
-    .bindSheet($$this.customOpen, this.CustomColorSheet, {
+    .bindSheet($$this.customOpen, this.CustomColorSheet, adaptiveSheet({
       scrollSizeMode: ScrollSizeMode.CONTINUOUS,
       height: SheetSize.FIT_CONTENT,
-      preferType: SheetType.BOTTOM,
       showClose: false,
       title: { title: $r('app.string.theme_custom_color') },
       systemMaterial: this.appStyle.sheetMaterial(),
       backgroundColor: this.appStyle.palette.pageBackground
-    })
+    }))
   }
 
   @Builder
@@ -479,15 +479,14 @@ export struct ThemePage {
         .padding({ left: PAGE_GUTTER, right: PAGE_GUTTER, top: 16, bottom: 32 })
         .width('100%')
         .constraintSize({ maxWidth: 640 })
-        .bindSheet($$this.iconsOpen, this.IconSetSheet, {
+        .bindSheet($$this.iconsOpen, this.IconSetSheet, adaptiveSheet({
           scrollSizeMode: ScrollSizeMode.CONTINUOUS,
           height: SheetSize.FIT_CONTENT,
-          preferType: SheetType.BOTTOM,
           showClose: false,
           title: { title: $r('app.string.theme_icon_set') },
           systemMaterial: this.appStyle.sheetMaterial(),
           backgroundColor: this.appStyle.palette.pageBackground
-        })
+        }))
 
       }
       .width('100%')
@@ -495,15 +494,14 @@ export struct ThemePage {
       .align(Alignment.Top)
       .scrollBar(BarState.Off)
       .clipContent(ContentClipMode.SAFE_AREA)
-      .bindSheet($$this.fontsOpen, this.FontSheet, {
+      .bindSheet($$this.fontsOpen, this.FontSheet, adaptiveSheet({
         scrollSizeMode: ScrollSizeMode.CONTINUOUS,
         height: SheetSize.LARGE,
-        preferType: SheetType.BOTTOM,
         showClose: true,
         title: { title: $r('app.string.theme_font') },
         systemMaterial: this.appStyle.sheetMaterial(),
         backgroundColor: this.appStyle.palette.pageBackground
-      })
+      }))
     }
   }
 }

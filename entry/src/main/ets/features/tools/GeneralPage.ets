@@ -1,3 +1,4 @@
+import { adaptiveSheet } from '../../components/WindowInsets';
 import { common } from '@kit.AbilityKit';
 import { util } from '@kit.ArkTS';
 import { AppUpdateState, appUpdateState } from '../../client/AppUpdate';
@@ -934,22 +935,22 @@ export struct GeneralPage {
         }.width('100%').height('100%').align(Alignment.Top).scrollBar(BarState.Off)
           .clipContent(ContentClipMode.SAFE_AREA)
         Column()
-          .bindSheet($$this.corePickerOpen, this.CoreOverridePicker, {
+          .bindSheet($$this.corePickerOpen, this.CoreOverridePicker, adaptiveSheet({
             scrollSizeMode: ScrollSizeMode.CONTINUOUS,
             height: SheetSize.FIT_CONTENT,
-            preferType: SheetType.BOTTOM, showClose: false, systemMaterial: this.appStyle.sheetMaterial(),
+            showClose: false, systemMaterial: this.appStyle.sheetMaterial(),
             onWillDismiss: (action: DismissSheetAction): void => { if (!this.isSaving) { action.dismiss(); } },
             onDisappear: (): void => this.openPendingCoreEditor()
-          })
+          }))
         Column()
-          .bindSheet($$this.editing, this.EditorSheet, {
+          .bindSheet($$this.editing, this.EditorSheet, adaptiveSheet({
             title: { title: this.editorTitle() },
             detents: [SheetSize.MEDIUM, SheetSize.LARGE], scrollSizeMode: ScrollSizeMode.CONTINUOUS,
             systemMaterial: this.appStyle.sheetMaterial(), showClose: true,
             onWillDismiss: (action: DismissSheetAction): void => {
               if (!this.isSaving) { action.dismiss(); this.closeEditor(); }
             }
-          })
+          }))
       }.width('100%').height('100%')
     }
   }

@@ -1,3 +1,4 @@
+import { adaptiveSheet } from '../../components/WindowInsets';
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
 import { AppGlyph } from '../../components/AppGlyph';
 import { ListSource } from '../../components/ListSource';
@@ -85,12 +86,12 @@ export struct RecordActionMenu {
 
   build() {
     Column()
-      .bindSheet($$this.menuState.shown, this.MenuContent, {
+      .bindSheet($$this.menuState.shown, this.MenuContent, adaptiveSheet({
         scrollSizeMode: ScrollSizeMode.CONTINUOUS,
-        height: this.menuState.optionCount * 56 + 180, preferType: SheetType.BOTTOM,
+        height: this.menuState.optionCount * 56 + 180,
         systemMaterial: this.appStyle.sheetMaterial(), showClose: false,
         onDisappear: (): void => { this.menuState.finish(); }
-      })
+      }))
   }
 }
 

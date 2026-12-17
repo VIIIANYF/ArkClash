@@ -12,6 +12,7 @@ export struct ListRow {
   @Param iconName: string = '';
   @Param iconColor: ResourceColor = $r('sys.color.icon_secondary');
   @Param title: ResourceStr = '';
+  @Param titleColor: ResourceColor = $r('sys.color.font_primary');
   @Param subtitle: ResourceStr = '';
   @Param value: ResourceStr = '';
   @Param valueDot: ResourceColor | undefined = undefined;
@@ -47,7 +48,7 @@ export struct ListRow {
           .fontSize(16)
           .lineHeight(22)
           .fontWeight(FontWeight.Medium)
-          .fontColor($r('sys.color.font_primary'))
+          .fontColor(this.titleColor)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .translate({ x: this.titleShiftX })

@@ -1,3 +1,4 @@
+import { adaptiveSheet } from '../../components/WindowInsets';
 import { ScrollControls } from '../../components/ScrollControls';
 import { common } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
@@ -707,35 +708,35 @@ export struct AddedRulesPage {
         this.Content()
         Column()
           // 规则编辑采用底部全屏大抽屉，预设列表同样用大尺寸；删除与对象动作表随内容自适应。
-          .bindSheet($$this.editShown, this.EditorSheet, {
+          .bindSheet($$this.editShown, this.EditorSheet, adaptiveSheet({
             scrollSizeMode: ScrollSizeMode.CONTINUOUS,
-            height: SheetSize.LARGE, preferType: SheetType.BOTTOM,
+            height: SheetSize.LARGE,
             keyboardAvoidMode: SheetKeyboardAvoidMode.TRANSLATE_AND_RESIZE,
             systemMaterial: this.appStyle.sheetMaterial(), showClose: false,
             onWillDismiss: (action: DismissSheetAction): void =>
               this.requestCloseEditor((): void => action.dismiss())
-          })
+          }))
         Column()
-          .bindSheet($$this.actionSheetShown, this.RuleActionSheet, {
+          .bindSheet($$this.actionSheetShown, this.RuleActionSheet, adaptiveSheet({
             scrollSizeMode: ScrollSizeMode.CONTINUOUS,
-            height: SheetSize.FIT_CONTENT, preferType: SheetType.BOTTOM,
+            height: SheetSize.FIT_CONTENT,
             systemMaterial: this.appStyle.sheetMaterial(), showClose: false,
             backgroundColor: this.appStyle.palette.pageBackground
-          })
+          }))
         Column()
-          .bindSheet($$this.presetsShown, this.PresetsSheet, {
+          .bindSheet($$this.presetsShown, this.PresetsSheet, adaptiveSheet({
             scrollSizeMode: ScrollSizeMode.CONTINUOUS,
-            height: SheetSize.LARGE, preferType: SheetType.BOTTOM,
+            height: SheetSize.LARGE,
             systemMaterial: this.appStyle.sheetMaterial(), showClose: false,
             onWillDismiss: (action: DismissSheetAction): void => { if (!this.saving) { action.dismiss(); } }
-          })
+          }))
         Column()
-          .bindSheet($$this.deleteShown, this.DeleteSheet, {
+          .bindSheet($$this.deleteShown, this.DeleteSheet, adaptiveSheet({
             scrollSizeMode: ScrollSizeMode.CONTINUOUS,
-            height: SheetSize.FIT_CONTENT, preferType: SheetType.BOTTOM,
+            height: SheetSize.FIT_CONTENT,
             systemMaterial: this.appStyle.sheetMaterial(), showClose: false,
             onWillDismiss: (action: DismissSheetAction): void => { if (!this.saving) { action.dismiss(); } }
-          })
+          }))
       }
       .width('100%').height('100%')
     }

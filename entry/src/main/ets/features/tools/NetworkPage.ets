@@ -9,7 +9,7 @@ import { ListRow } from '../../components/ListRow';
 import { ScrollDestination } from '../../components/ScrollDestination';
 import { PrimaryButton, SecondaryButton, SHEET_CARD_RADIUS, SheetTitleBar } from '../../components/SheetParts';
 import { PAGE_GUTTER } from '../../components/Theme';
-import { sheetKeyboardBottom, WindowInsets, windowInsets } from '../../components/WindowInsets';
+import { adaptiveSheet, sheetKeyboardBottom, WindowInsets, windowInsets } from '../../components/WindowInsets';
 import {
   MAX_ROUTE_ENTRIES, MAX_TUN_MTU, minTunMtu, TUN_STACKS, VpnNetworkSettings
 } from '../../shared/VpnNetwork';
@@ -405,15 +405,14 @@ export struct NetworkPage {
       .align(Alignment.Top)
       .clipContent(ContentClipMode.SAFE_AREA)
       .scrollBar(BarState.Off)
-      .bindSheet($$this.editing, this.Editor, {
+      .bindSheet($$this.editing, this.Editor, adaptiveSheet({
         scrollSizeMode: ScrollSizeMode.CONTINUOUS,
         height: SheetSize.FIT_CONTENT,
-        preferType: SheetType.BOTTOM,
         showClose: false,
         keyboardAvoidMode: this.editKind === NetworkEditor.Mtu ?
           SheetKeyboardAvoidMode.NONE : SheetKeyboardAvoidMode.TRANSLATE_AND_RESIZE,
         systemMaterial: this.appStyle.sheetMaterial()
-      })
+      }))
     }
   }
 }

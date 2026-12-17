@@ -16,7 +16,7 @@ import { Tag } from '../../components/Labels';
 import { uiResourceText } from '../../components/ResourceText';
 import { ScrollDestination } from '../../components/ScrollDestination';
 import { CARD_RADIUS, PAGE_GUTTER } from '../../components/Theme';
-import { sheetKeyboardBottom, WindowInsets, windowInsets } from '../../components/WindowInsets';
+import { adaptiveSheet, sheetKeyboardBottom, WindowInsets, windowInsets } from '../../components/WindowInsets';
 import {
   CoreCrashReport, flushEventLog, readCoreCrashes, readEventLog, redactAppEvent,
   redactDiagnosticLines, sanitizeDiagnosticText
@@ -1362,34 +1362,31 @@ export struct KernelResourcesPage {
       .scrollBar(BarState.Off)
         // 多个半模态分挂独立空节点，避免同节点后一个覆盖前一个。
         Column()
-          .bindSheet($$this.secretSheetOpen, this.SecretSheet, {
+          .bindSheet($$this.secretSheetOpen, this.SecretSheet, adaptiveSheet({
             scrollSizeMode: ScrollSizeMode.CONTINUOUS,
             height: SheetSize.FIT_CONTENT,
-            preferType: SheetType.BOTTOM,
             showClose: false,
             keyboardAvoidMode: SheetKeyboardAvoidMode.NONE,
             systemMaterial: this.appStyle.sheetMaterial(),
             backgroundColor: this.appStyle.palette.cardBackground
-          })
+          }))
         Column()
-          .bindSheet($$this.geoIntervalSheetOpen, this.GeoIntervalSheet, {
+          .bindSheet($$this.geoIntervalSheetOpen, this.GeoIntervalSheet, adaptiveSheet({
             scrollSizeMode: ScrollSizeMode.CONTINUOUS,
             height: SheetSize.FIT_CONTENT,
-            preferType: SheetType.BOTTOM,
             showClose: false,
             keyboardAvoidMode: SheetKeyboardAvoidMode.NONE,
             systemMaterial: this.appStyle.sheetMaterial(),
             backgroundColor: this.appStyle.palette.cardBackground
-          })
+          }))
         Column()
-          .bindSheet($$this.diagSheetOpen, this.DiagnosticSheet, {
+          .bindSheet($$this.diagSheetOpen, this.DiagnosticSheet, adaptiveSheet({
             scrollSizeMode: ScrollSizeMode.CONTINUOUS,
             height: SheetSize.FIT_CONTENT,
-            preferType: SheetType.BOTTOM,
             showClose: false,
             systemMaterial: this.appStyle.sheetMaterial(),
             backgroundColor: this.appStyle.palette.pageBackground
-          })
+          }))
       }
       .width('100%')
       .height('100%')

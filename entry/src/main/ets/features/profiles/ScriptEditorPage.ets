@@ -7,7 +7,7 @@ import { ScrollDestination } from '../../components/ScrollDestination';
 import { PrimaryButton, SecondaryButton, SheetTitleBar } from '../../components/SheetParts';
 import { SourceCodeEditor, SourceCodeEditorController } from '../../components/SourceCodeEditor';
 import { HEADER_GAP, PAGE_GUTTER } from '../../components/Theme';
-import { sheetKeyboardBottom, WindowInsets, windowInsets } from '../../components/WindowInsets';
+import { adaptiveSheet, sheetKeyboardBottom, WindowInsets, windowInsets } from '../../components/WindowInsets';
 import { ConfigScript, readConfigScripts, saveConfigScript, SCRIPT_TEMPLATE } from '../../shared/profiles/Scripts';
 import { configScriptError } from './ScriptMessages';
 
@@ -250,21 +250,21 @@ export struct ScriptEditorPage {
             }.width('100%').layoutWeight(1).justifyContent(FlexAlign.Center).padding(PAGE_GUTTER)
           }
         }.width('100%').height('100%')
-        .bindSheet($$this.nameShown, this.NameSheet(), {
+        .bindSheet($$this.nameShown, this.NameSheet(), adaptiveSheet({
           scrollSizeMode: ScrollSizeMode.CONTINUOUS, height: SheetSize.FIT_CONTENT,
-          preferType: SheetType.BOTTOM, showClose: false, keyboardAvoidMode: SheetKeyboardAvoidMode.NONE,
+          showClose: false, keyboardAvoidMode: SheetKeyboardAvoidMode.NONE,
           systemMaterial: this.appStyle.sheetMaterial(),
           onWillDismiss: (action: DismissSheetAction): void => { this.saveAfterName = false; action.dismiss(); },
           onDisappear: (): void => {
             if (this.saveAfterName && this.scriptName !== '') { this.saveAfterName = false; this.save(); }
           }
-        })
+        }))
       }.width('100%').height('100%')
-      .bindSheet($$this.closeShown, this.CloseSheet(), {
+      .bindSheet($$this.closeShown, this.CloseSheet(), adaptiveSheet({
         scrollSizeMode: ScrollSizeMode.CONTINUOUS, height: SheetSize.FIT_CONTENT,
-        preferType: SheetType.BOTTOM, showClose: false, systemMaterial: this.appStyle.sheetMaterial(),
+        showClose: false, systemMaterial: this.appStyle.sheetMaterial(),
         onDisappear: (): void => { if (this.saveAfterName) { this.saveAfterName = false; this.save(); } }
-      })
+      }))
     }
   }
 }

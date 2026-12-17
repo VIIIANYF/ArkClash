@@ -15,7 +15,7 @@ import { InlineExpand } from '../../components/InlineExpand';
 import { uiResourceText } from '../../components/ResourceText';
 import { ScrollDestination } from '../../components/ScrollDestination';
 import { CARD_RADIUS, PAGE_GUTTER } from '../../components/Theme';
-import { sheetKeyboardBottom, WindowInsets, windowInsets } from '../../components/WindowInsets';
+import { adaptiveSheet, sheetKeyboardBottom, WindowInsets, windowInsets } from '../../components/WindowInsets';
 import { defaultGeneralPorts, GeneralAuthentication, GeneralPorts, GeneralSettings } from '../../shared/GeneralSettings';
 import { SettingsSection } from './SettingsSection';
 import { SymbolIcon } from '../../components/SymbolIcon';
@@ -1004,16 +1004,15 @@ export struct LanSharingPage {
       .align(Alignment.Top)
       .clipContent(ContentClipMode.SAFE_AREA)
       .scrollBar(BarState.Off)
-      .bindSheet($$this.sheetOpen, this.SheetBody, {
+      .bindSheet($$this.sheetOpen, this.SheetBody, adaptiveSheet({
         scrollSizeMode: ScrollSizeMode.CONTINUOUS,
         height: SheetSize.FIT_CONTENT,
-        preferType: SheetType.BOTTOM,
         showClose: false,
         keyboardAvoidMode: SheetKeyboardAvoidMode.NONE,
         systemMaterial: this.appStyle.sheetMaterial(),
         backgroundColor: this.appStyle.palette.cardBackground,
         onDisappear: (): void => { this.sheetKind = 'none'; }
-      })
+      }))
     }
   }
 }

@@ -30,6 +30,7 @@ export struct TabPage {
   @Param menus: HdsNavigationMenuItemOptions[] = [];
   @Param topInset: number = 0; // 状态栏高度，vp
   @Param @Require scroller: Scroller;
+  @Param secondaryScroller: Scroller | undefined = undefined;
   @Param listMode: boolean = false;
   @Param listSpacing: number = SECTION_GAP;
   @Param listLanes: number = 1;
@@ -131,7 +132,7 @@ export struct TabPage {
         }
         .width('100%')
         .height('100%')
-        .padding({ left: PAGE_GUTTER, right: PAGE_GUTTER })
+        .padding({ left: this.gutter, right: this.gutter })
         .contentStartOffset(this.topInset + TAB_HEADER_HEIGHT)
         .contentEndOffset((this.appStyle.floating ? FLOATING_BAR_INSET : 16))
         .cachedCount(4)
@@ -179,7 +180,7 @@ export struct TabPage {
     .hideToolBar(true)
     .mode(NavigationMode.Stack)
     .backgroundColor(Color.Transparent)
-    .bindToScrollable([this.scroller])
+    .bindToScrollable(this.secondaryScroller === undefined ? [this.scroller] : [this.scroller, this.secondaryScroller])
   }
 }
 

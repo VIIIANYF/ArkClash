@@ -213,7 +213,7 @@ export struct ExpandFromRect {
     }
     .width('100%')
     .height('100%')
-    .onAreaChange((_old: Area, area: Area): void => {
+    .onSizeChange((_old: SizeOptions, area: SizeOptions): void => {
       const w = Number(area.width);
       const h = Number(area.height);
       if (w > 0 && h > 0) {
@@ -221,6 +221,9 @@ export struct ExpandFromRect {
         this.winH = h;
         if (!this.started && !this.closing) {
           this.expand();
+        } else if (!this.closing) {
+          this.frameW = w;
+          this.frameH = h;
         }
       }
     })

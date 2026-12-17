@@ -40,7 +40,7 @@ export struct HeaderSearch {
   @Local private focused: boolean = false;
   // 输入框出现时的对焦模糊，由 onAppear 里的 animateTo 收到 0。
   @Local private inputBlur: number = 0;
-  private dest: DestinationSearchState = destinationSearch;
+  @Param dest: DestinationSearchState = destinationSearch;
   @BuilderParam title: () => void = emptyHeaderTitle;
   @Param open: boolean = false;
   @Param query: string = '';
@@ -77,7 +77,7 @@ export struct HeaderSearch {
     this.dest.active = this.open;
   }
 
-  @Monitor('query')
+  @Monitor('query', 'dest')
   onQueryChanged(): void {
     this.syncDestination();
   }

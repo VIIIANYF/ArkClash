@@ -1,3 +1,4 @@
+import { adaptiveSheet } from '../../components/WindowInsets';
 import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
@@ -828,16 +829,15 @@ export struct BackupPage {
       }
       .width('100%').height('100%').align(Alignment.Top).scrollBar(BarState.Off)
       .clipContent(ContentClipMode.SAFE_AREA)
-      .bindSheet($$this.sheetVisible, this.Sheet, {
+      .bindSheet($$this.sheetVisible, this.Sheet, adaptiveSheet({
         scrollSizeMode: ScrollSizeMode.CONTINUOUS,
         height: SheetSize.FIT_CONTENT,
-        preferType: SheetType.BOTTOM,
         showClose: false,
         keyboardAvoidMode: this.prompt === 'account' ?
           SheetKeyboardAvoidMode.TRANSLATE_AND_RESIZE : SheetKeyboardAvoidMode.NONE,
         systemMaterial: this.appStyle.sheetMaterial(),
         onDisappear: (): void => this.sheetClosed()
-      })
+      }))
     }
   }
 }

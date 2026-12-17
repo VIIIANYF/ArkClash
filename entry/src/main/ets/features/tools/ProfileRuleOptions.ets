@@ -1,3 +1,4 @@
+import { adaptiveSheet } from '../../components/WindowInsets';
 import { common } from '@kit.AbilityKit';
 import { ADDED_RULE_TARGETS, AddedRule, AddedRuleExit, addedRuleText, namedExits, ProfileAddedRules,
   readScriptOutbounds, RuleOutbound, RuleOutbounds, validRuleTargetName } from '../../client/AddedRules';
@@ -273,7 +274,7 @@ export struct ProfileRuleOptions {
   build() {
     Column() {
       SettingsSection({ rows: (): void => this.Options() })
-      Column().bindSheet($$this.exitsShown, this.ExitSheet, {
+      Column().bindSheet($$this.exitsShown, this.ExitSheet, adaptiveSheet({
         scrollSizeMode: ScrollSizeMode.CONTINUOUS,
         title: { title: $r('app.string.added_rules_exits') }, height: SheetSize.LARGE,
         showClose: true, systemMaterial: this.appStyle.sheetMaterial(),
@@ -282,13 +283,13 @@ export struct ProfileRuleOptions {
           this.queuedExit = '';
           if (exit !== '') { this.pickTarget(exit); }
         }
-      })
-      Column().bindSheet($$this.targetShown, this.TargetSheet, {
+      }))
+      Column().bindSheet($$this.targetShown, this.TargetSheet, adaptiveSheet({
         scrollSizeMode: ScrollSizeMode.CONTINUOUS,
         title: { title: this.activeExit || $r('app.string.standard_match_target') }, height: SheetSize.LARGE,
         showClose: true, systemMaterial: this.appStyle.sheetMaterial()
-      })
-      Column().bindSheet($$this.globalsShown, this.GlobalSheet, {
+      }))
+      Column().bindSheet($$this.globalsShown, this.GlobalSheet, adaptiveSheet({
         scrollSizeMode: ScrollSizeMode.CONTINUOUS,
         title: { title: $r('app.string.standard_global_rules') }, height: SheetSize.LARGE,
         showClose: true, systemMaterial: this.appStyle.sheetMaterial(),
@@ -296,7 +297,7 @@ export struct ProfileRuleOptions {
         onDisappear: (): void => {
           if (this.openGlobalRules) { this.openGlobalRules = false; this.onGlobalRules(); }
         }
-      })
+      }))
     }.width('100%')
   }
 }

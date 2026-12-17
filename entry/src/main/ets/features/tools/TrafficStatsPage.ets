@@ -1,3 +1,4 @@
+import { adaptiveSheet } from '../../components/WindowInsets';
 import { common } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { i18n } from '@kit.LocalizationKit';
@@ -728,17 +729,16 @@ export struct TrafficStatsPage {
       .clipContent(ContentClipMode.SAFE_AREA)
       .edgeEffect(EdgeEffect.Spring)
       .scrollBar(BarState.Off)
-      .bindSheet($$this.actionShown, this.ActionSheetContent, {
+      .bindSheet($$this.actionShown, this.ActionSheetContent, adaptiveSheet({
         scrollSizeMode: ScrollSizeMode.CONTINUOUS,
         height: SheetSize.FIT_CONTENT,
-        preferType: SheetType.BOTTOM,
         systemMaterial: this.appStyle.sheetMaterial(),
         showClose: false,
         onDisappear: (): void => {
           this.actionDomain = '';
           this.actionApps = [];
         }
-      })
+      }))
     }
   }
 }

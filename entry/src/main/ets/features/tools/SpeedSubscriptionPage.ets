@@ -7,7 +7,7 @@ import { DestinationTitle } from '../../components/DestinationTitle';
 import { uiResourceText } from '../../components/ResourceText';
 import { ScrollDestination } from '../../components/ScrollDestination';
 import { PAGE_GUTTER } from '../../components/Theme';
-import { sheetKeyboardBottom, WindowInsets, windowInsets } from '../../components/WindowInsets';
+import { adaptiveSheet, sheetKeyboardBottom, WindowInsets, windowInsets } from '../../components/WindowInsets';
 import {
   compactGeneralCoreOverrides, DEFAULT_GENERAL_TEST_URL, GeneralCoreOverrides, GeneralSettings,
   generalTestUrl, validGeneralTestUrl, validGeneralUserAgent
@@ -472,16 +472,15 @@ export struct SpeedSubscriptionPage {
       .align(Alignment.Top)
       .clipContent(ContentClipMode.SAFE_AREA)
       .scrollBar(BarState.Off)
-      .bindSheet($$this.sheetOpen, this.SheetBody, {
+      .bindSheet($$this.sheetOpen, this.SheetBody, adaptiveSheet({
         scrollSizeMode: ScrollSizeMode.CONTINUOUS,
         height: SheetSize.FIT_CONTENT,
-        preferType: SheetType.BOTTOM,
         showClose: false,
         keyboardAvoidMode: SheetKeyboardAvoidMode.NONE,
         systemMaterial: this.appStyle.sheetMaterial(),
         backgroundColor: this.appStyle.palette.cardBackground,
         onDisappear: (): void => { this.sheetKind = 'none'; }
-      })
+      }))
     }
   }
 }

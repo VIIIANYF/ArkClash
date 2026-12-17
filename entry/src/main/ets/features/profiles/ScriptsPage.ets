@@ -1,3 +1,4 @@
+import { adaptiveSheet } from '../../components/WindowInsets';
 import { common } from '@kit.AbilityKit';
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
 import { DestinationTitle } from '../../components/DestinationTitle';
@@ -487,21 +488,21 @@ export struct ScriptsPage {
         this.Content()
         Column()
           // 两个抽屉的标题区由内容自己绘制，不用系统标题和关闭按钮，高度跟随内容。
-          .bindSheet($$this.urlShown, this.UrlSheet, {
+          .bindSheet($$this.urlShown, this.UrlSheet, adaptiveSheet({
             scrollSizeMode: ScrollSizeMode.CONTINUOUS,
-            height: SheetSize.FIT_CONTENT, preferType: SheetType.BOTTOM,
+            height: SheetSize.FIT_CONTENT,
             // 键盘弹起时整个抽屉抬到键盘上方并压缩高度，主按钮滚动可达，不被键盘挡住。
             keyboardAvoidMode: SheetKeyboardAvoidMode.TRANSLATE_AND_RESIZE,
             systemMaterial: this.appStyle.sheetMaterial(), showClose: false,
             onWillDismiss: (action: DismissSheetAction): void => this.requestCloseUrl((): void => action.dismiss())
-          })
+          }))
         Column()
-          .bindSheet($$this.deleteShown, this.DeleteSheet, {
+          .bindSheet($$this.deleteShown, this.DeleteSheet, adaptiveSheet({
             scrollSizeMode: ScrollSizeMode.CONTINUOUS,
-            height: SheetSize.FIT_CONTENT, preferType: SheetType.BOTTOM,
+            height: SheetSize.FIT_CONTENT,
             systemMaterial: this.appStyle.sheetMaterial(), showClose: false,
             onWillDismiss: (action: DismissSheetAction): void => { if (!this.busy) { action.dismiss(); } }
-          })
+          }))
       }
       .width('100%').height('100%')
     }

@@ -30,7 +30,7 @@
 
 ### 选项
 
-- 一律 `showClose: false`、不传 `title`，标题区由内容自己绘制；`preferType: SheetType.BOTTOM`，材质用 `appStyle.sheetMaterial()`。
+- 自绘标题区用 `showClose: false`，不传 `title`，材质用 `appStyle.sheetMaterial()`。用 `adaptiveSheet` 包住原生选项。窗口小于 600vp 时从底部打开，600–839vp 时居中，840vp 起普通抽屉跟随触点。编辑器、源码和运行时预览等长内容在宽屏居中。
 - 高度按内容量选：
   - 内容一屏以内（表单、确认）：`SheetSize.FIT_CONTENT`。根节点用不设高度的 `Scroll`，内容超出时自动滚动。
   - 列表超过一屏：`SheetSize.LARGE`，标题区固定在顶部、主按钮固定在底部，中间 `Scroll` 设 `layoutWeight(1)` 并开 `fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(16) })`。`FIT_CONTENT` 下 Column 没有主轴尺寸，`flexShrink` 不生效，做不出固定底栏。

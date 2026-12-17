@@ -1,3 +1,4 @@
+import { adaptiveSheet } from '../../components/WindowInsets';
 import { bundleManager, common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
 import { pasteboard } from '@kit.BasicServicesKit';
@@ -590,15 +591,14 @@ export struct AboutPage {
       .align(Alignment.Top)
       .clipContent(ContentClipMode.SAFE_AREA)
       .scrollBar(BarState.Off)
-      .bindSheet($$this.sheetOpen, this.SheetBody, {
+      .bindSheet($$this.sheetOpen, this.SheetBody, adaptiveSheet({
         scrollSizeMode: ScrollSizeMode.CONTINUOUS,
         height: this.sheetKind === 'oss' ? SheetSize.LARGE : SheetSize.FIT_CONTENT,
-        preferType: SheetType.BOTTOM,
         showClose: false,
         systemMaterial: this.appStyle.sheetMaterial(),
         backgroundColor: this.appStyle.palette.cardBackground,
         onDisappear: (): void => { this.sheetKind = 'none'; }
-      })
+      }))
     }
   }
 }

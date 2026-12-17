@@ -1,3 +1,4 @@
+import { adaptiveSheet } from '../../components/WindowInsets';
 import { ScrollControls } from '../../components/ScrollControls';
 import { common } from '@kit.AbilityKit';
 import { decodeProxyLinks, encodeProxyLinks, validateProxyDefinitions } from '../../client/LocalProxyCore';
@@ -552,25 +553,25 @@ export struct LocalProxiesPage {
               .layoutWeight(1)
           } else { this.Rows() }
         }
-        Column().bindSheet($$this.editShown, this.EditorSheet, {
+        Column().bindSheet($$this.editShown, this.EditorSheet, adaptiveSheet({
           scrollSizeMode: ScrollSizeMode.CONTINUOUS,
           title: { title: this.editorProxy === undefined ? $r('app.string.local_proxy_add') :
             $r('app.string.local_proxy_edit') }, height: SheetSize.LARGE, showClose: true,
           systemMaterial: this.appStyle.sheetMaterial(),
           onWillDismiss: (_action: DismissSheetAction): void => { this.editorDismiss++; }
-        })
-        Column().bindSheet($$this.deleteShown, this.DeleteSheet, {
+        }))
+        Column().bindSheet($$this.deleteShown, this.DeleteSheet, adaptiveSheet({
           scrollSizeMode: ScrollSizeMode.CONTINUOUS,
-          height: SheetSize.FIT_CONTENT, preferType: SheetType.BOTTOM, showClose: false,
+          height: SheetSize.FIT_CONTENT, showClose: false,
           systemMaterial: this.appStyle.sheetMaterial(),
           onWillDismiss: (action: DismissSheetAction): void => { if (!this.busy) { action.dismiss(); } }
-        })
-        Column().bindSheet($$this.linksShown, this.LinksSheet, {
+        }))
+        Column().bindSheet($$this.linksShown, this.LinksSheet, adaptiveSheet({
           scrollSizeMode: ScrollSizeMode.CONTINUOUS,
           title: { title: $r('app.string.local_proxy_quick_edit') }, height: SheetSize.LARGE, showClose: true,
           systemMaterial: this.appStyle.sheetMaterial(),
           onWillDismiss: (_action: DismissSheetAction): void => this.closeLinks()
-        })
+        }))
       }.width('100%').height('100%')
     }
   }

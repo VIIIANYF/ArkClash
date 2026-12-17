@@ -1,3 +1,4 @@
+import { adaptiveSheet } from '../../components/WindowInsets';
 import { common } from '@kit.AbilityKit';
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
 import { ListSource } from '../../components/ListSource';
@@ -848,8 +849,8 @@ export struct CustomProfileEditor {
         }
       }
     }.width('100%').height('100%')
-      .bindSheet($$this.choiceOpen, this.ChoicesSheet(), { scrollSizeMode: ScrollSizeMode.CONTINUOUS, title: { title: this.choiceTitle },
+      .bindSheet($$this.choiceOpen, this.ChoicesSheet(), adaptiveSheet({ scrollSizeMode: ScrollSizeMode.CONTINUOUS, title: { title: this.choiceTitle },
         height: SheetSize.LARGE, systemMaterial: this.style.sheetMaterial(), showClose: true,
-        onDisappear: (): void => this.choose() })
+        onDisappear: (): void => this.choose() }))
   }
 }

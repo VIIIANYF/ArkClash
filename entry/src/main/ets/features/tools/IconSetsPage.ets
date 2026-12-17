@@ -1,3 +1,4 @@
+import { adaptiveSheet } from '../../components/WindowInsets';
 import { ScrollControls } from '../../components/ScrollControls';
 import { common } from '@kit.AbilityKit';
 import { documentFileName, pickDocumentFile } from '../../client/DocumentPicker';
@@ -497,19 +498,19 @@ export struct IconSetsPage {
         } else {
           this.SetList()
         }
-        Column().bindSheet($$this.sheetShown, this.Sheet, {
+        Column().bindSheet($$this.sheetShown, this.Sheet, adaptiveSheet({
           scrollSizeMode: ScrollSizeMode.CONTINUOUS,
-          height: SheetSize.FIT_CONTENT, preferType: SheetType.BOTTOM, showClose: false,
+          height: SheetSize.FIT_CONTENT, showClose: false,
           keyboardAvoidMode: SheetKeyboardAvoidMode.TRANSLATE_AND_RESIZE,
           systemMaterial: this.appStyle.sheetMaterial(),
           onWillDismiss: (action: DismissSheetAction): void => this.close((): void => action.dismiss())
-        })
-        Column().bindSheet($$this.actionSheetShown, this.RowActionSheet, {
+        }))
+        Column().bindSheet($$this.actionSheetShown, this.RowActionSheet, adaptiveSheet({
           scrollSizeMode: ScrollSizeMode.CONTINUOUS,
-          height: SheetSize.FIT_CONTENT, preferType: SheetType.BOTTOM,
+          height: SheetSize.FIT_CONTENT,
           systemMaterial: this.appStyle.sheetMaterial(), showClose: false,
           backgroundColor: this.appStyle.palette.pageBackground
-        })
+        }))
       }.width('100%').height('100%')
     }
   }

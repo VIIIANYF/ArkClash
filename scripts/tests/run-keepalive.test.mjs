@@ -740,8 +740,43 @@ test('设备不支持画中画时连接后保持 failed', async () => {
   assert.equal(keep.running, false);
 });
 
+test('抽屉保留手机高度档位，宽窗让出导航区并区分操作表和长表单', () => {
+  const SheetType = { BOTTOM: 0, CENTER: 1 };
+  const SheetSize = { MEDIUM: 0, LARGE: 1, FIT_CONTENT: 2 };
+  const Placement = { Left: 0, Right: 1 };
+  const { WindowInsets, adaptiveSheet } = loadModule('../../entry/src/main/ets/components/WindowInsets.ets', {
+    '@kit.ArkUI': { AppStorageV2: { connect: () => layout } }
+  }, { SheetType, SheetSize, Placement });
+  const layout = new WindowInsets();
+  const menu = () => adaptiveSheet({ detents: [SheetSize.MEDIUM, SheetSize.LARGE] });
+  layout.resize(599, 800);
+  assert.deepEqual(menu(), { preferType: SheetType.BOTTOM, detents: [0, 1] });
+  layout.resize(600, 800);
+  assert.equal(menu().preferType, SheetType.CENTER);
+  assert.equal(menu().width, 480);
+  layout.resize(840, 800);
+  layout.touchX = 420;
+  assert.equal(menu().preferType, undefined);
+  assert.equal(menu().placement, Placement.Right);
+  assert.equal(menu().width, 372);
+  layout.touchX = 810;
+  assert.equal(menu().placement, Placement.Left);
+  assert.equal(menu().width, 440);
+  assert.equal(menu().height, 480);
+  layout.resize(1100, 420);
+  const editor = adaptiveSheet({ height: SheetSize.LARGE });
+  assert.equal(editor.preferType, SheetType.CENTER);
+  assert.equal(editor.width, 560);
+  assert.ok(editor.height < 420);
+  assert.equal(adaptiveSheet({ height: SheetSize.FIT_CONTENT }, true).height, SheetSize.FIT_CONTENT);
+});
+
 test('WindowInsets 在自由多窗与非自由多窗间切换沉浸式布局和避让区，销毁时注销监听', async () => {
-  const insets = { top: 0, bottom: 0, keyboard: 0 };
+  const { WindowInsets } = loadModule('../../entry/src/main/ets/components/WindowInsets.ets', { '@kit.ArkUI': {} });
+  const insets = new WindowInsets();
+  const areas = () => ({ top: insets.top, bottom: insets.bottom, keyboard: insets.keyboard });
+  let density = 2;
+  const rect = { width: 1199, height: 1600 };
   const handlers = new Map();
   const fullScreenCalls = [];
   const offCalls = [];
@@ -749,6 +784,9 @@ test('WindowInsets 在自由多窗与非自由多窗间切换沉浸式布局和�
   let avoidBottom = 84;
   const fakeWindow = {
     isInFreeWindowMode() { return false; },
+    getWindowProperties() { return { windowRect: rect }; },
+    getWindowDensityInfo() { return { customDensity: 0, systemDensity: density }; },
+    getUIContext() { throw new Error('loadContent 前没有 UIContext'); },
     getWindowAvoidArea(type) {
       return type === 0 ? { topRect: { height: avoidTop } } : { bottomRect: { height: avoidBottom } };
     },
@@ -764,7 +802,21 @@ test('WindowInsets 在自由多窗与非自由多窗间切换沉浸式布局和�
   const detach = observeWindowInsets(fakeWindow);
   await flushQueue();
   assert.deepEqual(fullScreenCalls, [true]);
-  assert.deepEqual(insets, { top: 120, bottom: 84, keyboard: 0 });
+  assert.deepEqual(areas(), { top: 120, bottom: 84, keyboard: 0 });
+  assert.deepEqual([insets.widthVp, insets.heightVp, insets.wide, insets.large], [599.5, 800, false, false]);
+  const resize = handlers.get('windowSizeChange');
+  const previous = [];
+  insets.beforeReflow = () => previous.push(insets.widthVp);
+  for (const [width, wide, large] of [[1200, true, false], [1679, true, false], [1680, true, true],
+    [0, true, true], [1300, true, false], [1199, false, false]]) {
+    rect.width = width;
+    resize(rect);
+    assert.deepEqual([insets.wide, insets.large], [wide, large]);
+  }
+  assert.deepEqual(previous, [599.5, 839.5, 840, 650]);
+  density = 1;
+  handlers.get('systemDensityChange')(density);
+  assert.equal(insets.large, true);
 
   handlers.get('keyboardHeightChange')(680);
   assert.equal(insets.keyboard, 680);
@@ -772,18 +824,21 @@ test('WindowInsets 在自由多窗与非自由多窗间切换沉浸式布局和�
   handlers.get('freeWindowModeChange')(true);
   await flushQueue();
   assert.deepEqual(fullScreenCalls, [true, false]);
-  assert.deepEqual(insets, { top: 0, bottom: 0, keyboard: 680 });
+  assert.deepEqual(areas(), { top: 0, bottom: 0, keyboard: 680 });
 
   avoidTop = 96;
   handlers.get('avoidAreaChange')();
-  assert.deepEqual(insets, { top: 0, bottom: 0, keyboard: 680 });
+  assert.deepEqual(areas(), { top: 0, bottom: 0, keyboard: 680 });
 
   handlers.get('freeWindowModeChange')(false);
   await flushQueue();
   assert.deepEqual(fullScreenCalls, [true, false, true]);
-  assert.deepEqual(insets, { top: 96, bottom: 84, keyboard: 680 });
+  assert.deepEqual(areas(), { top: 96, bottom: 84, keyboard: 680 });
 
   detach();
   assert.equal(insets.keyboard, 0);
-  assert.deepEqual(offCalls, ['avoidAreaChange', 'freeWindowModeChange', 'windowStatusChange', 'keyboardHeightChange']);
+  resize({ width: 320, height: 700 });
+  assert.equal(insets.widthVp, 1199);
+  assert.deepEqual(offCalls, ['avoidAreaChange', 'freeWindowModeChange', 'windowStatusChange', 'keyboardHeightChange',
+    'windowSizeChange', 'systemDensityChange']);
 });

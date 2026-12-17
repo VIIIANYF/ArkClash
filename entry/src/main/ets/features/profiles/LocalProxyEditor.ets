@@ -1,3 +1,4 @@
+import { adaptiveSheet } from '../../components/WindowInsets';
 import { common } from '@kit.AbilityKit';
 import { decodeProxyLinks, encodeProxyLinks, validateProxyDefinitions } from '../../client/LocalProxyCore';
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
@@ -584,31 +585,31 @@ export struct LocalProxyEditor {
         }.width('100%').height(50).padding({ left: PAGE_GUTTER, right: PAGE_GUTTER })
         Scroll() { this.Form() }.width('100%').layoutWeight(1).align(Alignment.Top)
       }.width('100%').height('100%')
-      Column().bindSheet($$this.optionsShown, this.OptionPicker, {
+      Column().bindSheet($$this.optionsShown, this.OptionPicker, adaptiveSheet({
         scrollSizeMode: ScrollSizeMode.CONTINUOUS,
         height: SheetSize.LARGE, title: { title: $r('app.string.local_proxy_add_option') }, showClose: true,
         systemMaterial: this.appStyle.sheetMaterial()
-      })
-      Column().bindSheet($$this.valuesShown, this.ValuesSheet, {
+      }))
+      Column().bindSheet($$this.valuesShown, this.ValuesSheet, adaptiveSheet({
         scrollSizeMode: ScrollSizeMode.CONTINUOUS,
         height: SheetSize.LARGE, title: { title: proxyFieldTitle(this.valuesField?.id ?? '') }, showClose: true,
         systemMaterial: this.appStyle.sheetMaterial(),
         onWillDismiss: (_action: DismissSheetAction): void => this.closeValues()
-      })
-      Column().bindSheet($$this.linksShown, this.LinkSheet, {
+      }))
+      Column().bindSheet($$this.linksShown, this.LinkSheet, adaptiveSheet({
         scrollSizeMode: ScrollSizeMode.CONTINUOUS,
         height: SheetSize.LARGE, title: { title: $r('app.string.local_proxy_quick_edit') }, showClose: true,
         systemMaterial: this.appStyle.sheetMaterial(),
         onWillDismiss: (_action: DismissSheetAction): void => this.closeLink()
-      })
-      Column().bindSheet(this.decision !== '', this.DecisionSheet, {
+      }))
+      Column().bindSheet(this.decision !== '', this.DecisionSheet, adaptiveSheet({
         scrollSizeMode: ScrollSizeMode.CONTINUOUS,
-        height: SheetSize.FIT_CONTENT, preferType: SheetType.BOTTOM, showClose: false,
+        height: SheetSize.FIT_CONTENT, showClose: false,
         systemMaterial: this.appStyle.sheetMaterial(),
         onWillDismiss: (action: DismissSheetAction): void => {
           if (!this.busy) { this.decision = ''; action.dismiss(); }
         }
-      })
+      }))
     }.width('100%').height('100%')
   }
 }

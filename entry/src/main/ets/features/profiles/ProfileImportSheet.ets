@@ -1,3 +1,4 @@
+import { adaptiveSheet } from '../../components/WindowInsets';
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
 import { HEADER_ACTION, HEADER_ICON_SIZE, PAGE_GUTTER } from '../../components/Theme';
 import { errorString } from '../../shared/profiles/Errors';
@@ -167,7 +168,7 @@ export struct ProfileImportSheet {
     }
     .height('100%')
     .width('100%')
-    .bindSheet($$this.resultShown, this.BatchResults(), { scrollSizeMode: ScrollSizeMode.CONTINUOUS, title: { title: $r('app.string.profile_import_batch') },
-      preferType: SheetType.BOTTOM, height: SheetSize.LARGE, systemMaterial: this.appStyle.sheetMaterial(), showClose: true })
+    .bindSheet($$this.resultShown, this.BatchResults(), adaptiveSheet({ scrollSizeMode: ScrollSizeMode.CONTINUOUS, title: { title: $r('app.string.profile_import_batch') },
+      height: SheetSize.LARGE, systemMaterial: this.appStyle.sheetMaterial(), showClose: true }))
   }
 }

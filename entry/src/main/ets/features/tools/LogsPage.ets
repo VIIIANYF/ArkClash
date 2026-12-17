@@ -1,3 +1,4 @@
+import { adaptiveSheet } from '../../components/WindowInsets';
 import { common } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { Connection, connection } from '../../client/Connection';
@@ -1022,32 +1023,30 @@ export struct LogsPage {
         .width('100%')
 
         RecordActionMenu({ menuState: this.menuState })
-        Column().bindSheet($$this.exportShown, this.ExportSheetContent, {
+        Column().bindSheet($$this.exportShown, this.ExportSheetContent, adaptiveSheet({
           scrollSizeMode: ScrollSizeMode.CONTINUOUS,
           height: SheetSize.FIT_CONTENT,
-          preferType: SheetType.BOTTOM,
           showClose: false,
           systemMaterial: this.appStyle.sheetMaterial(),
           backgroundColor: this.appStyle.palette.pageBackground,
           onWillAppear: (): void => { this.exportOpen = true; },
           onDisappear: (): void => { this.finishExportSheet(); }
-        })
-        Column().bindSheet($$this.actionsShown, this.ActionSheetContent, {
+        }))
+        Column().bindSheet($$this.actionsShown, this.ActionSheetContent, adaptiveSheet({
           scrollSizeMode: ScrollSizeMode.CONTINUOUS,
           height: SheetSize.FIT_CONTENT,
-          preferType: SheetType.BOTTOM,
           systemMaterial: this.appStyle.sheetMaterial(),
           showClose: false,
           onWillAppear: (): void => { this.actionOpen = true; },
           onDisappear: (): void => { this.actionOpen = false; this.actionRow = undefined; }
-        })
-        Column().bindSheet($$this.detailsShown, this.DetailSheet, {
+        }))
+        Column().bindSheet($$this.detailsShown, this.DetailSheet, adaptiveSheet({
           title: { title: $r('app.string.logs_detail') },
           detents: [SheetSize.MEDIUM, SheetSize.LARGE], scrollSizeMode: ScrollSizeMode.CONTINUOUS,
           systemMaterial: this.appStyle.sheetMaterial(), showClose: true,
           onWillAppear: (): void => { this.detailOpen = true; },
           onDisappear: (): void => this.closeDetails()
-        })
+        }))
       }
     }
   }

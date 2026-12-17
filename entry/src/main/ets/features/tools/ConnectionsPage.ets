@@ -1,3 +1,4 @@
+import { adaptiveSheet } from '../../components/WindowInsets';
 import { ScrollControls } from '../../components/ScrollControls';
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
 import { accessibility } from '@kit.AccessibilityKit';
@@ -651,24 +652,22 @@ export struct ConnectionsPage {
         }
         .layoutWeight(1)
         .width('100%')
-        Column().bindSheet($$this.detailsShown, this.DetailSheet, {
+        Column().bindSheet($$this.detailsShown, this.DetailSheet, adaptiveSheet({
           scrollSizeMode: ScrollSizeMode.CONTINUOUS,
           height: SheetSize.FIT_CONTENT,
-          preferType: SheetType.BOTTOM,
           systemMaterial: this.appStyle.sheetMaterial(),
           showClose: false,
           onWillAppear: (): void => { this.detailOpen = true; },
           onDisappear: (): void => { this.detailOpen = false; this.store.select(''); }
-        })
-        Column().bindSheet($$this.actionsShown, this.ActionSheetContent, {
+        }))
+        Column().bindSheet($$this.actionsShown, this.ActionSheetContent, adaptiveSheet({
           scrollSizeMode: ScrollSizeMode.CONTINUOUS,
           height: SheetSize.FIT_CONTENT,
-          preferType: SheetType.BOTTOM,
           systemMaterial: this.appStyle.sheetMaterial(),
           showClose: false,
           onWillAppear: (): void => { this.actionOpen = true; },
           onDisappear: (): void => { this.actionOpen = false; this.actionRecord = undefined; }
-        })
+        }))
       }
     }
   }

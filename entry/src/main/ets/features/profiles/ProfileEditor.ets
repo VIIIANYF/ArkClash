@@ -1,3 +1,4 @@
+import { adaptiveSheet } from '../../components/WindowInsets';
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
 import { UIContext } from '@kit.ArkUI';
 import { formatDateTime } from '../../components/Format';
@@ -424,13 +425,12 @@ export struct ProfileEditor {
         .enabled(!this.draft.saving)
         .padding({ left: PAGE_GUTTER, right: PAGE_GUTTER, top: 24, bottom: 16 })
         .width('100%')
-        .bindSheet($$this.sourceShown, this.SourceEditor(), {
+        .bindSheet($$this.sourceShown, this.SourceEditor(), adaptiveSheet({
           scrollSizeMode: ScrollSizeMode.CONTINUOUS,
-          preferType: SheetType.BOTTOM,
           height: SheetSize.LARGE, systemMaterial: this.appStyle.sheetMaterial(), showClose: false,
           keyboardAvoidMode: SheetKeyboardAvoidMode.TRANSLATE_AND_RESIZE,
           onWillDismiss: (action: DismissSheetAction): void => this.closeSource((): void => action.dismiss())
-        })
+        }))
       }
       .layoutWeight(1).width('100%').scrollBar(BarState.Off)
       .align(Alignment.TopStart)

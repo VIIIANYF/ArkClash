@@ -1,3 +1,4 @@
+import { adaptiveSheet } from '../../components/WindowInsets';
 import { accessibility } from '@kit.AccessibilityKit';
 import { common } from '@kit.AbilityKit';
 import { url } from '@kit.ArkTS';
@@ -685,14 +686,13 @@ export struct RuleSetsPage {
       .backgroundColor(this.appStyle.palette.cardBackground)
       .borderRadius(20)
       .onClick((): void => { this.openSourceEditor(); })
-      .bindSheet($$this.sourceEditorShown, this.SourceEditorSheet(), {
+      .bindSheet($$this.sourceEditorShown, this.SourceEditorSheet(), adaptiveSheet({
         scrollSizeMode: ScrollSizeMode.CONTINUOUS,
-        preferType: SheetType.BOTTOM,
         height: SheetSize.LARGE,
         systemMaterial: this.appStyle.sheetMaterial(),
         showClose: false,
         keyboardAvoidMode: SheetKeyboardAvoidMode.TRANSLATE_AND_RESIZE
-      })
+      }))
     } else if (this.sheetMode === 'delete') {
       Text($r('app.string.rule_set_delete', this.selected.name)).fontColor($r('sys.color.font_secondary'))
     }
@@ -873,29 +873,28 @@ export struct RuleSetsPage {
           .clipContent(ContentClipMode.SAFE_AREA)
           .padding({ left: PAGE_GUTTER, right: PAGE_GUTTER })
         }
-        Column().bindSheet($$this.previewShown, this.PreviewSheet(), {
+        Column().bindSheet($$this.previewShown, this.PreviewSheet(), adaptiveSheet({
           scrollSizeMode: ScrollSizeMode.CONTINUOUS,
-          preferType: SheetType.BOTTOM,
           height: SheetSize.LARGE,
           systemMaterial: this.appStyle.sheetMaterial(),
           showClose: false,
           keyboardAvoidMode: SheetKeyboardAvoidMode.TRANSLATE_AND_RESIZE,
           onDisappear: (): void => { this.sourceText = ''; }
-        })
-        Column().bindSheet($$this.sheetShown, this.SheetBody, {
+        }))
+        Column().bindSheet($$this.sheetShown, this.SheetBody, adaptiveSheet({
           scrollSizeMode: ScrollSizeMode.CONTINUOUS,
           height: this.sheetMode === 'delete' ? SheetSize.FIT_CONTENT : SheetSize.LARGE,
-          preferType: SheetType.BOTTOM, showClose: false,
+          showClose: false,
           keyboardAvoidMode: SheetKeyboardAvoidMode.TRANSLATE_AND_RESIZE,
           systemMaterial: this.appStyle.sheetMaterial(),
           onWillDismiss: (action: DismissSheetAction): void => this.closeSheet((): void => action.dismiss())
-        })
-        Column().bindSheet($$this.actionSheetShown, this.RowActionSheet, {
+        }))
+        Column().bindSheet($$this.actionSheetShown, this.RowActionSheet, adaptiveSheet({
           scrollSizeMode: ScrollSizeMode.CONTINUOUS,
-          height: SheetSize.FIT_CONTENT, preferType: SheetType.BOTTOM,
+          height: SheetSize.FIT_CONTENT,
           systemMaterial: this.appStyle.sheetMaterial(), showClose: false,
           backgroundColor: this.appStyle.palette.pageBackground
-        })
+        }))
       }.width('100%').height('100%')
     }
   }
