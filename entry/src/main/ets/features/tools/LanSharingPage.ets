@@ -6,7 +6,7 @@ import { ControllerSocket } from '../../client/ControllerSocket';
 import {
   DiagnosticConnection, DiagnosticConnectionsFrame, DiagnosticRuntime, createConnectionsStream
 } from '../../client/Diagnostics';
-import { GeneralSettingsState, generalSettingsState } from '../../client/GeneralSettings';
+import { cloneGeneralSettings, GeneralSettingsState, generalSettingsState } from '../../client/GeneralSettings';
 import { lanNetwork } from '../../client/LanAddress';
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
 import { DestinationTitle } from '../../components/DestinationTitle';
@@ -63,23 +63,10 @@ function cloneGeneralForLan(source: GeneralSettings): GeneralSettings {
       password: source.authentication.password
     };
   }
-  return {
-    revision: source.revision,
-    ports: ports,
-    authentication: auth,
-    controllerSecret: source.controllerSecret,
-    controllerFromProfile: source.controllerFromProfile,
-    userAgent: source.userAgent,
-    userAgents: source.userAgents !== undefined ? source.userAgents.slice() : undefined,
-    appendSystemDns: source.appendSystemDns,
-    hosts: source.hosts,
-    delayTimeout: source.delayTimeout,
-    closeConnections: source.closeConnections,
-    logLevel: source.logLevel,
-    captureLogs: source.captureLogs,
-    redactLogs: source.redactLogs,
-    coreOverrides: source.coreOverrides
-  };
+  const draft = cloneGeneralSettings(source);
+  draft.ports = ports;
+  draft.authentication = auth;
+  return draft;
 }
 
 // 局域网共享页：展示本机局域网代理地址、端口、认证开关及实时接入的其他设备。

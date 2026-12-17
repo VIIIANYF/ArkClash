@@ -23,6 +23,7 @@ import { serveCommands, VpnCommandError } from './Commands';
 import { installGeoData } from './GeoData';
 import { KernelDownloader } from './KernelDownloader';
 import { emitUpdated } from './ProfileCommands';
+import { ProxyHealthAlert, ProxyHealthSignal } from './ProxyHealthAlert';
 import { readTunnelState, TunnelMonitor } from './TunnelMonitor';
 
 const DOMAIN = 0x0A11;
@@ -130,6 +131,7 @@ export default class ClashVpnAbility extends VpnExtensionAbility {
   private nativeInitialized: boolean = false;
   private vpnCreated: boolean = false;
   private tunnelMonitor?: TunnelMonitor;
+  private proxyAlert: ProxyHealthAlert = new ProxyHealthAlert();
   private nextTunnelRecoveryAt: number = 0;
   private tunnelStartedAt: number = 0;
   // create 拒绝也必须尝试 destroy，不能把没有 fd 当作平台已释放的证据。
@@ -267,6 +269,7 @@ export default class ClashVpnAbility extends VpnExtensionAbility {
 
   private invalidateHost(): void {
     this.stopped = true;
+    this.proxyAlert.stop();
     this.stopTunnelMonitor();
     ++this.generation;
     clearTimeout(this.prefetchTimer);
@@ -523,6 +526,14 @@ export default class ClashVpnAbility extends VpnExtensionAbility {
   }
 
   private async handleVpnCommand(name: string, body: string): Promise<Object> {
+    if (name === 'proxy-health') {
+      const signal = JSON.parse(body) as ProxyHealthSignal;
+      if (!this.stopped && signal.bootId === this.bootId) {
+        this.proxyAlert.update(this.context, signal);
+      }
+      const reply: Record<string, boolean> = {};
+      return reply;
+    }
     if (name === 'stalled') {
       // 仅由当前内核的内部命令桥发送。立即应答，不能让内核等着自己被拆除。
       const fault = JSON.parse(body) as TunFault;

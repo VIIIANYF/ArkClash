@@ -2,7 +2,7 @@ import { common } from '@kit.AbilityKit';
 import { util } from '@kit.ArkTS';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { Connection, connection } from '../../client/Connection';
-import { GeneralSettingsState, generalSettingsState } from '../../client/GeneralSettings';
+import { cloneGeneralSettings, GeneralSettingsState, generalSettingsState } from '../../client/GeneralSettings';
 import {
   diagnosticHeader, DiagnosticState, exportDiagnostics, fetchDiagnosticLogSnapshot, LogRecord, redactLogRecord
 } from '../../client/Logs';
@@ -52,35 +52,6 @@ const KERNEL_RESOURCES_OWNER = 'kernel_resources';
 
 function randomControllerSecret(): string {
   return util.generateRandomUUID(true).replace(/-/g, '').slice(0, 16);
-}
-
-function cloneGeneralForKernel(source: GeneralSettings): GeneralSettings {
-  let overrides: GeneralCoreOverrides | undefined = undefined;
-  if (source.coreOverrides !== undefined) {
-    overrides = {};
-    if (source.coreOverrides.testUrl !== undefined) { overrides.testUrl = source.coreOverrides.testUrl; }
-    if (source.coreOverrides.unifiedDelay !== undefined) { overrides.unifiedDelay = source.coreOverrides.unifiedDelay; }
-    if (source.coreOverrides.tcpConcurrent !== undefined) { overrides.tcpConcurrent = source.coreOverrides.tcpConcurrent; }
-    if (source.coreOverrides.ipv6 !== undefined) { overrides.ipv6 = source.coreOverrides.ipv6; }
-    if (source.coreOverrides.geodataLoader !== undefined) { overrides.geodataLoader = source.coreOverrides.geodataLoader; }
-  }
-  return {
-    revision: source.revision,
-    ports: source.ports,
-    authentication: source.authentication,
-    controllerSecret: source.controllerSecret,
-    controllerFromProfile: source.controllerFromProfile,
-    userAgent: source.userAgent,
-    userAgents: source.userAgents !== undefined ? source.userAgents.slice() : undefined,
-    appendSystemDns: source.appendSystemDns,
-    hosts: source.hosts,
-    delayTimeout: source.delayTimeout,
-    closeConnections: source.closeConnections,
-    logLevel: source.logLevel,
-    captureLogs: source.captureLogs,
-    redactLogs: source.redactLogs,
-    coreOverrides: overrides
-  };
 }
 
 // 内核与资源整合页：统一呈现内核参数、外部控制器、Geo 数据展开管理、集合摘要与诊断导出/运行事件入口。
@@ -236,7 +207,7 @@ export struct KernelResourcesPage {
     }
     this.saving = true;
     try {
-      const draft = cloneGeneralForKernel(this.general.saved);
+      const draft = cloneGeneralSettings(this.general.saved);
       update(draft);
       draft.coreOverrides = compactGeneralCoreOverrides(draft.coreOverrides);
       await this.general.save(this.context(), draft);

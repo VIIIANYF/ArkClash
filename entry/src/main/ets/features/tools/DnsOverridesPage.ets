@@ -4,7 +4,7 @@ import {
   DnsOverrideSettings, DnsOverrideValue, DnsPolicyRow, dnsPolicyText, emptyDnsOverrides, isDnsOverrideEnabled,
   parseDnsPolicyText, readDnsOverrides, saveDnsOverrides
 } from '../../client/DnsOverrides';
-import { GeneralSettingsState, generalSettingsState } from '../../client/GeneralSettings';
+import { cloneGeneralSettings, GeneralSettingsState, generalSettingsState } from '../../client/GeneralSettings';
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
 import { CapsuleSeg, CapsuleSegOption } from '../../components/CapsuleSeg';
 import { DestinationTitle } from '../../components/DestinationTitle';
@@ -16,7 +16,6 @@ import { uiResourceText } from '../../components/ResourceText';
 import { PrimaryButton, SecondaryButton, SHEET_CARD_RADIUS, SheetTitleBar } from '../../components/SheetParts';
 import { HEADER_ACTION, HEADER_ICON_SIZE, PAGE_GUTTER } from '../../components/Theme';
 import { sheetKeyboardBottom, WindowInsets, windowInsets } from '../../components/WindowInsets';
-import { GeneralSettings } from '../../shared/GeneralSettings';
 import { DNS_OVERRIDE_SECTIONS, DnsFieldKind, DnsOverrideField, DnsOverrideSection } from './DnsOverrideFields';
 import { SettingsSection } from './SettingsSection';
 import { SymbolIcon } from '../../components/SymbolIcon';
@@ -58,26 +57,6 @@ function parseHostsText(raw: string): Record<string, string[]> | null {
     count++;
   }
   return count === 0 ? null : hosts;
-}
-
-function cloneGeneralForDns(source: GeneralSettings): GeneralSettings {
-  return {
-    revision: source.revision,
-    ports: source.ports,
-    authentication: source.authentication,
-    controllerSecret: source.controllerSecret,
-    controllerFromProfile: source.controllerFromProfile,
-    userAgent: source.userAgent,
-    userAgents: source.userAgents !== undefined ? source.userAgents.slice() : undefined,
-    appendSystemDns: source.appendSystemDns,
-    hosts: source.hosts,
-    delayTimeout: source.delayTimeout,
-    closeConnections: source.closeConnections,
-    logLevel: source.logLevel,
-    captureLogs: source.captureLogs,
-    redactLogs: source.redactLogs,
-    coreOverrides: source.coreOverrides
-  };
 }
 
 const SHEET_NESTED_SCROLL: NestedScrollOptions = {
@@ -346,7 +325,7 @@ export struct DnsOverridesPage {
     this.saving = true;
     try {
       const parsed = parseHostsText(this.hostsDraft);
-      const draft = cloneGeneralForDns(this.general.saved);
+      const draft = cloneGeneralSettings(this.general.saved);
       draft.hosts = parsed;
       await this.general.save(this.context(), draft);
       this.hostsSheetOpen = false;
@@ -364,7 +343,7 @@ export struct DnsOverridesPage {
     }
     this.saving = true;
     try {
-      const draft = cloneGeneralForDns(this.general.saved);
+      const draft = cloneGeneralSettings(this.general.saved);
       draft.appendSystemDns = isOn;
       await this.general.save(this.context(), draft);
     } catch (_error) {

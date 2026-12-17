@@ -156,6 +156,7 @@ func (e *Engine) publishRuntimeLocked() {
 		DelayTimeout:    e.current.General.DelayTimeout,
 	}
 	e.view.Store(view)
+	e.syncProxyHealthLocked(&next)
 	ctrl.Emit(struct {
 		Type   string          `json:"type"`
 		Status *StatusResponse `json:"status"`

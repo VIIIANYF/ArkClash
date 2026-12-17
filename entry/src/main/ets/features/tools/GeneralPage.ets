@@ -2,7 +2,7 @@ import { common } from '@kit.AbilityKit';
 import { util } from '@kit.ArkTS';
 import { AppUpdateState, appUpdateState } from '../../client/AppUpdate';
 import { getAllowLan } from '../../client/Controller';
-import { GeneralSettingsState, generalSettingsState } from '../../client/GeneralSettings';
+import { cloneGeneralSettings, GeneralSettingsState, generalSettingsState } from '../../client/GeneralSettings';
 import { Connection, connection } from '../../client/Connection';
 import { appAppearance, AppearanceState } from '../../components/AppearanceState';
 import { DestinationTitle } from '../../components/DestinationTitle';
@@ -188,16 +188,7 @@ export struct GeneralPage {
   }
 
   private draft(): GeneralSettings {
-    const saved = this.settings.saved;
-    const overrides = compactGeneralCoreOverrides(cloneCoreOverrides(saved.coreOverrides));
-    return {
-      revision: saved.revision, ports: saved.ports, authentication: saved.authentication,
-      controllerSecret: saved.controllerSecret, controllerFromProfile: saved.controllerFromProfile,
-      userAgent: saved.userAgent, userAgents: saved.userAgents,
-      appendSystemDns: saved.appendSystemDns, hosts: saved.hosts,
-      delayTimeout: saved.delayTimeout, closeConnections: saved.closeConnections, logLevel: saved.logLevel,
-      captureLogs: saved.captureLogs, redactLogs: saved.redactLogs, coreOverrides: overrides
-    };
+    return cloneGeneralSettings(this.settings.saved);
   }
 
   private hasCoreOverride(key: CoreOverrideKey): boolean {

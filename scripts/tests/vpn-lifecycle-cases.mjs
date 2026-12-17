@@ -209,11 +209,21 @@ function fixture(t, { empty = false, historicalIntent = 'stopped' } = {}) {
     }
   };
   const context = { filesDir, applicationInfo: { name: 'fixture.application' },
+    resourceManager: { getStringByNameSync: name => name },
     getApplicationContext: () => applicationContext };
   const bindings = new Map([
-    ['@kit.AbilityKit', { appManager: {}, AbilityConstant: { MemoryLevel: {
+    ['@kit.AbilityKit', { appManager: {}, wantAgent: {
+      OperationType: { START_ABILITY: 1 }, WantAgentFlags: { UPDATE_PRESENT_FLAG: 1 },
+      async getWantAgent(options) { return options; }
+    }, AbilityConstant: { MemoryLevel: {
       MEMORY_LEVEL_LOW: 1, MEMORY_LEVEL_CRITICAL: 2, MEMORY_LEVEL_BACKGROUND_LOW: 5, MEMORY_LEVEL_BACKGROUND_CRITICAL: 6
     } } }],
+    ['@kit.NotificationKit', { notificationManager: {
+      SlotType: { SERVICE_INFORMATION: 2 }, ContentType: { NOTIFICATION_CONTENT_BASIC_TEXT: 0 },
+      async isNotificationEnabled() { return true; },
+      async publish(request) { await invoke('notification.publish', [request]); },
+      async cancel(id) { await invoke('notification.cancel', [id]); }
+    } }],
     ['@kit.BasicServicesKit', {}],
     ['@kit.IPCKit', { rpc: { RemoteObject: class { constructor(descriptor) { this.descriptor = descriptor; } } } }],
     ['@kit.ArkTS', { process: { pid: 20, ProcessManager: class { exit(code) { calls.push({ name: 'exit', args: [code] }); } } },
@@ -387,6 +397,34 @@ test('VPN宿主预热不创建系统VPN，历史连接意图也不自动接管',
 });
 
 const drainNetwork = () => new Promise(resolve => setImmediate(resolve));
+
+test('节点异常提醒丢弃旧宿主和乱序消息，发布期间恢复只撤回本条通知', async t => {
+  const f = fixture(t);
+  await f.warm();
+  await connect(f);
+  const notify = (sequence, unavailable, bootId = f.snapshot().bootId) =>
+    f.command('vpn/proxy-health', { bootId, sequence, unavailable }).result;
+  await notify(8, true, 'old');
+  await notify(2, false);
+  await notify(1, true);
+  await drainNetwork();
+  assert.equal(f.count('notification.publish'), 0);
+  const gate = f.hold('notification.publish');
+  assert.equal((await notify(3, true)).status, 200);
+  const [request] = await gate.entered;
+  assert.equal(request.content.normal.title, 'proxy_alert_title');
+  assert.equal(request.content.normal.text, 'proxy_alert_text');
+  assert.equal(request.wantAgent.wants[0].action, 'arkclash.action.VIEW_PROXIES');
+  await notify(3, true);
+  await notify(4, false);
+  assert.equal(f.count('notification.cancel'), 0);
+  gate.release();
+  await drainNetwork();
+  assert.equal(f.count('notification.publish'), 1);
+  assert.equal(f.count('notification.cancel'), 1);
+  assert.equal(f.calls.find(call => call.name === 'notification.cancel').args[0], request.id);
+  assertConnected(f);
+});
 
 async function loseTunnel(f) {
   await drainNetwork();
