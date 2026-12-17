@@ -75,7 +75,8 @@ export class PressRippleState {
     }
     if (event.type === TouchType.Down && point !== undefined && this.width > 0 && this.height > 0) {
       this.pressed = true;
-      const radius = Math.hypot(Math.max(point.x, this.width - point.x), Math.max(point.y, this.height - point.y));
+      // 径向渐变从 0.7 开始羽化到透明，按 0.7 放大半径才能让实色区真正铺满行角，避免左右两端留白。
+      const radius = Math.hypot(Math.max(point.x, this.width - point.x), Math.max(point.y, this.height - point.y)) / 0.7;
       // 零时长事务中断上次反馈；扩散与淡出交给渲染侧，不占用逐帧回调。
       context.animateToImmediately({ duration: 0 }, (): void => {
         UIUtils.applySync((): void => {
@@ -106,7 +107,7 @@ export class PressRippleState {
     }
     this.pressed = false;
     context.animateTo({
-      duration: cancelled ? 80 : 250, delay: 0, curve: Curve.EaseOut,
+      duration: cancelled ? 80 : 250, delay: cancelled ? 0 : 80, curve: Curve.EaseOut,
       expectedFrameRateRange: INTERACTIVE_FRAME_RATE
     }, (): void => {
       UIUtils.applySync((): void => { this.inkOpacity = 0; });
