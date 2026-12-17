@@ -206,6 +206,40 @@ async function toolsCase(run) {
   finally { await h.cleanup(); }
 }
 
+async function contributorLayoutCase(run) {
+  const h = createToolsHarness({ '@kit.ArkTS': {} });
+  try { run(h.load('features/tools/ContributorLayout.ets')); }
+  finally { await h.cleanup(); }
+}
+
+test('贡献者合影第八人起用最右一席显示余数，贡献最多的人仍在中央', () => contributorLayoutCase(({ ContributorPhoto }) => {
+  const people = Array.from({ length: 8 }, (_, i) => ({ key: `${i}`, codeCount: i, issueCount: i === 0 ? 9 : 0 }));
+  const full = new ContributorPhoto(people.slice(0, 7));
+  assert.equal(full.extraCount, 0);
+  assert.deepEqual(full.items.map(item => item.person.key), ['2', '4', '6', '0', '5', '3', '1']);
+  const overflow = new ContributorPhoto(people);
+  assert.deepEqual(overflow.items.map(item => item.person.key), ['3', '5', '7', '0', '6', '4']);
+  assert.equal(overflow.extraCount, 2);
+  const sizes = [...overflow.items.map(item => item.size), overflow.outerSize];
+  assert.deepEqual(sizes, sizes.slice().reverse());
+  assert.equal(overflow.width, full.width);
+  assert.equal(people[1].key, '1');
+}));
+
+test('贡献回顾在横屏和矮自由窗口避开标题及头像条，折回手机沿用原画布', () => contributorLayoutCase(({ ReplayLayout }) => {
+  for (const [w, hgt] of [[712, 798], [1137, 711], [736, 1120], [760, 524]]) {
+    const layout = new ReplayLayout(w, hgt, true, 36, 24);
+    const iconRadius = 150 * layout.unit;
+    assert.ok(layout.centerY - iconRadius > layout.headerTop + 80);
+    assert.ok(layout.centerY + iconRadius < hgt - layout.controlsBottom - 186);
+    assert.ok(390 * layout.unit <= w - 48);
+  }
+  const phone = new ReplayLayout(390, 844, false, 36, 24);
+  assert.equal(phone.centerY, 388);
+  assert.equal(phone.unit, 1);
+  assert.equal(phone.controlsBottom, 32);
+}));
+
 export function toolConnection(id, options = {}) {
   return { id, start: '2026-01-01T00:00:00.000000001Z',
   chains: ['Exit', 'Main'], providerChains: [], rule: 'Domain', rulePayload: 'example',

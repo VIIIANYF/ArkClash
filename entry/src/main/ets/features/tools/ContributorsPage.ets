@@ -7,6 +7,7 @@ import { PAGE_GUTTER } from '../../components/Theme';
 import { ExpandFromRect, ExpandRect, componentRect } from '../../components/ExpandFromRect';
 import { ContributorAvatar } from './ContributorAvatar';
 import { contributorAvatars } from './ContributorAvatars';
+import { ContributorPhoto, ContributorPhotoItem, FAN_OVERLAP } from './ContributorLayout';
 import { ContributorReplay } from './ContributorReplay';
 import {
   ContributorPerson, ContributorsBundle, buildContributorPeople, contributorTotals, loadContributors
@@ -23,15 +24,6 @@ const TAB_OPTIONS: CapsuleSegOption[] = [
 
 const CARD_ID = 'contributor_entry_card';
 const CARD_BIG_RADIUS = 28;
-const FAN_SIZES: number[] = [64, 50, 42, 34];
-const FAN_MAX = 7;
-
-interface FanItem {
-  person: ContributorPerson;
-  size: number;
-  big: boolean;
-  order: number;
-}
 
 // 贡献者页：顶部是「合影」入口卡（点开从卡片原位展开成回顾），下面按提交代码 / 反馈问题分栏的名单。
 @ComponentV2
@@ -48,6 +40,8 @@ export struct ContributorsPage {
     issues: []
   };
   @Local private people: ContributorPerson[] = [];
+  @Local private photoWidth: number = 0;
+  private coverSource: string = CARD_ID;
   @Local private selectedTab: number = 0;
   @Local private coverOpen: boolean = false;
   @Local private coverClosing: boolean = false;
@@ -81,17 +75,14 @@ export struct ContributorsPage {
       code ? b.codeCount - a.codeCount : b.issueCount - a.issueCount);
   }
 
-  // 合影：贡献最多的站中间，向两边依次变小。
-  private fanItems(): FanItem[] {
-    const ranked = this.people.slice().sort((a: ContributorPerson, b: ContributorPerson): number =>
-      (b.codeCount + b.issueCount) - (a.codeCount + a.issueCount)).slice(0, FAN_MAX);
-    const items: FanItem[] = [];
-    ranked.forEach((person: ContributorPerson, rank: number): void => {
-      const offset = rank === 0 ? 0 : (rank % 2 === 1 ? -Math.ceil(rank / 2) : rank / 2);
-      const size = FAN_SIZES[Math.min(FAN_SIZES.length - 1, Math.abs(offset))];
-      items.push({ person: person, size: size, big: rank === 0, order: offset });
-    });
-    return items.sort((a: FanItem, b: FanItem): number => a.order - b.order);
+  @Computed
+  get photo(): ContributorPhoto {
+    return new ContributorPhoto(this.people);
+  }
+
+  @Computed
+  get photoScale(): number {
+    return this.photoWidth > 0 && this.photoWidth < this.photo.width ? this.photoWidth / this.photo.width : 1;
   }
 
   private openFrom(id: string, radius: number, ghost: boolean): void {
@@ -102,6 +93,7 @@ export struct ContributorsPage {
     if (rect === undefined) {
       return;
     }
+    this.coverSource = id;
     this.coverRect = rect;
     this.coverGhost = ghost;
     this.coverClosing = false;
@@ -110,6 +102,8 @@ export struct ContributorsPage {
 
   private requestClose(): void {
     if (this.coverOpen && !this.coverClosing) {
+      // 折叠或分屏后，原卡片可能已从右栏移到全屏。
+      this.coverRect = componentRect(this.getUIContext(), this.coverSource, this.coverRect.radius) ?? this.coverRect;
       this.coverClosing = true;
     }
   }
@@ -123,36 +117,40 @@ export struct ContributorsPage {
   EntryCardBody() {
     Column() {
       Row() {
-        ForEach(this.fanItems(), (item: FanItem, index: number) => {
+        ForEach(this.photo.items, (item: ContributorPhotoItem, index: number) => {
           ContributorAvatar({
             name: item.person.name,
             login: item.person.login,
             tint: item.person.color,
-            avatarSize: item.size,
-            ringWidth: 3,
+            avatarSize: item.size * this.photoScale,
+            ringWidth: 3 * this.photoScale,
             ringColor: this.appStyle.palette.cardBackground
           })
-            .margin({ left: index === 0 ? 0 : -10 })
+            .margin({ left: index === 0 ? 0 : -FAN_OVERLAP * this.photoScale })
             .zIndex(10 - Math.abs(item.order))
-        }, (item: FanItem): string => item.person.key)
-        if (this.people.length > FAN_MAX) {
-          Text($r('app.string.contributors_more_count', this.people.length - FAN_MAX))
+        }, (item: ContributorPhotoItem): string => item.person.key)
+        if (this.photo.extraCount > 0) {
+          Text($r('app.string.contributors_more_count', this.photo.extraCount))
             .fontFamily(this.appStyle.fontFamily)
-            .fontSize(13)
+            .fontSize(13 * this.photoScale)
             .fontWeight(600)
             .fontColor($r('sys.color.font_secondary'))
-            .width(38)
-            .height(38)
+            .width(this.photo.outerSize * this.photoScale)
+            .height(this.photo.outerSize * this.photoScale)
             .textAlign(TextAlign.Center)
-            .borderRadius(19)
+            .borderRadius(this.photo.outerSize * this.photoScale / 2)
             .backgroundColor($r('sys.color.comp_background_tertiary'))
-            .margin({ left: -10 })
+            .margin({ left: -FAN_OVERLAP * this.photoScale })
+            .zIndex(10 + this.photo.items[0].order)
         }
       }
       .width('100%')
       .height(76)
       .justifyContent(FlexAlign.Center)
       .alignItems(VerticalAlign.Center)
+      .onSizeChange((_previous: SizeOptions, next: SizeOptions): void => {
+        this.photoWidth = Number(next.width);
+      })
 
       Text(this.people.length === 1 ?
         $r('app.string.contributors_solo_title') : $r('app.string.contributors_thank_title', this.people.length))

@@ -2,10 +2,11 @@ import { common2D, drawing } from '@kit.ArkGraphics2D';
 import { LengthMetricsUnit } from '@kit.ArkUI';
 import { image } from '@kit.ImageKit';
 import {
-  CENTER_Y_RATIO, DESIGN_WIDTH, FLY_MS, ICON_SCALE, REGION_COLORS, REGION_TINT, ReplayModel, ReplayPerson, ReplayTile,
+  FLY_MS, ICON_SCALE, REGION_COLORS, REGION_TINT, ReplayModel, ReplayPerson, ReplayTile,
   TILE_FLIGHT_MS
 } from './ContributorReplayModel';
 import { contributorInitial } from './ContributorsData';
+import { ReplayLayout } from './ContributorLayout';
 
 const TAU = Math.PI * 2;
 // 单个方块预合成图的边长与透明留边（px）：留边配合 SrcRectConstraint.FAST 避免纹理采样渗色。
@@ -152,6 +153,7 @@ export class ReplayScene {
   private width: number = 0;
   private height: number = 0;
   private unit: number = 1;
+  private stageCenterY: number = 0;
   private density: number = 1;
   private fontFamily: string = '';
   private clock: number = 0;
@@ -837,13 +839,11 @@ export class ReplayScene {
     this.sourceAvatars = [];
   }
 
-  resize(width: number, height: number, density: number = this.density): void {
-    if (width <= 0 || height <= 0) {
-      return;
-    }
-    this.width = width;
-    this.height = height;
-    this.unit = width / DESIGN_WIDTH;
+  resize(layout: ReplayLayout, density: number): void {
+    this.width = layout.width;
+    this.height = layout.height;
+    this.unit = layout.unit;
+    this.stageCenterY = layout.centerY;
     if (density > 0) {
       this.density = density;
     }
@@ -1080,7 +1080,7 @@ export class ReplayScene {
   }
 
   private iconCenterY(): number {
-    return this.height * CENTER_Y_RATIO - 100 * this.unit * this.camera;
+    return this.stageCenterY - 100 * this.unit * this.camera;
   }
 
   private viewUnit(): number {
