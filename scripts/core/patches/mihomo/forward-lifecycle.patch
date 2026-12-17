@@ -356,13 +356,16 @@
  func handleSocket(inbound, outbound net.Conn) {
 --- /dev/null
 +++ b/tunnel/arkclash_forwarding.go
-@@ -0,0 +1,203 @@
+@@ -0,0 +1,235 @@
 +package tunnel
 +
 +import (
 +	"context"
 +	"errors"
++	"io"
 +	"net"
++	"os"
++	"strings"
 +	"sync"
 +
 +	N "github.com/metacubex/mihomo/common/net"
@@ -474,8 +477,37 @@
 +	}
 +}
 +
++func arkClashIgnoreForwardingCloseError(err error) bool {
++	if err == nil {
++		return true
++	}
++	if joined, ok := err.(interface{ Unwrap() []error }); ok {
++		subs := joined.Unwrap()
++		if len(subs) == 0 {
++			return true
++		}
++		for _, sub := range subs {
++			if !arkClashIgnoreForwardingCloseError(sub) {
++				return false
++			}
++		}
++		return true
++	}
++	if errors.Is(err, net.ErrClosed) || errors.Is(err, os.ErrClosed) || errors.Is(err, io.ErrClosedPipe) {
++		return true
++	}
++	// quic-go 的 SendStream.Close 对已取消流返回普通文本错误，实际已标记完成并释放流。
++	if strings.HasPrefix(err.Error(), "close called for canceled stream ") {
++		return true
++	}
++	if unwrapped := errors.Unwrap(err); unwrapped != nil {
++		return arkClashIgnoreForwardingCloseError(unwrapped)
++	}
++	return false
++}
++
 +func (g *arkClashForwardingGeneration) recordError(err error) {
-+	if g == nil || err == nil || errors.Is(err, net.ErrClosed) {
++	if g == nil || arkClashIgnoreForwardingCloseError(err) {
 +		return
 +	}
 +	g.mu.Lock()

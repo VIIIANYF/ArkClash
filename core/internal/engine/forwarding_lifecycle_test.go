@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/netip"
+	"os"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -337,6 +339,72 @@ func TestForwardingCompletedCloseErrorAllowsReloadAndReconnect(t *testing.T) {
 	}
 	defer client.Close()
 	forwardingAwait(t, entered, "new connection did not reach the upstream proxy after reconnect")
+}
+
+func TestForwardingDetachIgnoresBenignClosedAndCanceledStreamErrors(t *testing.T) {
+	benign := []struct {
+		name string
+		err  error
+	}{
+		{"canceled-stream", fmt.Errorf("close called for canceled stream %d", 264)},
+		{"joined-canceled-and-closed", errors.Join(
+			fmt.Errorf("close called for canceled stream %d", 808),
+			fmt.Errorf("close called for canceled stream %d", 804),
+			os.ErrClosed,
+			io.ErrClosedPipe,
+		)},
+		{"wrapped-canceled-stream", fmt.Errorf("hysteria2: %w", fmt.Errorf("close called for canceled stream %d", 96))},
+	}
+	for _, tc := range benign {
+		t.Run(tc.name, func(t *testing.T) {
+			socksPort, entered, _ := forwardingBlockedSocks(t)
+			forwardingCoreFixture(t, socksPort)
+			inbound, peer := net.Pipe()
+			defer peer.Close()
+			go tunnel.Tunnel.HandleTCPConn(&forwardingCloseErrorConn{Conn: inbound, err: tc.err}, &C.Metadata{
+				NetWork: C.TCP, DstIP: netip.MustParseAddr("127.0.0.1"), DstPort: uint16(socksPort),
+			})
+			if err := peer.SetWriteDeadline(time.Now().Add(2 * time.Second)); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := peer.Write([]byte{5, 1, 0}); err != nil {
+				t.Fatal(err)
+			}
+			forwardingAwait(t, entered, "connection was not forwarding before detach")
+			if err := detachTun(); err != nil {
+				t.Fatalf("detach failed on benign close error %v: %v", tc.err, err)
+			}
+			if eng.cleanupFailure != nil {
+				t.Fatalf("benign close error latched cleanupFailure: %v", eng.cleanupFailure)
+			}
+		})
+	}
+
+	t.Run("mixed-real-error-still-reported", func(t *testing.T) {
+		t.Cleanup(tunnel.ArkClashResumeForwarding)
+		realErr := errors.New("real stream teardown failure")
+		socksPort, entered, _ := forwardingBlockedSocks(t)
+		forwardingCoreFixture(t, socksPort)
+		inbound, peer := net.Pipe()
+		defer peer.Close()
+		go tunnel.Tunnel.HandleTCPConn(&forwardingCloseErrorConn{
+			Conn: inbound,
+			err:  errors.Join(fmt.Errorf("close called for canceled stream %d", 12), realErr),
+		}, &C.Metadata{
+			NetWork: C.TCP, DstIP: netip.MustParseAddr("127.0.0.1"), DstPort: uint16(socksPort),
+		})
+		if err := peer.SetWriteDeadline(time.Now().Add(2 * time.Second)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := peer.Write([]byte{5, 1, 0}); err != nil {
+			t.Fatal(err)
+		}
+		forwardingAwait(t, entered, "connection was not forwarding before detach")
+		err := detachTun()
+		if !errors.Is(err, realErr) {
+			t.Fatalf("detach did not preserve real close error: got=%v want=%v", err, realErr)
+		}
+	})
 }
 
 func TestLifecycleReloadCancelsOldConfigurationURLTest(t *testing.T) {
