@@ -1,7 +1,7 @@
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
 import { formatUpdatedAgo } from '../../components/Format';
 import {
-  HEADER_MENU_FONT, HEADER_MENU_RADIUS, HEADER_MENU_WIDTH, headerMenuOptions
+  contextMenuOptions, HEADER_MENU_FONT, HEADER_MENU_RADIUS, HEADER_MENU_WIDTH, InlineMoreButton
 } from '../../components/HeaderMenu';
 import { sectionTransition, SHEET_CARD_RADIUS, SHEET_ROW_HEIGHT, SHEET_TEXT_INSET,
   SHEET_TILE_SIZE } from '../../components/SheetParts';
@@ -28,6 +28,18 @@ export struct ScriptRow {
   @Event onUrl: () => void = (): void => {};
   @Event onSync: () => void = (): void => {};
   @Event onDelete: () => void = (): void => {};
+  private pendingDelete: boolean = false;
+
+  aboutToRecycle(): void {
+    this.pendingDelete = false;
+  }
+
+  private flushPendingDelete(): void {
+    if (this.pendingDelete) {
+      this.pendingDelete = false;
+      this.onDelete();
+    }
+  }
 
   private remote(): boolean {
     return this.item.url !== '';
@@ -51,7 +63,7 @@ export struct ScriptRow {
         MenuItem({ content: $r('app.string.action_delete'),
           startIcon: menuIcon($r('sys.symbol.trash'), true) })
           .contentFontColor($r('app.color.status_error'))
-          .onClick((): void => this.onDelete())
+          .onClick((): void => { this.pendingDelete = true; })
       }
     }
     .font(HEADER_MENU_FONT)
@@ -110,14 +122,12 @@ export struct ScriptRow {
           .accessibilityText($r('app.string.profile_sort'))
           .transition(sectionTransition(this.motion))
       } else {
-        Button({ type: ButtonType.Circle, buttonStyle: ButtonStyleMode.TEXTUAL }) {
-          SymbolIcon({ symbol: $r('sys.symbol.ellipsis_circle'), iconSize: 20, iconColor: $r('sys.color.font_secondary') })
-        }
-        .width(40)
-        .height(40)
-        .accessibilityText($r('app.string.action_more'))
-        .bindMenu(this.RowActions, headerMenuOptions(this.motion))
-        .transition(sectionTransition(this.motion))
+        InlineMoreButton({
+          menu: (): void => this.RowActions(),
+          motionEnabled: this.motion,
+          onMenuDisappear: (): void => this.flushPendingDelete()
+        })
+          .transition(sectionTransition(this.motion))
       }
     }
     .width(40)
@@ -136,7 +146,9 @@ export struct ScriptRow {
         .borderRadius(0)
         .padding(0)
         .hitTestBehavior(this.sorting || this.updating ? HitTestMode.None : HitTestMode.Default)
-        .bindContextMenu(this.RowActions, ResponseType.LongPress)
+        .bindContextMenu(this.RowActions, ResponseType.LongPress, contextMenuOptions(this.motion, {
+          onDisappear: (): void => this.flushPendingDelete()
+        }, SHEET_CARD_RADIUS))
         .onClick((): void => this.onEdit())
         this.Accessory()
       }

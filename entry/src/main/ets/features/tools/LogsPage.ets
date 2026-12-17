@@ -110,6 +110,7 @@ export struct LogsPage {
   private actionOpen: boolean = false;
   private exportOpen: boolean = false;
   private pendingExportRedact: boolean | undefined = undefined;
+  private pendingMenuAction: 'export' | 'clear' | undefined = undefined;
   private followingBeforeDetail: boolean = false;
   private readonly rows: KeyedListSource<LogListRow> = new KeyedListSource<LogListRow>();
 
@@ -347,6 +348,7 @@ export struct LogsPage {
     this.actionRow = undefined;
     this.exportShown = false;
     this.pendingExportRedact = undefined;
+    this.pendingMenuAction = undefined;
   }
 
   private stop(): void {
@@ -603,6 +605,7 @@ export struct LogsPage {
       return;
     }
     this.pendingExportRedact = undefined;
+    this.pendingMenuAction = undefined;
     this.exportShown = true;
   }
 
@@ -610,6 +613,7 @@ export struct LogsPage {
     this.exportOpen = false;
     const redact = this.pendingExportRedact;
     this.pendingExportRedact = undefined;
+    this.pendingMenuAction = undefined;
     if (redact !== undefined) {
       this.saveFile(redact);
     }
@@ -838,7 +842,7 @@ export struct LogsPage {
         startIcon: menuIcon($r('sys.symbol.arrow_down_to_line'))
       })
         .enabled(!this.isExporting)
-        .onClick((): void => { this.openExportMenu(); })
+        .onClick((): void => { this.pendingMenuAction = 'export'; })
       MenuItemGroup() {
         MenuItem({
           content: $r('app.string.logs_clear'),
@@ -846,7 +850,7 @@ export struct LogsPage {
         })
           .contentFontColor($r('app.color.status_error'))
           .enabled(this.canClear)
-          .onClick((): void => { this.clearCoreLogs(); })
+          .onClick((): void => { this.pendingMenuAction = 'clear'; })
       }
     }
     .font(HEADER_MENU_FONT)
@@ -862,7 +866,16 @@ export struct LogsPage {
         menu: (): void => this.MoreMenu(),
         label: $r('app.string.diagnostics_more'),
         inspectorId: 'logs-more',
-        motionEnabled: !this.reduceMotion
+        motionEnabled: !this.reduceMotion,
+        onMenuDisappear: (): void => {
+          const action = this.pendingMenuAction;
+          this.pendingMenuAction = undefined;
+          if (action === 'export') {
+            this.openExportMenu();
+          } else if (action === 'clear') {
+            this.clearCoreLogs();
+          }
+        }
       })
     }
     .height('100%')

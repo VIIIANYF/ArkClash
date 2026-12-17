@@ -3,6 +3,7 @@ import { AppearanceState, appAppearance } from '../../components/AppearanceState
 import { UIContext } from '@kit.ArkUI';
 import { formatDateTime } from '../../components/Format';
 import { HEADER_ACTION, HEADER_ICON_SIZE, PAGE_GUTTER } from '../../components/Theme';
+import { contextMenuOptions } from '../../components/HeaderMenu';
 import { errorString } from '../../shared/profiles/Errors';
 import { describeError } from './ProfileErrors';
 import { ProfileDraft } from './ProfileDraft';
@@ -420,7 +421,7 @@ export struct ProfileEditor {
           .backgroundColor(this.appStyle.palette.cardBackground).borderRadius(24)
           .enabled(!this.loadingSource)
           .onClick((): void => { this.openSource(); })
-          .bindContextMenu(this.FileMenu(), ResponseType.LongPress)
+          .bindContextMenu(this.FileMenu(), ResponseType.LongPress, contextMenuOptions(undefined, undefined, 24))
         }
         .enabled(!this.draft.saving)
         .padding({ left: PAGE_GUTTER, right: PAGE_GUTTER, top: 24, bottom: 16 })

@@ -9,7 +9,7 @@ import { ObjectActionSheet, SheetActionItem, SheetObjectHeader } from '../../com
 import { DestinationTitle } from '../../components/DestinationTitle';
 import {
   HEADER_MENU_FONT, HEADER_MENU_RADIUS, headerMenuSubMode, HEADER_MENU_WIDTH, HEADER_SUB_MENU_WIDTH,
-  HeaderMoreButton, headerMenuCheckMark
+  confirmDialogTransition, HeaderMoreButton, headerMenuCheckMark
 } from '../../components/HeaderMenu';
 import { HeaderSearch } from '../../components/HeaderSearch';
 import { ScrollDestination } from '../../components/ScrollDestination';
@@ -53,6 +53,7 @@ export struct ConnectionsPage {
   private detailOpen: boolean = false;
   private actionOpen: boolean = false;
   private confirmationOpen: boolean = false;
+  private pendingConfirmKind: 'closeAll' | 'clearRecent' | undefined = undefined;
   private runtimeBoot: string = '';
   private runtimeRevision: number = 0;
   private runtimeReady: boolean = false;
@@ -264,6 +265,7 @@ export struct ConnectionsPage {
       alignment: DialogAlignment.Bottom,
       offset: { dx: 0, dy: -16 },
       cornerRadius: 32,
+      transition: confirmDialogTransition(!this.reduceMotion),
       autoCancel: true,
       buttons: [
         { value: $r('app.string.diagnostics_cancel'), fontColor: this.appStyle.palette.brand, action: (): void => {} },
@@ -450,7 +452,7 @@ export struct ConnectionsPage {
           })
             .contentFontColor($r('app.color.status_error'))
             .enabled(this.store.canAct)
-            .onClick((): void => { this.openConfirm('closeAll'); })
+            .onClick((): void => { this.pendingConfirmKind = 'closeAll'; })
         } else {
           MenuItem({
             content: $r('app.string.records_clear_requests'),
@@ -458,7 +460,7 @@ export struct ConnectionsPage {
           })
             .contentFontColor($r('app.color.status_error'))
             .enabled(this.store.canClearRecent)
-            .onClick((): void => { this.openConfirm('clearRecent'); })
+            .onClick((): void => { this.pendingConfirmKind = 'clearRecent'; })
         }
       }
     }
@@ -495,7 +497,14 @@ export struct ConnectionsPage {
         menu: (): void => this.MoreMenu(),
         label: $r('app.string.diagnostics_more'),
         busy: this.store.actionPending,
-        motionEnabled: !this.reduceMotion
+        motionEnabled: !this.reduceMotion,
+        onMenuDisappear: (): void => {
+          const kind = this.pendingConfirmKind;
+          this.pendingConfirmKind = undefined;
+          if (kind !== undefined) {
+            this.openConfirm(kind);
+          }
+        }
       })
     }
     .height('100%')

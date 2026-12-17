@@ -1,6 +1,6 @@
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
 import {
-  HEADER_MENU_FONT, HEADER_MENU_RADIUS, headerMenuSubMode, HEADER_MENU_WIDTH, HEADER_SUB_MENU_WIDTH
+  contextMenuOptions, HEADER_MENU_FONT, HEADER_MENU_RADIUS, headerMenuSubMode, HEADER_MENU_WIDTH, HEADER_SUB_MENU_WIDTH
 } from '../../components/HeaderMenu';
 import { menuIcon } from '../../components/MenuIcon';
 import { formatBytes, formatDate } from '../../components/Format';
@@ -32,6 +32,12 @@ export struct ProfileCard {
   @Event onRuntimePreview: () => void = (): void => {};
   @Event onDetails: () => void = (): void => {};
   private contextMenuOpen: boolean = false;
+  private pendingRemove: boolean = false;
+
+  aboutToRecycle(): void {
+    this.pendingRemove = false;
+    this.contextMenuOpen = false;
+  }
 
   private used(): number { return (this.item.state.usage?.upload ?? 0) + (this.item.state.usage?.download ?? 0); }
   private expiry(): number { return (this.item.state.usage?.expire ?? 0) * 1000; }
@@ -116,7 +122,7 @@ export struct ProfileCard {
         MenuItem({ content: $r('app.string.action_delete'), startIcon: menuIcon($r('sys.symbol.trash'), true) })
           .contentFontColor($r('app.color.status_error'))
           .enabled(this.removable && !this.item.updating)
-          .onClick((): void => this.onRemove())
+          .onClick((): void => { this.pendingRemove = true; })
       }
     }
     .font(HEADER_MENU_FONT)
@@ -203,9 +209,15 @@ export struct ProfileCard {
     .borderRadius(24)
     .accessibilitySelected(this.selected)
     .onClick((): void => { if (!this.contextMenuOpen) { this.onSelect(); } })
-    .bindContextMenu(this.MoreMenu(), ResponseType.LongPress, {
+    .bindContextMenu(this.MoreMenu(), ResponseType.LongPress, contextMenuOptions(undefined, {
       onWillAppear: (): void => { this.contextMenuOpen = true; },
+      onDisappear: (): void => {
+        if (this.pendingRemove) {
+          this.pendingRemove = false;
+          this.onRemove();
+        }
+      },
       onDidDisappear: (): void => { this.contextMenuOpen = false; }
-    })
+    }, 24))
   }
 }

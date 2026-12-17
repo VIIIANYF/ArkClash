@@ -3,6 +3,9 @@ import { NodeTagChip } from '../../components/NodeTagChip';
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
 import { curves } from '@kit.ArkUI';
 import { AppGlyph } from '../../components/AppGlyph';
+import {
+  contextMenuOptions, HEADER_MENU_FONT, HEADER_MENU_RADIUS, HEADER_MENU_WIDTH
+} from '../../components/HeaderMenu';
 import { LeafBadge } from '../../components/LeafBadge';
 import { INTERACTIVE_FRAME_RATE } from '../../components/Motion';
 import { SETTLE_SPRING } from '../../components/SheetParts';
@@ -38,6 +41,7 @@ export struct ProxyGroupHeader {
   @Param statusMotion: boolean = false;
   @Param motionEnabled: boolean = false;
   @Param textScale: number = 1;
+  @Local private menuShown: boolean = false;
   @Event onToggle: () => void = () => {};
   @Event onLocate: () => void = () => {};
   @Event onTest: () => void = () => {};
@@ -84,6 +88,10 @@ export struct ProxyGroupHeader {
       { duration: 70, curve: Curve.EaseOut, expectedFrameRateRange: INTERACTIVE_FRAME_RATE };
   }
 
+  private hasGroupMenu(): boolean {
+    return this.group.actualRetired || this.group.pinned !== '';
+  }
+
   @Builder
   private groupMenu() {
     Menu() {
@@ -99,7 +107,9 @@ export struct ProxyGroupHeader {
           .onClick(() => this.onClearPin())
       }
     }
-    .font({ size: 15, weight: FontWeight.Normal })
+    .font(HEADER_MENU_FONT)
+    .width(HEADER_MENU_WIDTH)
+    .radius(HEADER_MENU_RADIUS)
   }
 
   @Builder
@@ -290,7 +300,15 @@ export struct ProxyGroupHeader {
     // 常态分组卡与配置页一致无外阴影；吸顶浮于节点行上方时按 lift 渐显阴影区分层级。
     .shadow(this.group.lift > 0 ? { radius: 16 * this.group.lift, offsetY: 4 * this.group.lift,
       color: $r('app.color.dashboard_shadow') } : undefined)
-    .bindContextMenu(this.groupMenu, ResponseType.LongPress)
+    // 仅在存在可展示项（退役提示或首选节点）时弹出跟随菜单，避免空菜单抬起卡片并露出白点。
+    .bindContextMenu(this.menuShown, this.groupMenu, contextMenuOptions(this.motionEnabled, {
+      onDisappear: (): void => { this.menuShown = false; }
+    }, PROXY_GROUP_RADIUS))
+    .parallelGesture(LongPressGesture({ repeat: false }).onAction((): void => {
+      if (this.hasGroupMenu()) {
+        this.menuShown = true;
+      }
+    }))
   }
 }
 
