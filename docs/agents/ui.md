@@ -74,6 +74,19 @@ UI 是"打开快、不耗电"这两个指标的主要承担者（见 AGENTS.md�
 - 节点重算时链上的 `.animation()` 会先同步刷一次布局（trace 里 `JSAnimation` 下的 `FlushLayoutTask`），一帧里带动画的节点重算得越多越慢。配色里只有一部分随状态变时，把不变的部分单独用 `@Computed` 缓存，只读它的节点就不跟着重算（见 `DashboardMask` 的 `base` / `tints`）。
 - `@Trace` 数组赋一个新的空数组也算变化，读它的节点全部重算；本来就空时不要再赋值。
 
+## 菜单与按压
+
+所有菜单统一使用原生 `bindMenu` / `bindContextMenu` 与 `components/HeaderMenu.ets` 的共用参数，不自绘浮层替代。
+
+- **面板永远不空**：面板与内容作为整块一起过渡，不允许出现「面板先出现、文字后出来」或消失时面板滞留。
+- **从锚点旁边长出且不盖住锚点**：标题栏 `⋯`、`+` 与行内 `⋯` 使用 `headerMenuOptions()`（`Placement.BottomRight`、`targetSpace: 8vp`）；菜单展开期间通过 `onWillAppear` / `aboutToDisappear` 让锚点保持按下底色（带 `systemMaterial` 的按钮需画在内层 `Stack`），收回与松开同步。标题栏 `⋯` 复用 `HeaderMoreButton`，带菜单的 `+` 复用 `HeaderMenuActionButton`，行内 `⋯` 复用 `InlineMoreButton`。
+- **退出不用弹簧**：出现使用非对称双轴弹簧 + 80ms 淡入（横向先到 `springMotion(0.26, 0.92)`，纵向略晚 `springMotion(0.42, 0.64)`）；退出必须使用固定时长曲线（淡出 130ms `Curve.EaseIn`、缩放到 0.62 用 140ms `Curve.FastOutSlowIn`），避免系统弹簧拖尾阻塞菜单消失后的下层点击。开启「减弱动态」时返回 `TransitionEffect.IDENTITY`。
+- **长按跟随菜单**：统一使用 `contextMenuOptions()`，保留 `MenuPreviewMode.IMAGE`、`previewAnimationOptions: { scale: [0.965, 1.015] }` 与触觉反馈，并复用统一过渡。
+- **二级菜单**：统一 `.subMenuExpandingMode(headerMenuSubMode())`（窄窗 `STACK_EXPAND`，宽窗 `>= 600vp` `SIDE_EXPAND` 以避免分栏下系统误算到左侧）。系统规定二级不继承自定义 `transition`，不自绘二级菜单。
+- **值下拉范围**：设置页不超过 8 项的单选行改用 `components/ValueDropdown.ets` 的 `ValueDropdownRow`（宽 188、`targetSpace: 6vp`、右缘对齐、展开时箭头旋转 180°、选中后圆勾提示并延后收起、`onDisappear` 后新值从下方 8vp 淡入翻起）；超过 8 项的继续使用底部 Sheet；编辑器表单内的 `Select` 保持系统组件。
+- **选完行为与危险项**：选中标记统一放右侧 20vp 主题色实心圆勾（`headerMenuCheckMark`）。删除、清空、关闭全部等危险项在点击时仅记录待执行动作，等菜单 `onDisappear` 后再弹出确认框或执行（`showAlertDialog` 可配合 `confirmDialogTransition`），两层不叠在一起。
+- **按压反馈**：列表行波纹 300ms 扩散、松手 250ms 淡出（`PressRipple`）；节点卡波纹颜色取选中底色（`brandSoft`），已选中项再按无反馈；记录卡缩放到 0.97 并配点光源（`PressLight`），松手用 `springMotion(0.4, 0.7)` 回弹；减弱动态时关闭波纹与缩放，列表行保留无动画按下底色。
+
 ## 操作反馈
 
 - 保存、切换、更新、测速等操作结果使用原生 Toast，不向列表或卡片插入临时提示条，不因此改变内容高度或滚动位置；同次结果只提示一次，页面不可见时不打断用户。
