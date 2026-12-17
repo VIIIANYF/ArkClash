@@ -28,7 +28,7 @@ export struct PressLight {
         colors: [[$r('sys.color.interactive_pressed'), 0], [Color.Transparent, 1]]
       })
       .opacity(this.on && !this.reduceMotion ? 1 : 0)
-      .animation(this.reduceMotion ? { duration: 0 } : { duration: this.on ? 80 : 260, curve: Curve.EaseOut })
+      .animation(this.reduceMotion ? { duration: 0 } : { duration: this.on ? 80 : 350, curve: Curve.EaseOut })
       .hitTestBehavior(HitTestMode.None)
   }
 }
