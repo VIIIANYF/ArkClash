@@ -1,6 +1,6 @@
 import { curves, UIUtils } from '@kit.ArkUI';
-import { DASHBOARD_CARDS, dashboardCardHalf, dashboardDropOrder, DashboardSlot,
-  dashboardSlots } from './DashboardLayout';
+import { DASHBOARD_CARDS, DASHBOARD_GAP, dashboardDropIndex, dashboardDropTargets, DashboardGridMetrics,
+  DashboardSlot, dashboardSlots, movedDashboardCards } from './DashboardLayout';
 
 // 编辑态摆动的幅度和单程时长；起摆先从 0° 平滑摆到峰值，再衔接往返摆动。
 const TILT_ANGLE = 0.7;
@@ -26,12 +26,6 @@ const DROP_SLACK = 6;
 const EDGE_ZONE = 72;
 const EDGE_STEP = 12;
 const EDGE_INTERVAL = 16;
-
-export function dashboardCardNodeId(id: string): string {
-  return `dash_card_${id}`;
-}
-
-export const DASHBOARD_GRID_ID = 'dash_card_grid';
 
 /** 一张卡片在编辑态的位移、摆角、浮起状态与置顶层级。 */
 @ObservedV2
@@ -63,13 +57,12 @@ export interface DashboardDragBounds {
 @ObservedV2
 export class DashboardDrag {
   @Trace activeId: string = '';
+  @Trace preview: Map<string, DashboardSlot> | undefined = undefined;
   private motions: Map<string, DashboardCardMotion> = new Map<string, DashboardCardMotion>();
-  private heights: Map<string, number> = new Map<string, number>();
-  private origin: Map<string, DashboardSlot> = new Map<string, DashboardSlot>();
+  private grid: DashboardGridMetrics = new DashboardGridMetrics();
+  private targets: DashboardSlot[] = [];
   private cards: string[] = [];
   private order: string[] = [];
-  private width: number = 0;
-  private gap: number = 0;
   private startX: number = 0;
   private startY: number = 0;
   private startScroll: number = 0;
@@ -100,9 +93,8 @@ export class DashboardDrag {
     return this.settling;
   }
 
-  attach(ui: UIContext, scroller: Scroller, commit: (cards: string[]) => void): void {
+  attach(ui: UIContext, commit: (cards: string[]) => void): void {
     this.ui = ui;
-    this.scroller = scroller;
     this.commit = commit;
   }
 
@@ -185,25 +177,20 @@ export class DashboardDrag {
     });
   }
 
-  pickUp(id: string, cards: string[], x: number, y: number, gap: number, bounds: DashboardDragBounds,
-    animated: boolean): void {
+  pickUp(id: string, cards: string[], x: number, y: number, grid: DashboardGridMetrics, scroller: Scroller,
+    bounds: DashboardDragBounds, animated: boolean): void {
     const ui = this.ui;
-    if (ui === undefined || this.activeId !== '' || !cards.includes(id)) {
+    if (ui === undefined || this.activeId !== '' || !cards.includes(id) || !grid.slots.has(id)) {
       return;
     }
-    const utils = ui.getComponentUtils();
-    this.width = ui.px2vp(utils.getRectangleById(DASHBOARD_GRID_ID).size.width);
-    this.heights.clear();
-    for (const card of cards) {
-      this.heights.set(card, ui.px2vp(utils.getRectangleById(dashboardCardNodeId(card)).size.height));
-    }
-    this.gap = gap;
-    this.cards = cards.slice();
-    this.order = this.cards;
-    this.origin = dashboardSlots(this.cards, this.heights, this.width, gap);
+    this.scroller = scroller;
+    this.grid = grid;
+    this.cards = cards;
+    this.order = cards;
+    this.targets = dashboardDropTargets(cards, id, grid);
     this.startX = this.fingerX = x;
     this.startY = this.fingerY = y;
-    this.startScroll = this.scroller?.currentOffset().yOffset ?? 0;
+    this.startScroll = scroller.currentOffset().yOffset;
     this.bounds = bounds;
     this.animated = animated;
     this.settling = false;
@@ -253,7 +240,7 @@ export class DashboardDrag {
     const id = this.activeId;
     const generation = this.generation;
     const motion = this.motion(id);
-    const target = this.slotOffset(this.order, id);
+    const target = this.slotOffset(this.targets[this.order.indexOf(id)], id);
     if (!this.animated || this.ui === undefined) {
       this.finish();
       return;
@@ -304,6 +291,7 @@ export class DashboardDrag {
     this.generation++;
     this.settling = false;
     this.activeId = '';
+    this.preview = undefined;
     this.motions.forEach((motion: DashboardCardMotion): void => {
       motion.x = 0;
       motion.y = 0;
@@ -325,33 +313,33 @@ export class DashboardDrag {
     });
   }
 
-  private slotOffset(order: string[], id: string): DashboardOffset {
-    const from = this.origin.get(id);
-    const to = dashboardSlots(order, this.heights, this.width, this.gap).get(id);
-    return from === undefined || to === undefined ? { x: 0, y: 0 } : { x: to.x - from.x, y: to.y - from.y };
+  private slotOffset(to: DashboardSlot, id: string): DashboardOffset {
+    const from = this.grid.slots.get(id) as DashboardSlot;
+    return { x: to.x - from.x, y: to.y - from.y };
   }
 
   private follow(): void {
     const id = this.activeId;
-    const slot = this.origin.get(id);
+    const slot = this.grid.slots.get(id);
     if (slot === undefined) {
       return;
     }
     const motion = this.motion(id);
     const scrolled = (this.scroller?.currentOffset().yOffset ?? 0) - this.startScroll;
     // 整行卡片只有上下顺序，横向锁住。
-    motion.x = dashboardCardHalf(id) ? this.fingerX - this.startX : 0;
+    motion.x = slot.width < this.grid.width ? this.fingerX - this.startX : 0;
     motion.y = this.fingerY - this.startY + scrolled;
-    const next = dashboardDropOrder(this.order, id, slot.x + slot.width / 2 + motion.x,
-      slot.y + slot.height / 2 + motion.y, this.heights, this.width, this.gap, DROP_SLACK);
-    if (next === this.order) {
-      return;
-    }
-    this.order = next;
+    const from = this.order.indexOf(id);
+    const to = dashboardDropIndex(this.targets, from, slot.x + slot.width / 2 + motion.x,
+      slot.y + slot.height / 2 + motion.y, DROP_SLACK);
+    if (to === from) { return; }
+    this.order = movedDashboardCards(this.order, from, to);
+    const slots = dashboardSlots(this.order, this.grid.heights, this.grid.width, DASHBOARD_GAP, this.grid.columns);
     this.animate(curves.springMotion(SHIFT_RESPONSE, SHIFT_DAMPING), (): void => {
+      this.preview = slots;
       for (const card of this.cards) {
         if (card !== id) {
-          const offset = this.slotOffset(next, card);
+          const offset = this.slotOffset(slots.get(card) as DashboardSlot, card);
           this.motion(card).x = offset.x;
           this.motion(card).y = offset.y;
         }

@@ -387,34 +387,68 @@ try {
   assert.deepEqual(plain(slots.get('vpn')), { x: 162, y: 0, width: 150, height: 100 });
   assert.deepEqual(plain(slots.get('groups')), { x: 0, y: 112, width: 312, height: 200 });
   assert.equal(layout.dashboardSlots(['profile', 'groups', 'vpn'], heights, 312, 12).get('vpn').y, 324);
-  const drop = (x, y) => plain(layout.dashboardDropOrder(['profile', 'vpn', 'groups'], 'groups', x, y,
-    heights, 312, 12, 6));
+  function measuredGrid(cards, sizes, width, wide = false) {
+    const grid = new layout.DashboardGridMetrics();
+    grid.width = width;
+    grid.columns = layout.dashboardColumns(wide, width);
+    grid.heights = sizes;
+    grid.slots = layout.dashboardSlots(cards, sizes, width, 12, grid.columns);
+    return grid;
+  }
+  function dropped(cards, id, x, y, sizes) {
+    const from = cards.indexOf(id);
+    const targets = layout.dashboardDropTargets(cards, id, measuredGrid(cards, sizes, 312));
+    return plain(layout.movedDashboardCards(cards, from, layout.dashboardDropIndex(targets, from, x, y, 6)));
+  }
+  const drop = (x, y) => dropped(['profile', 'vpn', 'groups'], 'groups', x, y, heights);
   assert.deepEqual(drop(156, 212), ['profile', 'vpn', 'groups']);
   assert.deepEqual(drop(156, 90), ['groups', 'profile', 'vpn']);
-  assert.deepEqual(plain(layout.dashboardDropOrder(['profile', 'vpn'], 'profile', 237, 50, heights, 312, 12, 6)),
-    ['vpn', 'profile']);
+  assert.deepEqual(dropped(['profile', 'vpn'], 'profile', 237, 50, heights), ['vpn', 'profile']);
   // 整行卡越过落单的半宽卡：自身落位不变，按手偏移的方向换位。
   const lone = new Map([['profile', 100], ['services', 120], ['vpn', 100]]);
-  const across = (y) => plain(layout.dashboardDropOrder(['profile', 'services', 'vpn'], 'services', 156, y,
-    lone, 312, 12, 6));
+  const across = (y) => dropped(['profile', 'services', 'vpn'], 'services', 156, y, lone);
   assert.deepEqual(across(180), ['profile', 'services', 'vpn']);
   assert.deepEqual(across(215), ['profile', 'vpn', 'services']);
 
+  // 600vp 窗口扣掉两边各 24vp，四列能并排两张整卡。固定窄条和左栏挤窄右栏时沿用手机宽度。
+  const allCards = plain(layout.DEFAULT_DASHBOARD_CARDS);
+  const cardSizes = new Map([['mode', 56], ['services', 120], ['exit', 138], ['lan', 175], ['groups', 220],
+    ['profile', 138], ['vpn', 136], ['connections', 188], ['memory', 108]]);
+  const wideSlots = measuredGrid(allCards, cardSizes, 552, true).slots;
+  assert.deepEqual(plain(wideSlots.get('mode')), { x: 0, y: 0, width: 552, height: 56 });
+  assert.deepEqual(plain(wideSlots.get('services')), { x: 0, y: 68, width: 270, height: 138 });
+  assert.deepEqual(plain(wideSlots.get('exit')), { x: 282, y: 68, width: 270, height: 138 });
+  assert.deepEqual(plain(wideSlots.get('groups')), { x: 282, y: 218, width: 270, height: 325 });
+  assert.deepEqual(plain(wideSlots.get('vpn')), { x: 141, y: 405, width: 129, height: 138 });
+  assert.equal(wideSlots.get('memory').y, 555);
+  const narrowSlots = measuredGrid(allCards, cardSizes, 324, true).slots;
+  assert.equal(narrowSlots.get('exit').width, 324);
+  assert.equal(narrowSlots.get('exit').y, 200);
+  assert.equal(measuredGrid(allCards, cardSizes, 560).slots.get('exit').width, 560);
+  // 代理组可拖到第一列；不够放两列的位置顺延换行，后面的模式始终单占整行。
+  const shifted = measuredGrid(['groups', 'lan', 'profile', 'vpn', 'mode'], cardSizes, 552, true).slots;
+  assert.equal(shifted.get('profile').x, 282);
+  assert.equal(shifted.get('vpn').x, 423);
+  assert.equal(shifted.get('mode').y, 337);
+  const middle = measuredGrid(['profile', 'groups', 'lan', 'mode'], cardSizes, 552, true).slots;
+  assert.equal(middle.get('lan').y, 232);
+  assert.equal(middle.get('mode').y, 419);
+  assert.equal(measuredGrid(['groups', 'mode'], cardSizes, 552, true).slots.get('mode').y, 232);
+  // 从整页滚动切到独立右栏，保留视野内卡片相对标题的偏移，首屏仍可见时从右栏顶部开始。
+  const heroAnchor = new layout.DashboardScrollAnchor(112, 280, narrowSlots);
+  assert.equal(heroAnchor.resolve(12, wideSlots), 0);
+  assert.equal(heroAnchor.resolve(280, narrowSlots), 112);
+  const exitAnchor = new layout.DashboardScrollAnchor(280 + 200 + 18, 280, narrowSlots);
+  assert.equal(exitAnchor.resolve(12, wideSlots), 12 + 68 + 18);
+  assert.equal(exitAnchor.resolve(280, narrowSlots), 280 + 200 + 18);
+  assert.equal(new layout.DashboardScrollAnchor(12 + 405 + 8, 12, wideSlots).resolve(280, narrowSlots),
+    280 + narrowSlots.get('profile').y + 8);
+
   // DashboardDrag 动画事务验证：同步置顶、控件独立短促显隐、定长落定与增量摆动。
-  const { DashboardDrag, DASHBOARD_GRID_ID, dashboardCardNodeId } = load(path.join(homeSource, 'DashboardDrag.ets'));
+  const { DashboardDrag } = load(path.join(homeSource, 'DashboardDrag.ets'));
   const dragEvents = [];
   const dragHeights = new Map([['groups', 200], ['vpn', 120], ['traffic', 130]]);
   const dragUi = {
-    px2vp: (v) => v,
-    getComponentUtils: () => ({
-      getRectangleById: (nodeId) => {
-        if (nodeId === DASHBOARD_GRID_ID) { return { size: { width: 360, height: 480 } }; }
-        for (const [cardId, h] of dragHeights.entries()) {
-          if (nodeId === dashboardCardNodeId(cardId)) { return { size: { width: 360, height: h } }; }
-        }
-        return { size: { width: 0, height: 0 } };
-      }
-    }),
     animateTo: (param, cb) => {
       const entry = { param, flushesBefore: uiFlushes };
       dragEvents.push(entry);
@@ -425,7 +459,9 @@ try {
   let committed = [];
   const dragScroller = { currentOffset: () => ({ yOffset: 0 }), isAtEnd: () => false, scrollBy: () => {} };
   const drag = new DashboardDrag();
-  drag.attach(dragUi, dragScroller, (order) => { committed = order.slice(); });
+  drag.attach(dragUi, (order) => { committed = order.slice(); });
+  const pickUp = (id, cards, x, y) => drag.pickUp(id, cards, x, y,
+    measuredGrid(cards, dragHeights, 360), dragScroller, { top: 80, bottom: 720 }, true);
   // 进入编辑态：平滑从 0° 起摆（非 duration:0 硬跳），完成后衔接无限往返摆动。
   drag.jiggle(['groups', 'vpn', 'traffic'], true, true);
   assert.equal(dragEvents.length, 3);
@@ -447,7 +483,7 @@ try {
     if (dragEvents.length === 0) { raisedBeforeFirstAnim = drag.motion('traffic').raised && uiFlushes > flushesPrePick; }
     origAnimateTo(param, cb);
   };
-  drag.pickUp('traffic', ['groups', 'traffic', 'vpn'], 180, 360, 12, { top: 80, bottom: 720 }, true);
+  pickUp('traffic', ['groups', 'traffic', 'vpn'], 180, 360);
   dragUi.animateTo = origAnimateTo;
   assert.equal(raisedBeforeFirstAnim, true, 'zIndex 对应的 raised 必须在 animateTo 之前同步 flush');
   assert.equal(drag.activeId, 'traffic');
@@ -479,7 +515,7 @@ try {
   drag.jiggle(['groups', 'vpn', 'traffic'], true, true);
   assert.equal(dragEvents.length, 1);
   // 旧 drop 的 onFinish 晚到时不得误触发第二次提交或清除新状态。
-  drag.pickUp('vpn', ['groups', 'vpn', 'traffic'], 90, 360, 12, { top: 80, bottom: 720 }, true);
+  pickUp('vpn', ['groups', 'vpn', 'traffic'], 90, 360);
   dropAnim.param.onFinish();
   assert.equal(drag.activeId, 'vpn');
   // 退出编辑态：零时长终止全部摆动并失效尚未触发的起摆 onFinish。
@@ -494,7 +530,7 @@ try {
   // 卸载清理（detach）：不触发 animateTo/flushUIUpdates，并失效挂起的起摆与落定回调。
   drag.jiggle(['groups', 'vpn'], true, true);
   const detachEnter = dragEvents.at(-1).param.onFinish;
-  drag.pickUp('groups', ['groups', 'vpn'], 90, 200, 12, { top: 80, bottom: 720 }, true);
+  pickUp('groups', ['groups', 'vpn'], 90, 200);
   drag.drop();
   const detachDrop = dragEvents.findLast((ev) => typeof ev.param.onFinish === 'function').param.onFinish;
   dragEvents.length = 0;
@@ -509,6 +545,31 @@ try {
   detachDrop();
   drag.jiggle(['groups'], true, true);
   assert.equal(dragEvents.length, 0, 'detach 后过期回调和后续 jiggle 均应被忽略');
+
+  // 四列中的普通卡片允许横向拖动。减弱动态时直接落定，模式卡仍只跟随纵向位移。
+  const wideDrag = new DashboardDrag();
+  wideDrag.attach(dragUi, (order) => { committed = order.slice(); });
+  const trio = ['mode', 'services', 'exit'];
+  wideDrag.pickUp('services', trio, 135, 240, measuredGrid(trio, cardSizes, 552, true), dragScroller,
+    { top: 80, bottom: 720 }, false);
+  wideDrag.move(417, 240);
+  assert.equal(wideDrag.motion('services').x, 282);
+  assert.equal(wideDrag.motion('exit').x, -282);
+  wideDrag.drop();
+  assert.deepEqual(plain(committed), ['mode', 'exit', 'services']);
+  wideDrag.pickUp('mode', trio, 135, 240, measuredGrid(trio, cardSizes, 552, true), dragScroller,
+    { top: 80, bottom: 720 }, false);
+  wideDrag.move(417, 260);
+  assert.equal(wideDrag.motion('mode').x, 0);
+  wideDrag.reset();
+  // 把代理组前的内网卡拖走时，边上的小卡换行，同一张卡片应取目标行的高度。
+  wideDrag.pickUp('lan', allCards, 135, 320, measuredGrid(allCards, cardSizes, 552, true), dragScroller,
+    { top: 80, bottom: 720 }, false);
+  wideDrag.move(135, 170);
+  assert.equal(wideDrag.preview.get('services').height, 175);
+  wideDrag.drop();
+  assert.equal(wideDrag.preview, undefined);
+  wideDrag.detach();
 
   // 静态契约：HomePage 的 @Monitor 回调与 aboutToDisappear 不得同步调用 flushUIUpdates 或 drag.jiggle。
   const homePageSource = await fs.readFile(path.join(homeSource, 'HomePage.ets'), 'utf8');

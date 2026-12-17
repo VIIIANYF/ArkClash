@@ -1,3 +1,4 @@
+import { adaptiveSheet } from '../../components/WindowInsets';
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
 import { connection, Connection } from '../../client/Connection';
 import { exitIpProbe, ExitIpProbe } from '../../client/ExitIp';
@@ -194,10 +195,10 @@ export struct DashboardExit {
     .backgroundColor(this.appStyle.palette.cardBackground)
     .onClick((): void => { if (this.interactive) { this.details = true; } })
     .accessibilityDescription($r('app.string.dash_exit_hint'))
-    .bindSheet($$this.details, this.Details, {
+    .bindSheet($$this.details, this.Details, adaptiveSheet({
       title: { title: $r('app.string.dash_exit_details') },
       detents: [SheetSize.MEDIUM, SheetSize.LARGE], scrollSizeMode: ScrollSizeMode.CONTINUOUS,
       systemMaterial: this.appStyle.sheetMaterial(), showClose: true
-    })
+    }))
   }
 }

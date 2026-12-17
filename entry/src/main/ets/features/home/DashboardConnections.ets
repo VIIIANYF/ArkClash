@@ -4,6 +4,7 @@ import { connection, Connection } from '../../client/Connection';
 import { DiagnosticFeedTarget, diagnosticStats, DiagnosticStats } from '../../client/Diagnostics';
 import { uiResourceText } from '../../components/ResourceText';
 import { DASHBOARD_CARD } from '../../components/Theme';
+import { WindowInsets, windowInsets } from '../../components/WindowInsets';
 import { AppGlyph } from '../../components/AppGlyph';
 import { traffic, Traffic, TrafficSample } from '../../client/Traffic';
 import { DashboardCardHeader } from './DashboardCardHeader';
@@ -81,6 +82,7 @@ export struct DashboardConnections {
     .alignItems(HorizontalAlign.Start)
     .attributeModifier(DASHBOARD_CARD)
     .backgroundColor(this.appStyle.palette.cardBackground)
+    .id('dashboard_diagnostics')
     .accessibilityText($r('app.string.card_conn_stats'))
   }
 }
@@ -205,6 +207,8 @@ struct DnsConnectionTile {
 @ComponentV2
 struct ConnectionStatTile {
   @Local private appStyle: AppearanceState = appAppearance;
+  @Local private insets: WindowInsets = windowInsets();
+  @Local private narrow: boolean = false;
   @Param @Require label: ResourceStr;
   @Param count: number = 0;
   @Param caption: ResourceStr = '';
@@ -225,10 +229,12 @@ struct ConnectionStatTile {
   build() {
     Button({ type: ButtonType.Normal, stateEffect: true }) {
       Column({ space: 2 }) {
-        Row({ space: 4 }) {
+        Row({ space: this.insets.wide && this.narrow ? 1 : 4 }) {
           Text(this.label)
             .fontFamily(this.appStyle.fontFamily)
             .fontSize(12.5)
+            .minFontSize(this.insets.wide && this.narrow ? 10 : 0)
+            .maxFontSize(12.5)
             .lineHeight(17)
             .height(17)
             .fontWeight(500)
@@ -279,7 +285,9 @@ struct ConnectionStatTile {
       .alignItems(HorizontalAlign.Start)
     }
     .width('100%')
-    .padding({ left: 14, right: 12, top: 12, bottom: 11 })
+    .padding({ left: this.insets.wide && this.narrow ? 8 : 14,
+      right: this.insets.wide && this.narrow ? 6 : 12, top: 12, bottom: 11 })
+    .onSizeChange((_before: SizeOptions, size: SizeOptions): void => { this.narrow = Number(size.width) < 94; })
     .borderRadius(18)
     .backgroundColor(this.appStyle.palette.tileBackground)
     // 编辑态不用 enabled(false)：系统会把按钮内容整体调淡。

@@ -1,15 +1,17 @@
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
 import { common } from '@kit.AbilityKit';
 import { accessibility } from '@kit.AccessibilityKit';
-import { curves, LengthMetrics, UIUtils } from '@kit.ArkUI';
+import { curves, FrameCallback, UIUtils } from '@kit.ArkUI';
 import { TabPage } from '../../components/TabPage';
+import { adaptiveSheet, WindowInsets, windowInsets } from '../../components/WindowInsets';
 import { uiResourceText } from '../../components/ResourceText';
 import { DiagnosticFeedTarget } from '../../client/Diagnostics';
 import { DashboardConnections } from './DashboardConnections';
 import { DashboardGroups } from './DashboardGroups';
 import { DashboardLan } from './DashboardLan';
-import { dashboardCardHalf, DASHBOARD_CARDS } from './DashboardLayout';
-import { DASHBOARD_GRID_ID, DashboardDrag, dashboardCardNodeId } from './DashboardDrag';
+import { dashboardCardHalf, dashboardCardWidth, dashboardColumns, DASHBOARD_CARDS, DASHBOARD_GAP,
+  DASHBOARD_WIDE_GUTTER, DashboardGridMetrics, DashboardScrollAnchor, DashboardSlot, dashboardSlots } from './DashboardLayout';
+import { DashboardDrag } from './DashboardDrag';
 import { animationsEnabled, INTERACTIVE_FRAME_RATE } from '../../components/Motion';
 import { DashboardMemory } from './DashboardMemory';
 import { DashboardUsage } from './DashboardUsage';
@@ -30,7 +32,8 @@ import { DashboardSky } from './DashboardSky';
 import { DashboardMiniRate, heroPin } from './DashboardMiniRate';
 import { connection, Connection } from '../../client/Connection';
 import {
-  DASHBOARD_CARD, FLOATING_BAR_INSET, HEADER_ACTION, HEADER_GAP, HEADER_ICON_SIZE, PAGE_GUTTER, TAB_HEADER_HEIGHT,
+  DASHBOARD_CARD, FLOATING_BAR_HEIGHT, FLOATING_BAR_INSET, FLOATING_BAR_MARGIN,
+  HEADER_ACTION, HEADER_GAP, HEADER_ICON_SIZE, PAGE_GUTTER, TAB_HEADER_HEIGHT,
   TAB_TITLE_LINE_HEIGHT, TAB_TITLE_SIZE
 } from '../../components/Theme';
 import { SymbolIcon } from '../../components/SymbolIcon';
@@ -39,8 +42,12 @@ import { SymbolIcon } from '../../components/SymbolIcon';
 const HERO_SCROLL_LIMIT = 320;
 // 卡片面板顶部圆角，从首屏下方盖上来。
 const SHEET_RADIUS = 28;
-// 卡片之间的横纵间距，设计稿「首页」是 12。
-const CARD_GAP = 12;
+// 大屏首屏内容宽 358，含左右各 16 的内边距；横屏在左栏居中。
+const WIDE_HERO_WIDTH = 390;
+const HERO_PANE_WIDTH = 400;
+const PANEL_TOP = 12;
+// 右栏首卡距左栏 4vp，滚动容器向左多留 12vp 给编辑态移除键。
+const PANEL_BLEED = 12;
 // 与 DASHBOARD_CARD 的圆角一致，编辑态描边沿卡片外沿走。
 const CARD_RADIUS = 28;
 // 编辑态长按这么久后卡片浮起。
@@ -62,9 +69,80 @@ const EDIT_CONTROLS_CURVE = curves.responsiveSpringMotion(0.32, 0.88);
 // 入场只在本次进程首次构建首页时播放，切页签回来走原生页签转场。
 let homeEnterPlayed = false;
 
+// 保持卡片是同一层的兄弟节点，换列、跨行和拖动都不拆掉有订阅或打开抽屉的卡片。
+@ComponentV2
+struct DashboardCardGrid {
+  @Param @Require cards: string[];
+  @Param wide: boolean = false;
+  @Param preview: Map<string, DashboardSlot> | undefined = undefined;
+  @BuilderParam content: () => void;
+  @Event measured: (grid: DashboardGridMetrics) => void = () => {};
+  private grid: DashboardGridMetrics = new DashboardGridMetrics();
+
+  onMeasureSize(_self: GeometryInfo, children: Measurable[], constraint: ConstraintSizeOptions): SizeResult {
+    // 拖动只用新行高，原位置由位移动画补到新位置。否则跨行的代理组缩成一行时会盖住下方卡片。
+    const preview = this.preview;
+    if (preview !== undefined && this.grid.width === Number(constraint.maxWidth)) {
+      let bottom = 0;
+      for (let i = 0; i < children.length; i++) {
+        const id = this.cards[i];
+        const slot = preview.get(id) as DashboardSlot;
+        const origin = this.grid.slots.get(id) as DashboardSlot;
+        children[i].measure({ minWidth: slot.width, maxWidth: slot.width, minHeight: slot.height, maxHeight: slot.height });
+        bottom = Math.max(bottom, origin.y + origin.height, slot.y + slot.height);
+      }
+      return { width: this.grid.width, height: bottom };
+    }
+    const grid = new DashboardGridMetrics();
+    grid.width = Number(constraint.maxWidth);
+    grid.columns = dashboardColumns(this.wide, grid.width);
+    for (let i = 0; i < children.length; i++) {
+      const id = this.cards[i];
+      const width = dashboardCardWidth(id, grid.width, grid.columns, DASHBOARD_GAP);
+      grid.heights.set(id, children[i].measure({ minWidth: width, maxWidth: width }).height);
+    }
+    grid.slots = dashboardSlots(this.cards, grid.heights, grid.width, DASHBOARD_GAP, grid.columns);
+    let height = 0;
+    for (let i = 0; i < children.length; i++) {
+      const id = this.cards[i];
+      const slot = grid.slots.get(id) as DashboardSlot;
+      if (slot.height !== grid.heights.get(id)) {
+        children[i].measure({ minWidth: slot.width, maxWidth: slot.width, minHeight: slot.height, maxHeight: slot.height });
+      }
+      height = Math.max(height, slot.y + slot.height);
+    }
+    this.grid = grid;
+    this.measured(grid);
+    return { width: grid.width, height: height };
+  }
+
+  onPlaceChildren(_self: GeometryInfo, children: Layoutable[], _constraint: ConstraintSizeOptions): void {
+    for (let i = 0; i < children.length; i++) {
+      const slot = this.grid.slots.get(this.cards[i]) as DashboardSlot;
+      children[i].layout({ x: slot.x, y: slot.y });
+    }
+  }
+
+  build() {
+    this.content()
+  }
+}
+
+class DashboardLayoutFrame extends FrameCallback {
+  private restore: () => void;
+
+  constructor(restore: () => void) {
+    super();
+    this.restore = restore;
+  }
+
+  onIdle(_time: number): void { this.restore(); }
+}
+
 @ComponentV2
 export struct HomePage {
   @Local private appStyle: AppearanceState = appAppearance;
+  @Local private insets: WindowInsets = windowInsets();
   @Param @Require scroller: Scroller;
   @Param topInset: number = 0;
   @Param profileLoaded: boolean = true;
@@ -103,6 +181,14 @@ export struct HomePage {
   @Local conn: Connection = connection;
   @Local private link: DashboardLink = dashboardLink;
   private readonly heroScroll: HeroScrollState = new HeroScrollState();
+  private readonly panelScroller: Scroller = new Scroller();
+  private pageBound: boolean = false;
+  private panelBound: boolean = false;
+  private grid: DashboardGridMetrics = new DashboardGridMetrics();
+  private gridLarge: boolean = false;
+  private scrollOffset: number = 0;
+  private restoring: boolean = false;
+  private scrollAnchor: DashboardScrollAnchor | undefined = undefined;
   @Local pageWidth: number = 0;
   @Local pageHeight: number = 0;
   @Local entering: boolean = false;
@@ -150,7 +236,7 @@ export struct HomePage {
     }
     this.displayedCards = this.settings.cards;
     this.link.sync(connectionPower(this.conn));
-    this.drag.attach(this.getUIContext(), this.scroller, (cards: string[]): void => { this.reorder(cards); });
+    this.drag.attach(this.getUIContext(), (cards: string[]): void => { this.reorder(cards); });
     this.loadSettings();
   }
 
@@ -213,6 +299,11 @@ export struct HomePage {
   @Monitor('visible', 'reduceMotion', 'displayedCards')
   motionChanged(): void {
     this.scheduleJiggle();
+  }
+
+  @Monitor('displayedCards', 'editing')
+  resetScrollAnchor(): void {
+    this.scrollAnchor = undefined;
   }
 
   // 摆动要用 animateTo 起停，@Monitor 里不能同步刷新界面，挪到下一轮。
@@ -357,11 +448,69 @@ export struct HomePage {
     }, ADD_CLOSE_DELAY);
   }
 
+  private cardScroller(): Scroller {
+    return this.insets.large ? this.panelScroller : this.scroller;
+  }
+
+  private scrollBound(): boolean {
+    return this.insets.large ? this.panelBound : this.pageBound;
+  }
+
+  // 测量期间只记录几何信息。等新滚动范围生效后再恢复，连续折叠以首次旧布局和最后一次测量为准。
+  private gridMeasured(grid: DashboardGridMetrics): void {
+    const previous = this.grid;
+    const wasLarge = this.gridLarge;
+    this.grid = grid;
+    this.gridLarge = this.insets.large;
+    if (previous.width <= 0 || this.restoring || (wasLarge === this.gridLarge && previous.columns === grid.columns)) {
+      return;
+    }
+    if (this.scrollAnchor === undefined) {
+      const previousTop = wasLarge ? PANEL_TOP : PAGE_GUTTER + (this.heroCollapsed ? 0 : this.heroHeight);
+      this.scrollAnchor = new DashboardScrollAnchor(this.scrollOffset, previousTop, previous.slots);
+    }
+    this.restoring = true;
+    this.getUIContext().postFrameCallback(new DashboardLayoutFrame((): void => {
+      this.restoring = false;
+      if (!this.appeared || !this.scrollBound() || this.scrollAnchor === undefined) { return; }
+      const nextTop = this.insets.large ? PANEL_TOP : PAGE_GUTTER + (this.heroCollapsed ? 0 : this.heroHeight);
+      const target = this.scrollAnchor.resolve(nextTop, this.grid.slots);
+      if (this.insets.large && this.pageBound) {
+        this.scroller.scrollTo({ xOffset: 0, yOffset: 0 });
+      }
+      const scroller = this.cardScroller();
+      scroller.scrollTo({ xOffset: 0, yOffset: target });
+      this.trackScroll(scroller.currentOffset().yOffset);
+    }));
+  }
+
+  @Monitor('insets.widthVp', 'insets.heightVp')
+  resizeDashboard(): void {
+    // 失效的手势坐标不能继续触发旧滚动区的边缘滚动。
+    this.drag.finish(false);
+    if (this.insets.large) { this.updateParallax(0); }
+    // 折叠前后的卡片区可能恰好等宽，这时框架可以直接复用测量结果。
+    if (this.gridLarge !== this.insets.large) { this.gridMeasured(this.grid); }
+  }
+
   // 编辑态收起首屏和浮动栏。进出时按首屏高度换算滚动位置，眼前的卡片留在原处。
   private setEditing(editing: boolean): void {
     this.drag.finish();
     if (!editing) {
       this.drag.jiggle([], false, false);
+    }
+    if (this.insets.large || !this.scrollBound()) {
+      // 横屏首屏独占左栏，收起时保留右栏宽度、列数和滚动位置。
+      if (editing) {
+        this.browseOffset = 0;
+        this.editOffset = 0;
+      }
+      this.getUIContext().animateTo(this.reduceMotion ? { duration: 0 } :
+        { curve: EDIT_CONTROLS_CURVE, expectedFrameRateRange: INTERACTIVE_FRAME_RATE }, (): void => {
+        this.heroCollapsed = editing;
+        this.editing = editing;
+      });
+      return;
     }
     const offset = Math.max(0, this.scroller.currentOffset().yOffset);
     let target = 0;
@@ -412,7 +561,7 @@ export struct HomePage {
   }
 
   private pickUp(id: string, event: GestureEvent): void {
-    if (!this.editing || !this.visible || (!this.settings.saving && this.settings.hasDraft) ||
+    if (!this.editing || !this.visible || !this.scrollBound() || (!this.settings.saving && this.settings.hasDraft) ||
       event.fingerList.length === 0) {
       return;
     }
@@ -425,7 +574,9 @@ export struct HomePage {
     }
     const page = this.getUIContext().getComponentUtils().getRectangleById(PAGE_ID);
     const top = this.getUIContext().px2vp(page.windowOffset.y);
-    this.drag.pickUp(id, this.displayedCards, event.fingerList[0].globalX, event.fingerList[0].globalY, CARD_GAP,
+    this.scrollAnchor = undefined;
+    this.drag.pickUp(id, this.displayedCards, event.fingerList[0].globalX, event.fingerList[0].globalY,
+      this.grid, this.cardScroller(),
       { top: top + this.topInset + TAB_HEADER_HEIGHT, bottom: top + this.getUIContext().px2vp(page.size.height) },
       !this.reduceMotion);
   }
@@ -583,7 +734,18 @@ export struct HomePage {
     }
   }
 
+  private userScroll(source: ScrollSource): void {
+    if (source === ScrollSource.DRAG || source === ScrollSource.OTHER_USER_INPUT || source === ScrollSource.SCROLL_BAR) {
+      this.scrollAnchor = undefined;
+    }
+  }
+
   private trackScroll(offset: number): void {
+    this.scrollOffset = offset;
+    if (!this.insets.large) { this.updateParallax(offset); }
+  }
+
+  private updateParallax(offset: number): void {
     const pinned = this.heroHeight > 0 && offset > this.heroHeight - HERO_PIN_MARGIN;
     if (pinned !== heroPin.pinned) {
       heroPin.pinned = pinned;
@@ -602,16 +764,30 @@ export struct HomePage {
 
   // 仅剩少数卡片时将面板底色一路撑到屏幕底边，避免天色色晕硬切或面板底沿阴影落在悬浮栏上方。
   private sheetMinHeight(): number {
-    if (this.pageHeight <= 0 || this.heroCollapsed) { return 0; }
-    return Math.max(0, this.pageHeight - this.topInset - TAB_HEADER_HEIGHT - this.heroHeight);
+    if (this.pageHeight <= 0 || this.heroCollapsed || this.insets.large) { return 0; }
+    return Math.max(0, this.pageHeight - this.topInset - TAB_HEADER_HEIGHT - (this.insets.wide ? 0 : this.heroHeight));
   }
 
   private sheetBottomPadding(): number {
     return this.appStyle.floating ? FLOATING_BAR_INSET : 16;
   }
 
+  private heroTop(): number {
+    const header = this.topInset + TAB_HEADER_HEIGHT;
+    if (!this.insets.large) { return header; }
+    // 首帧按设计稿中点向上 126vp，之后以首屏实测高度居中。
+    return Math.max(header, ((this.pageHeight || this.insets.heightVp) - (this.heroHeight || 252)) / 2);
+  }
+
+  // 自由窗口高度不足时仍要让节点按钮和眼罩都在标题、悬浮栏之间。
+  private heroScale(): number {
+    if (!this.insets.large || !this.heroHeight || !this.pageHeight) { return 1; }
+    const bottom = this.appStyle.floating ? FLOATING_BAR_HEIGHT + FLOATING_BAR_MARGIN + HEADER_GAP : PAGE_GUTTER;
+    return Math.min(1, Math.max(0, this.pageHeight - this.heroTop() - bottom) / this.heroHeight);
+  }
+
   @Builder
-  DashboardContent() {
+  HeroPane() {
     Column() {
       // 外层用数值高度加裁剪驱动收起与展开，Visibility.None 会跳过 animateTo 直接瞬切。
       Stack({ alignContent: Alignment.Top }) {
@@ -626,7 +802,7 @@ export struct HomePage {
           onTestLatency: (group: string): void => { this.onTestLatency(group); }
         })
           .width('100%')
-          .constraintSize({ maxWidth: CONTENT_MAX_WIDTH })
+          .constraintSize({ maxWidth: this.insets.wide ? WIDE_HERO_WIDTH : CONTENT_MAX_WIDTH })
           // 收起时固定内层为已测高度，避免外层高度归零把首屏文字和分段条压空。
           .height(this.heroCollapsed && this.heroHeight > 0 ? this.heroHeight : 'auto')
           .padding({ left: PAGE_GUTTER, right: PAGE_GUTTER })
@@ -639,20 +815,34 @@ export struct HomePage {
       .height(this.heroCollapsed ? 0 : (this.heroHeight > 0 ? this.heroHeight : 'auto'))
       .opacity(this.heroCollapsed ? 0 : 1)
       .translate({ y: this.heroCollapsed ? -24 : 0 })
+      .scale({ x: this.heroScale(), y: this.heroScale(), centerY: 0 })
       .clip(true)
       .hitTestBehavior(this.heroCollapsed ? HitTestMode.None : HitTestMode.Default)
       .accessibilityLevel(this.heroCollapsed ? 'no-hide-descendants' : 'auto')
+    }
+    .width(this.insets.large ? HERO_PANE_WIDTH : '100%')
+    .padding({ top: this.heroTop() })
+    .flexShrink(0)
+  }
+
+  @Builder
+  Panel() {
+    Column() {
       if (this.hasCardSheet()) {
         Column() {
           this.Cards()
         }
         .width('100%')
         .constraintSize({ minHeight: this.sheetMinHeight() })
-        .padding({ left: PAGE_GUTTER, right: PAGE_GUTTER, top: PAGE_GUTTER, bottom: this.sheetBottomPadding() })
-        .borderRadius({ topLeft: this.heroCollapsed ? 0 : SHEET_RADIUS, topRight: this.heroCollapsed ? 0 : SHEET_RADIUS })
-        .backgroundColor(this.appStyle.palette.pageBackground)
+        .padding({ left: this.insets.wide && !this.insets.large ? DASHBOARD_WIDE_GUTTER : PAGE_GUTTER,
+          right: this.insets.wide ? DASHBOARD_WIDE_GUTTER : PAGE_GUTTER,
+          top: this.insets.large ? this.topInset + TAB_HEADER_HEIGHT + PANEL_TOP : PAGE_GUTTER,
+          bottom: this.sheetBottomPadding() })
+        .borderRadius({ topLeft: this.heroCollapsed || this.insets.large ? 0 : SHEET_RADIUS,
+          topRight: this.heroCollapsed || this.insets.large ? 0 : SHEET_RADIUS })
+        .backgroundColor(this.insets.large ? Color.Transparent : this.appStyle.palette.pageBackground)
         // 卡片面板顶边只保留发丝线区分层级，不对整块长容器加 24vp 模糊阴影，避免滚动时整屏高开销合成。
-        .border({ width: { top: this.heroCollapsed ? 0 : 0.5 },
+        .border({ width: { top: this.heroCollapsed || this.insets.large ? 0 : 0.5 },
           color: this.heroCollapsed ? Color.Transparent : (this.appStyle.isDark ? '#0DFFFFFF' : '#0D141E3C') })
         .opacity(this.sheetShown ? 1 : 0)
         .translate({ y: this.sheetShown ? 0 : 28 })
@@ -671,6 +861,50 @@ export struct HomePage {
       }
     }
     .width('100%')
+  }
+
+  // 小窗整页滚动，大窗只开放右栏。两个滚动容器始终在原位，首屏和卡片不会因折叠而重新订阅。
+  @Builder
+  DashboardContent() {
+    Scroll(this.scroller) {
+      Flex({ direction: this.insets.large ? FlexDirection.Row : FlexDirection.Column, alignItems: ItemAlign.Start }) {
+        this.HeroPane()
+        Scroll(this.panelScroller) {
+          this.Panel()
+        }
+        .margin({ left: this.insets.large ? -PANEL_BLEED : 0 })
+        .width(this.insets.large ? `calc(100% - ${HERO_PANE_WIDTH - PANEL_BLEED}vp)` : '100%')
+        .height(this.insets.large ? (this.pageHeight || this.insets.heightVp) : 'auto')
+        .flexShrink(0)
+        .align(Alignment.Top)
+        .scrollBar(BarState.Off)
+        .enableScrollInteraction(this.insets.large)
+        .edgeEffect(this.insets.large ? EdgeEffect.Spring : EdgeEffect.None)
+        .onAppear((): void => { this.panelBound = true; })
+        .onDisAppear((): void => { this.panelBound = false; })
+        .onWillScroll((_x: number, _y: number, _state: ScrollState, source: ScrollSource): void => {
+          this.userScroll(source);
+        })
+        .onDidScroll((): void => {
+          if (this.panelBound && this.insets.large) { this.trackScroll(this.panelScroller.currentOffset().yOffset); }
+        })
+      }
+      .width('100%')
+    }
+    .width('100%')
+    .height('100%')
+    .align(Alignment.Top)
+    .scrollBar(BarState.Off)
+    .enableScrollInteraction(!this.insets.large)
+    .edgeEffect(this.insets.large ? EdgeEffect.None : EdgeEffect.Spring)
+    .onAppear((): void => { this.pageBound = true; })
+    .onDisAppear((): void => { this.pageBound = false; })
+    .onWillScroll((_x: number, _y: number, _state: ScrollState, source: ScrollSource): void => {
+      this.userScroll(source);
+    })
+    .onDidScroll((): void => {
+      if (this.pageBound && !this.insets.large) { this.trackScroll(this.scroller.currentOffset().yOffset); }
+    })
   }
 
   @Builder
@@ -692,11 +926,11 @@ export struct HomePage {
     .border({ width: 1.5, style: BorderStyle.Dashed, color: this.appStyle.isDark ? '#24FFFFFF' : '#29141E3C',
       radius: 24 })
     .onClick((): void => { if (this.drag.activeId === '') { this.addShown = true; } })
-    .bindSheet($$this.addShown, this.AddSheet, {
+    .bindSheet($$this.addShown, this.AddSheet, adaptiveSheet({
       scrollSizeMode: ScrollSizeMode.CONTINUOUS,
-      height: SheetSize.FIT_CONTENT, preferType: SheetType.BOTTOM, showClose: false,
+      height: SheetSize.FIT_CONTENT, showClose: false,
       systemMaterial: this.appStyle.sheetMaterial()
-    })
+    }))
     .transition(this.reduceMotion ? TransitionEffect.IDENTITY : this.controlTransition)
   }
 
@@ -737,21 +971,30 @@ export struct HomePage {
   }
 
   @Builder
+  CardItems() {
+    ForEach(this.displayedCards, (id: string): void => {
+      Row() { this.EditableCard(id) }
+        .height(this.drag.preview?.get(id)?.height ?? 'auto')
+        .translate({ x: this.drag.motion(id).x, y: this.drag.motion(id).y })
+        .zIndex(this.drag.motion(id).raised ? 10 : 0)
+    }, (id: string): string => id)
+  }
+
+  @Builder
+  SkeletonItems() {
+    ForEach(this.displayedCards, (id: string): void => {
+      Row() { this.SkeletonCard(id) }
+    }, (id: string): string => id)
+  }
+
+  @Builder
   Cards() {
     if (this.settings.ready) {
-      Column({ space: 12 }) {
-        Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.SpaceBetween, alignItems: ItemAlign.Stretch,
-          space: { cross: LengthMetrics.vp(CARD_GAP) } }) {
-          ForEach(this.displayedCards, (id: string): void => {
-            Row() { this.EditableCard(id) }
-              .id(dashboardCardNodeId(id))
-              .width(dashboardCardHalf(id) ? `calc(50% - ${CARD_GAP / 2}vp)` : '100%')
-              .translate({ x: this.drag.motion(id).x, y: this.drag.motion(id).y })
-              .zIndex(this.drag.motion(id).raised ? 10 : 0)
-          }, (id: string): string => id)
-        }
+      Column({ space: DASHBOARD_GAP }) {
+        DashboardCardGrid({ cards: this.displayedCards, wide: this.insets.wide, preview: this.drag.preview,
+          measured: (grid: DashboardGridMetrics): void => { this.gridMeasured(grid); },
+          content: (): void => this.CardItems() })
         .width('100%')
-        .id(DASHBOARD_GRID_ID)
         // 卡片网格始终高于其后的添加按钮，拖到底部时浮起卡片不被虚线框压住。
         .zIndex(1)
         if (this.editing) {
@@ -759,18 +1002,16 @@ export struct HomePage {
         }
       }
       .width('100%')
-      .constraintSize({ maxWidth: CONTENT_MAX_WIDTH })
+      .constraintSize({ maxWidth: this.insets.wide ? '100%' : CONTENT_MAX_WIDTH })
     } else if (this.settings.failure === '') {
       // 首次读取布局配置期间用与真实卡片同版式的骨架占位，避免居中转圈突然撑开。
-      Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.SpaceBetween, alignItems: ItemAlign.Stretch,
-        space: { cross: LengthMetrics.vp(CARD_GAP) } }) {
-        ForEach(this.displayedCards, (id: string): void => {
-          Row() { this.SkeletonCard(id) }
-            .width(dashboardCardHalf(id) ? `calc(50% - ${CARD_GAP / 2}vp)` : '100%')
-        }, (id: string): string => id)
+      Column() {
+        DashboardCardGrid({ cards: this.displayedCards, wide: this.insets.wide,
+          content: (): void => this.SkeletonItems() })
+        .width('100%')
       }
       .width('100%')
-      .constraintSize({ maxWidth: CONTENT_MAX_WIDTH })
+      .constraintSize({ maxWidth: this.insets.wide ? '100%' : CONTENT_MAX_WIDTH })
     } else {
       Column() {
         Row({ space: 8 }) {
@@ -898,19 +1139,23 @@ export struct HomePage {
     }
     .width('100%')
     .height(TAB_HEADER_HEIGHT)
-    .padding({ left: PAGE_GUTTER, right: PAGE_GUTTER })
+    .padding({ left: this.insets.large ? DASHBOARD_WIDE_GUTTER : (this.insets.wide ? 28 : PAGE_GUTTER),
+      right: this.insets.wide ? DASHBOARD_WIDE_GUTTER : PAGE_GUTTER })
   }
 
   build() {
     Stack({ alignContent: Alignment.TopStart }) {
-      DashboardSky({ power: this.link.power, contentTop: this.topInset + TAB_HEADER_HEIGHT, skyWidth: this.pageWidth,
-        motionEnabled: !this.reduceMotion, ambientActive: this.visible && !this.reduceMotion,
+      DashboardSky({ power: this.link.power, contentTop: this.heroTop(),
+        glowLeft: this.insets.large ? (HERO_PANE_WIDTH - WIDE_HERO_WIDTH) / 2 :
+          (this.insets.wide ? ((this.pageWidth || this.insets.widthVp) - WIDE_HERO_WIDTH) / 2 : 0),
+        glowWidth: this.insets.wide ? WIDE_HERO_WIDTH : this.pageWidth,
+        paneHeight: this.insets.large ? this.pageHeight : 0,
+        motionEnabled: !this.reduceMotion, ambientActive: this.visible && !this.editing && !this.reduceMotion,
         entering: this.entering, scroll: this.heroScroll })
         .opacity(this.heroCollapsed ? 0 : 1)
       TabPage({ customTitle: true, titleContent: (): void => this.HomeTitleBar(),
-        topInset: this.topInset, scroller: this.scroller, content: (): void => this.DashboardContent(),
-        gutter: 0, contentOwnsBottomInset: true,
-        onScrollOffset: (offset: number): void => { this.trackScroll(offset); } })
+        topInset: this.topInset, scroller: this.cardScroller(), contentOwnsScroll: true,
+        content: (): void => this.DashboardContent() })
     }
     .id(PAGE_ID)
     .width('100%')

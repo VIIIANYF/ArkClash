@@ -1,3 +1,4 @@
+import { adaptiveSheet } from '../../components/WindowInsets';
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
 import { common } from '@kit.AbilityKit';
 import { connection, Connection } from '../../client/Connection';
@@ -334,10 +335,10 @@ export struct DashboardServices {
     .attributeModifier(DASHBOARD_CARD)
     .backgroundColor(this.appStyle.palette.cardBackground)
     .onClick((): void => { if (this.interactive) { this.details = true; } })
-    .bindSheet($$this.details, this.Details, {
-      detents: [SheetSize.MEDIUM, SheetSize.LARGE], scrollSizeMode: ScrollSizeMode.CONTINUOUS, preferType: SheetType.BOTTOM,
+    .bindSheet($$this.details, this.Details, adaptiveSheet({
+      detents: [SheetSize.MEDIUM, SheetSize.LARGE], scrollSizeMode: ScrollSizeMode.CONTINUOUS,
       systemMaterial: this.appStyle.sheetMaterial(), showClose: false,
       onDisappear: (): void => { this.managing = false; }
-    })
+    }))
   }
 }

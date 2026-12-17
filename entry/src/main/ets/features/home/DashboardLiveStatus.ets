@@ -1,3 +1,4 @@
+import { adaptiveSheet } from '../../components/WindowInsets';
 import { common } from '@kit.AbilityKit';
 import {
   AppReleaseAsset, appReleaseUrl, AppUpdateState, appUpdateState, formatDisplayVersion
@@ -288,13 +289,13 @@ export struct DashboardLiveStatus {
     .accessibilityText(this.statusCount > 0 ? $r('app.string.live_status_count', this.statusCount) :
       $r('app.string.live_status_title'))
     .onClick((): void => { this.expanded = true; })
-    .bindSheet($$this.expanded, this.StatusSheet, {
+    .bindSheet($$this.expanded, this.StatusSheet, adaptiveSheet({
       scrollSizeMode: ScrollSizeMode.CONTINUOUS,
       title: { title: $r('app.string.live_status_title') }, height: SheetSize.LARGE, showClose: true,
       systemMaterial: this.appStyle.sheetMaterial(),
       onDisappear: (): void => {
         if (this.openResources) { this.openResources = false; this.onOpenResources(); }
       }
-    })
+    }))
   }
 }

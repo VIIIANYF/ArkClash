@@ -81,7 +81,9 @@ export struct DashboardSky {
   @Local private appStyle: AppearanceState = appAppearance;
   @Param power: MaskPower = 'off';
   @Param contentTop: number = 0;
-  @Param skyWidth: number = 0;
+  @Param glowLeft: number = 0;
+  @Param glowWidth: number = 0;
+  @Param paneHeight: number = 0;
   @Param motionEnabled: boolean = false;
   @Param ambientActive: boolean = false;
   @Param entering: boolean = false;
@@ -90,6 +92,10 @@ export struct DashboardSky {
 
   aboutToAppear(): void {
     this.shown = !this.entering;
+  }
+
+  private skyHeight(): number {
+    return this.paneHeight > 0 ? this.paneHeight : this.contentTop + SKY_HEIGHT;
   }
 
   private colors(): SkyColors {
@@ -131,25 +137,30 @@ export struct DashboardSky {
     Stack({ alignContent: Alignment.TopStart }) {
       if (on) {
         // 几团小而软的色晕，散在左边缘 / 右上 / 右下，眼罩周围和大部分区域保持干净的底色（设计稿「流动晕染」）
-        SkyBloom({ centerX: 10, centerY: this.contentTop + 90, radius: 130, color: this.bloom(0), driftX: 130, driftY: 70,
+        SkyBloom({ centerX: this.glowLeft + 10, centerY: this.contentTop + 90, radius: 130, color: this.bloom(0), driftX: 130, driftY: 70,
           period: 9000, active: this.bloomsActive() })
-        SkyBloom({ centerX: this.skyWidth - 30, centerY: this.contentTop - 10, radius: 125, color: this.bloom(1), driftX: -120, driftY: 80,
+        SkyBloom({ centerX: this.glowLeft + this.glowWidth - 30, centerY: this.contentTop - 10,
+          radius: 125, color: this.bloom(1), driftX: -120, driftY: 80,
           period: 11000, active: this.bloomsActive() })
-        SkyBloom({ centerX: this.skyWidth - 60, centerY: this.contentTop + 330, radius: 135, color: this.bloom(2), driftX: -130, driftY: -70,
+        SkyBloom({ centerX: this.glowLeft + this.glowWidth - 60, centerY: this.contentTop + 330,
+          radius: 135, color: this.bloom(2), driftX: -130, driftY: -70,
           period: 13000, active: this.bloomsActive() })
-        SkyBloom({ centerX: 40, centerY: this.contentTop + 340, radius: 110, color: this.bloom(3), driftX: 110, driftY: -55,
+        SkyBloom({ centerX: this.glowLeft + 40, centerY: this.contentTop + 340, radius: 110, color: this.bloom(3), driftX: 110, driftY: -55,
           period: 10000, active: this.bloomsActive() })
-        SkyBloom({ centerX: this.skyWidth - 10, centerY: this.contentTop + 180, radius: 100, color: this.bloom(4), driftX: -100, driftY: 60,
+        SkyBloom({ centerX: this.glowLeft + this.glowWidth - 10, centerY: this.contentTop + 180,
+          radius: 100, color: this.bloom(4), driftX: -100, driftY: 60,
           period: 12000, active: this.bloomsActive() })
       } else {
         // 未连接：珍珠白底上几乎看不见的冷蓝 / 淡紫 / 暖桃，静止不动
-        SkyBloom({ centerX: 10, centerY: this.contentTop + 90, radius: 125, color: this.offBloom(0), active: false })
-        SkyBloom({ centerX: this.skyWidth - 20, centerY: this.contentTop, radius: 120, color: this.offBloom(1), active: false })
-        SkyBloom({ centerX: this.skyWidth - 50, centerY: this.contentTop + 330, radius: 125, color: this.offBloom(2), active: false })
+        SkyBloom({ centerX: this.glowLeft + 10, centerY: this.contentTop + 90, radius: 125, color: this.offBloom(0), active: false })
+        SkyBloom({ centerX: this.glowLeft + this.glowWidth - 20, centerY: this.contentTop,
+          radius: 120, color: this.offBloom(1), active: false })
+        SkyBloom({ centerX: this.glowLeft + this.glowWidth - 50, centerY: this.contentTop + 330,
+          radius: 125, color: this.offBloom(2), active: false })
       }
     }
     .width('100%')
-    .height(this.contentTop + SKY_HEIGHT)
+    .height(this.skyHeight())
     .linearGradient({
       angle: 180,
       colors: [[on ? this.colors().onTop : this.colors().offTop, 0],
@@ -181,7 +192,7 @@ export struct DashboardSky {
       Column()
         .width('100%')
         .height(96)
-        .position({ x: 0, y: this.contentTop + SKY_HEIGHT - 96 })
+        .position({ x: 0, y: this.skyHeight() - 96 })
         .linearGradient({
           angle: 180,
           colors: [
@@ -192,7 +203,7 @@ export struct DashboardSky {
         })
     }
     .width('100%')
-    .height(this.contentTop + SKY_HEIGHT)
+    .height(this.skyHeight())
     .clip(true)
     .opacity(this.shown ? 1 : 0)
     .scale({ x: this.shown ? 1 : 1.08, y: this.shown ? 1 : 1.08, centerX: '50%',
@@ -207,7 +218,7 @@ export struct DashboardSky {
       this.Glows()
     }
     .width('100%')
-    .height(this.contentTop + SKY_HEIGHT)
+    .height(this.skyHeight())
     .translate({ y: -this.rise() })
     .scale({ y: this.stretch(), centerY: 0 })
     .opacity(1 - SCROLL_FADE * parallaxProgress(this.scroll.offset))

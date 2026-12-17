@@ -1,3 +1,4 @@
+import { adaptiveSheet } from '../../components/WindowInsets';
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
 import { connection, Connection } from '../../client/Connection';
 import { LabeledValue } from '../../components/Labels';
@@ -111,10 +112,10 @@ export struct DashboardVpn {
     .accessibilityText($r('app.string.dash_vpn'))
     .accessibilityDescription($r('app.string.dash_vpn_capability'))
     .onClick((): void => { if (this.interactive) { this.details = true; } })
-    .bindSheet($$this.details, this.Details, {
+    .bindSheet($$this.details, this.Details, adaptiveSheet({
       title: { title: $r('app.string.dash_vpn') },
       detents: [SheetSize.MEDIUM, SheetSize.LARGE], scrollSizeMode: ScrollSizeMode.CONTINUOUS,
       systemMaterial: this.appStyle.sheetMaterial(), showClose: true
-    })
+    }))
   }
 }
