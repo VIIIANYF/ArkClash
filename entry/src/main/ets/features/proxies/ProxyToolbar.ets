@@ -1,4 +1,5 @@
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
+import { DestinationSearchState, DestinationToolbar } from '../../components/ScrollDestination';
 import { Connection, connection } from '../../client/Connection';
 import {
   HEADER_MENU_FONT, HEADER_MENU_RADIUS, HEADER_MENU_SUB_MODE, HEADER_MENU_WIDTH, HEADER_SUB_MENU_WIDTH,
@@ -17,6 +18,9 @@ import { ProxyGroupView } from './ProxyView';
 export struct ProxyToolbar {
   @Local private appStyle: AppearanceState = appAppearance;
   @Param @Require browser: ProxyBrowser;
+  @Param gutter: number = PAGE_GUTTER;
+  private compactSearch: DestinationSearchState = new DestinationSearchState();
+  private wideSearch: DestinationSearchState = new DestinationSearchState();
   @Param active: boolean = true;
   @Param motionEnabled: boolean = false;
   @Param searching: boolean = false;
@@ -25,6 +29,16 @@ export struct ProxyToolbar {
   private densities: ProxyDensity[] = ['loose', 'standard', 'compact'];
   private sorts: ProxySort[] = ['none', 'delay', 'name'];
   private icons: ProxyIconStyle[] = ['filled', 'icon', 'hidden'];
+
+  aboutToAppear(): void {
+    // 代理页签会常驻，搜索按钮不能覆盖工具二级页登记的清除动作。
+    this.wideSearch.depth = 1;
+  }
+
+  @Computed
+  get search(): DestinationSearchState {
+    return this.gutter === PAGE_GUTTER ? this.compactSearch : this.wideSearch;
+  }
 
   private densityLabel(density: ProxyDensity): ResourceStr {
     switch (density) {
@@ -240,32 +254,46 @@ export struct ProxyToolbar {
     return count;
   }
 
+  @Builder
+  private searchHeader() {
+    HeaderSearch({
+      dest: this.search,
+      trailingGap: HEADER_GAP,
+      title: (): void => this.titleText(),
+      open: this.searching,
+      query: this.browser.query,
+      placeholder: $r('app.string.proxy_search'),
+      searchLabel: $r('app.string.proxy_search'),
+      clearLabel: $r('app.string.header_search_clear'),
+      closeLabel: $r('app.string.header_search_close'),
+      matchCount: this.matchCount(),
+      motionEnabled: this.motionEnabled,
+      onOpen: (): void => this.onSearch(true),
+      onClose: (): void => this.onSearch(false),
+      onQuery: (query: string): void => this.browser.setQuery(query)
+    })
+  }
+
+  @Builder
+  private moreAction() {
+    HeaderMoreButton({
+      menu: (): void => this.styleMenu(),
+      label: $r('app.string.proxy_style'),
+      motionEnabled: this.motionEnabled
+    })
+  }
+
   build() {
-    Row({ space: HEADER_GAP }) {
-      // 搜索圆键原地向左伸展成搜索框，盖住标题；标题栏高度和下面的列表都不动。
-      HeaderSearch({
-        title: (): void => this.titleText(),
-        open: this.searching,
-        query: this.browser.query,
-        placeholder: $r('app.string.proxy_search'),
-        searchLabel: $r('app.string.proxy_search'),
-        clearLabel: $r('app.string.header_search_clear'),
-        closeLabel: $r('app.string.header_search_close'),
-        matchCount: this.matchCount(),
-        motionEnabled: this.motionEnabled,
-        onOpen: (): void => this.onSearch(true),
-        onClose: (): void => this.onSearch(false),
-        onQuery: (query: string): void => this.browser.setQuery(query)
-      })
-        .layoutWeight(1)
-      HeaderMoreButton({
-        menu: (): void => this.styleMenu(),
-        label: $r('app.string.proxy_style'),
-        motionEnabled: this.motionEnabled
+    Row() {
+      DestinationToolbar({
+        heading: (): void => this.searchHeader(),
+        actions: (): void => this.moreAction(),
+        search: this.search, leadingPadding: 0, trailingPadding: 0,
+        motionEnabled: this.active && this.motionEnabled
       })
     }
     .width('100%')
     .height(TAB_HEADER_HEIGHT)
-    .padding({ left: PAGE_GUTTER, right: PAGE_GUTTER })
+    .padding({ left: this.gutter, right: this.gutter })
   }
 }

@@ -188,10 +188,10 @@ export struct ProxyNodeCard {
     .height(proxyCardHeight(this.cardType, this.env.textScale))
     .borderRadius(CARD_RADIUS)
     .backgroundColor(this.surface())
-    // 只为定位高亮和选中态的描边与阴影挂隐式动画，避免宽高与背景在挂载和复用时触发额外布局动画。
+    // 宽屏选中只改变底色，描边留给定位高亮，避免尺寸变化打断触点波纹。
     .animation(undefined)
     .border({
-      width: this.node.located ? 2 : this.chosen() ? 1.5 : 0,
+      width: this.node.located ? 2 : !this.env.wide && this.chosen() ? 1.5 : 0,
       color: this.node.located ? this.appStyle.palette.brand : this.appStyle.palette.brandPulse
     })
     .shadow(this.node.located ? { radius: 12, color: this.appStyle.palette.brandPulse } : undefined)

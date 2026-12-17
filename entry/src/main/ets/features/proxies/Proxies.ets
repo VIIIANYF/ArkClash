@@ -29,6 +29,11 @@ function isReloadingSnapshotError(error: Object): boolean {
 }
 
 
+// 左右列各有自己的原生索引和滚动偏移，共享同一批分组对象、选择与测速会话。
+export class ProxyLane extends KeyedListSource<ProxyGroupView> {
+  readonly offsets: Map<string, number> = new Map<string, number>();
+}
+
 @ObservedV2
 export class ProxyBrowser {
   @Trace groups: ProxyGroupView[] = [];
@@ -44,8 +49,10 @@ export class ProxyBrowser {
   @Trace online: boolean = false;
   @Trace offlineWritable: boolean = false;
   @Trace totalGroups: number = 0;
-  readonly source: KeyedListSource<ProxyGroupView> = new KeyedListSource<ProxyGroupView>();
-  readonly listOffsets: Map<string, number> = new Map<string, number>();
+  readonly primary: ProxyLane = new ProxyLane();
+  readonly secondary: ProxyLane = new ProxyLane();
+  @Trace split: boolean = false;
+  @Trace layoutVersion: number = 0;
   @Trace appearance: ProxyAppearance = new ProxyAppearance((): void => this.rebuild());
   private input?: ProxyBrowserInput;
   private snapshot?: ProxySnapshot;
@@ -137,7 +144,7 @@ export class ProxyBrowser {
       this.snapshotEpoch = -1;
       this.clearLocated();
       this.groups = [];
-      this.source.replace([]);
+      this.publishGroups();
       this.totalGroups = 0;
       this.currentGroup = '';
       this.view = { expanded: [], currentGroup: '' };
@@ -362,17 +369,39 @@ export class ProxyBrowser {
     this.rebuild();
   }
 
-  resize(availableWidth: number): void {
-    if (availableWidth > 0 && proxyColumnCount(this.availableWidth, this.style.layout) !==
-      proxyColumnCount(availableWidth, this.style.layout)) {
-      this.availableWidth = availableWidth;
-      this.rebuild();
-    } else if (availableWidth > 0) {
-      this.availableWidth = availableWidth;
+  resize(groupWidth: number, split: boolean, beforeReflow: () => void): boolean {
+    if (groupWidth <= 0) { return false; }
+    const columns = proxyColumnCount(groupWidth, this.style.layout);
+    const rewrap = columns !== proxyColumnCount(this.availableWidth, this.style.layout);
+    this.availableWidth = groupWidth;
+    if (!rewrap && this.split === split) { return false; }
+    beforeReflow();
+    if (rewrap) {
+      for (const group of this.groups) {
+        if (group.expanded) {
+          syncProxyGroupRows(group, columns, this.style, false);
+        }
+      }
+    }
+    if (this.split !== split) {
+      this.split = split;
+      this.publishGroups();
+    }
+    this.layoutVersion++;
+    return true;
+  }
+
+  private publishGroups(): void {
+    const count = this.groups.length;
+    const cut = this.split ? Math.ceil(count / 2) : count;
+    this.primary.replace(cut === count ? this.groups : this.groups.slice(0, cut));
+    if (cut < count || this.secondary.totalCount() > 0) {
+      this.secondary.replace(this.groups.slice(cut));
     }
   }
 
   toggleGroup(name: string): void {
+    if (this.query.trim() !== '') { return; }
     const expanded = this.view.expanded.includes(name) ?
       this.view.expanded.filter((candidate: string): boolean => candidate !== name) : [...this.view.expanded, name];
     this.view = { expanded: expanded, currentGroup: this.view.currentGroup };
@@ -592,6 +621,7 @@ export class ProxyBrowser {
       defaultTestUrl: this.defaultTestUrl()
     });
     this.currentGroup = this.groups.some((group: ProxyGroupView): boolean => group.name === this.view.currentGroup) ?
-      this.view.currentGroup : this.groups[0]?.name ?? '';    this.source.replace(this.groups);
+      this.view.currentGroup : this.groups[0]?.name ?? '';
+    this.publishGroups();
   }
 }

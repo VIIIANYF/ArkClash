@@ -42,6 +42,7 @@ export interface ProxyLocateTarget {
 /** 列表级运行态：静止节点只在测速或交互回调里读取 active，避免切页时批量重绘。 */
 @ObservedV2
 export class ProxyListEnv {
+  @Trace wide: boolean = false;
   @Trace active: boolean = false;
   @Trace motionEnabled: boolean = false;
   @Trace textScale: number = 1;
@@ -102,6 +103,7 @@ export class ProxyNodeRow {
   heading: string = '';
   headingCount: number = 0;
   tight: boolean = false;
+  entry: boolean = false;
   @Trace first: boolean = false;
   @Trace last: boolean = false;
 
@@ -194,6 +196,7 @@ export class ProxyGroupView {
   @Trace rowItems: ProxyNodeRow[] = [];
   @Trace floating: number = 0;
   @Trace lift: number = 0;
+  @Trace clipRect: RectResult | undefined = undefined;
   @Trace reveal: ProxyGroupReveal = new ProxyGroupReveal();
   readonly rows: KeyedListSource<ProxyNodeRow> = new KeyedListSource<ProxyNodeRow>();
   nodes: ProxyNodeView[] = [];
@@ -276,8 +279,9 @@ function describeCurrent(group: ProxyGroupView, input: ProxyViewBuild, source: P
 
 /** 仅刷新单个分组的节点行列表，避免折叠/展开时整表重建全部代理组。 */
 export function syncProxyGroupRows(group: ProxyGroupView, columns: number, style: ProxyStyle, picker: boolean): void {
+  const entry = columns === 1 || style.layout === 'loose';
   const sections = proxySections(group.nodes,
-    group.expanded && columns === 1 && !picker && style.sortType === 'none');
+    group.expanded && entry && !picker && style.sortType === 'none');
   if (sections.length > 1) {
     const ordered: ProxyNodeView[] = [];
     for (const section of sections) {
@@ -295,7 +299,7 @@ export function syncProxyGroupRows(group: ProxyGroupView, columns: number, style
       for (let index = 0; index < section.nodes.length; index += columns) {
         const cards = section.nodes.slice(index, index + columns);
         const heading = index === 0 ? section.region : '';
-        let rowKey = `${group.key}.${columns}.${tight ? 1 : 0}`;
+        let rowKey = `${group.key}.${columns}.${style.layout}`;
         if (heading !== '') {
           rowKey += `.${heading}#${section.nodes.length}`;
         }
@@ -311,6 +315,7 @@ export function syncProxyGroupRows(group: ProxyGroupView, columns: number, style
           row.heading = heading;
           row.headingCount = section.nodes.length;
           row.tight = tight;
+          row.entry = entry;
           rows.push(row);
         }
       }

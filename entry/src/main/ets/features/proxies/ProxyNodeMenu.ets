@@ -3,6 +3,7 @@ import { Connection, connection } from '../../client/Connection';
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
 import { SheetOptionCard, SheetOptionItem, SheetTitleBar } from '../../components/SheetParts';
 import { PAGE_GUTTER } from '../../components/Theme';
+import { adaptiveSheet } from '../../components/WindowInsets';
 import { ProxyBrowser } from './Proxies';
 import { ProxyNodeActions } from './ProxyNodeActions';
 import { showProxyToast } from './ProxyNotice';
@@ -257,18 +258,18 @@ export struct ProxyNodeMenu {
   build() {
     // 每个节点只能绑定一个抽屉，动作表和重名处理各自挂在列表外的固定节点上。
     Column() {
-      Column().bindSheet($$this.menu.shown, this.NodeActionSheet, {
+      Column().bindSheet($$this.menu.shown, this.NodeActionSheet, adaptiveSheet({
         scrollSizeMode: ScrollSizeMode.CONTINUOUS,
-        height: SheetSize.FIT_CONTENT, preferType: SheetType.BOTTOM, showClose: false,
+        height: SheetSize.FIT_CONTENT, showClose: false,
         systemMaterial: this.appStyle.sheetMaterial(),
         onDisappear: (): void => { this.handleActionsDisappear(); }
-      })
-      Column().bindSheet($$this.saveConflictShown, this.SaveConflictSheet, {
+      }))
+      Column().bindSheet($$this.saveConflictShown, this.SaveConflictSheet, adaptiveSheet({
         scrollSizeMode: ScrollSizeMode.CONTINUOUS,
-        height: SheetSize.FIT_CONTENT, preferType: SheetType.BOTTOM, showClose: false,
+        height: SheetSize.FIT_CONTENT, showClose: false,
         systemMaterial: this.appStyle.sheetMaterial(),
         onDisappear: (): void => { this.handleSaveConflictDisappear(); }
-      })
+      }))
     }
     .height(0)
   }

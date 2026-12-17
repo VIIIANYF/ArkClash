@@ -29,6 +29,7 @@ const viewUrl = await sourceModule('../../entry/src/main/ets/features/proxies/Pr
   `import { isProxyGroup, proxyMemberNode, PROXY_TEST_URL } from ${JSON.stringify(clientUrl)};\n` +
   `import { canTestProxy, proxyDelayKey, proxyGroupNames, proxyMembers, proxyPinnedMemberId, resolveProxyLeaf, selectableProxyGroup } from ${JSON.stringify(logicUrl)};\n`);
 const view = await import(viewUrl);
+const proxyMetrics = await import(await sourceModule('../../entry/src/main/ets/features/proxies/ProxyMetrics.ets'));
 
 const selectedRenameGates = new Map();
 const openFiles = new Map();
@@ -1128,6 +1129,61 @@ async function warmBrowserHarness() {
   return { harness, module, current, browser, input };
 }
 
+test('分组按顺序平分两栏，宽度跨过 250 的倍数只重排行，切换、搜索不丢展开状态或重新订阅', async t => {
+  const { module, browser, input } = await warmBrowserHarness();
+  t.after(() => browser.suspend());
+  browser.configure(input);
+  await browser.refresh();
+  const { reads, eventListener } = module;
+  const main = browser.groups.find(group => group.name === 'Main');
+  const balance = browser.groups.find(group => group.name === 'Balance');
+  if (!main.expanded) browser.toggleGroup(main.name);
+  if (!balance.expanded) browser.toggleGroup(balance.name);
+  const node = main.rowItems[1].nodes[0];
+  let anchor;
+  browser.resize(501, true, () => {
+    anchor = new proxyMetrics.ProxyScrollAnchor(main, proxyMetrics.proxyRowExtent(main.rowItems[0], main.cardType, 1) + 5, 1);
+  });
+  assert.deepEqual(browser.primary.values().map(group => group.name), ['Main', 'Auto', 'Fallback']);
+  assert.deepEqual(browser.secondary.values().map(group => group.name), ['Balance', 'Chain']);
+  assert.equal(browser.secondary.getData(0), balance);
+  assert.equal(main.rowItems[0].columns, 3);
+  assert.equal(main.rowItems[0].nodes[2], node);
+  assert.equal(anchor.offsetIn(main, 1), 5);
+  browser.resize(500, true, () => {});
+  assert.equal(main.rowItems[0].columns, 2);
+  assert.equal(anchor.offsetIn(main, 1), proxyMetrics.proxyRowExtent(main.rowItems[0], main.cardType, 1) + 5);
+  browser.toggleGroup(balance.name);
+  assert.equal(balance.expanded, false);
+  assert.equal(main.expanded, true);
+  browser.setQuery('beta');
+  assert.deepEqual(browser.primary.values().map(group => group.name), ['Main']);
+  assert.deepEqual(browser.secondary.values().map(group => group.name), ['Auto']);
+  assert.equal(browser.secondary.getData(0).expanded, true);
+  browser.toggleGroup('Main');
+  browser.setQuery('');
+  assert.equal(browser.primary.getData(0).expanded, true);
+  assert.equal(browser.secondary.getData(0).expanded, false);
+  browser.resize(752, false, () => {});
+  assert.equal(browser.primary.getData(0), main);
+  assert.equal(browser.primary.getData(3).name, 'Balance');
+  assert.equal(browser.secondary.totalCount(), 0);
+  assert.equal(main.rowItems[0].columns, 4);
+  assert.equal(module.reads, reads);
+  assert.equal(module.eventListener, eventListener);
+});
+
+test('宽松布局变宽后节点行仍按地区分段，地区末尾留空且标题只占一行', () => {
+  const group = new view.ProxyGroupView('one', 'Main');
+  group.expanded = true;
+  group.nodes = ['US 01', 'US 02', 'US 03', 'HK 01'].map(name => new view.ProxyNodeView(name, name, name));
+  const style = { ...logic.defaultProxyStyle(), layout: 'loose' };
+  view.syncProxyGroupRows(group, logic.proxyColumnCount(660, style.layout), style, false);
+  assert.deepEqual(group.rowItems.map(row => [row.entry, row.heading, row.nodes.length, row.blanks.length]),
+    [[true, 'US', 2, 0], [true, '', 1, 1], [true, 'HK', 1, 1]]);
+  assert.deepEqual(group.rowItems.map(row => proxyMetrics.proxyRowExtent(row, 'standard', 1)), [96, 62, 104]);
+});
+
 test('预热未连接的节点页与picker支持选择和测速，连断不清结果，拒绝后缓存页可显式重试', async () => {
   const { harness, module, current, browser, input } = await warmBrowserHarness();
   browser.configure(input);
@@ -1715,11 +1771,11 @@ test('代理分组折叠动画中途反切单次提交、拖动不瞬切且吸�
   const ProxyGroupList = new Function(
     'UIUtils', 'curves', 'PROXY_FOLD_CURVE', 'PROXY_LOCATE_CURVE', 'PROXY_FOLD_FRAME_RATE',
     'PROXY_GROUP_GAP', 'PROXY_GROUP_RADIUS', 'proxyHeaderHeight', 'proxyRowExtent', 'proxyTextScale',
-    'appAppearance', 'ProxyHeaderEnv', 'ProxyListEnv',
+    'appAppearance', 'ProxyHeaderEnv', 'ProxyListEnv', 'PAGE_GUTTER',
     `${stripped}; return ProxyGroupList;`
   )(
     UIUtils, curves, PROXY_FOLD_CURVE, PROXY_LOCATE_CURVE, PROXY_FOLD_FRAME_RATE,
-    8, 24, () => 64, () => 94, () => 1, {}, class {}, class {}
+    8, 24, () => 64, () => 94, () => 1, {}, class {}, class {}, 16
   );
 
   const state = snapshot();
@@ -1745,9 +1801,10 @@ test('代理分组折叠动画中途反切单次提交、拖动不瞬切且吸�
   group.rows.replace([]);
   group.rowItems = [];
   group.rowCount = 0;
+  list.lane = { values: () => [group], offsets: new Map() };
   list.browser = {
     groups: [group],
-    listOffsets: new Map(),
+    query: '',
     toggleGroup() {
       group.expanded = !group.expanded;
       if (group.expanded) {
@@ -1882,4 +1939,21 @@ test('代理分组折叠动画中途反切单次提交、拖动不瞬切且吸�
   assert.equal(group.reveal.running, false);
   assert.equal(currentOffset, 160 + group.reveal.skipped + group.reveal.crop,
     '复位偏移应基于实时偏移而非旧 anchorOffset');
+
+  // 右栏的第一个组对应全局第二个组，吸顶裁剪只能读本栏索引，不能改动左栏。
+  const other = makeGroup(true);
+  other.floating = 0.5;
+  list.browser.groups = [other, group];
+  list.scroller.getItemRect = index => index === 0 ? { x: 0, y: -300, width: 422, height: 1800 } : undefined;
+  list.syncFloating();
+  assert.deepEqual(group.clipRect, { x: 0, y: 400, width: 422, height: 1400 });
+  assert.equal(other.floating, 0.5);
+  list.scroller.getItemRect = () => ({ x: 0, y: -1700, width: 422, height: 1800 });
+  list.syncFloating();
+  assert.equal(group.clipRect.height, 64);
+  assert.equal(group.lift, 0);
+  list.scroller.getItemRect = () => ({ x: 0, y: 100, width: 422, height: 1800 });
+  list.syncFloating();
+  assert.equal(group.clipRect, undefined);
+  assert.equal(group.floating, 0);
 });

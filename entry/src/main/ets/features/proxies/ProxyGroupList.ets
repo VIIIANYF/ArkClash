@@ -1,11 +1,12 @@
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
-import { ComponentContent, curves, UIUtils } from '@kit.ArkUI';
+import { ComponentContent, curves, RectShape, UIUtils } from '@kit.ArkUI';
 import { EmptyState } from '../../components/EmptyState';
 import { FLOATING_BAR_INSET, PAGE_GUTTER } from '../../components/Theme';
-import { ProxyBrowser } from './Proxies';
+import { ProxyBrowser, ProxyLane } from './Proxies';
 import { PROXY_FOLD_CURVE, ProxyGroupHeader } from './ProxyGroupHeader';
 import {
-  PROXY_GROUP_GAP, PROXY_GROUP_RADIUS, proxyBodySide, proxyBodyTop, proxyHeaderHeight, proxyRowExtent, proxyTextScale
+  PROXY_GROUP_GAP, PROXY_GROUP_RADIUS, PROXY_LANE_GAP, proxyBodySide, proxyBodyTop, proxyHeaderHeight, proxyRowExtent,
+  proxyTextScale
 } from './ProxyMetrics';
 import { ProxyNodeLine } from './ProxyNodeLine';
 import { ProxyNoticeState, ProxyStateCard } from './ProxyStateCard';
@@ -26,6 +27,9 @@ function proxyPanelHeight(value: number) {
 export struct ProxyGroupList {
   @Local private appStyle: AppearanceState = appAppearance;
   @Param @Require browser: ProxyBrowser;
+  @Param @Require lane: ProxyLane;
+  @Param gutter: number = PAGE_GUTTER;
+  @Event onInteract: () => void = () => {};
   @Param @Require scroller: Scroller;
   @Param active: boolean = false;
   @Param contentInset: number = 0;
@@ -73,16 +77,15 @@ export struct ProxyGroupList {
     this.syncHeaderEnv();
   }
 
-  @Monitor('browser', 'active', 'motionEnabled', 'viewportHeight', 'contentInset')
+  @Monitor('browser', 'active', 'motionEnabled', 'gutter')
   syncHeaderEnv(): void {
     const env = this.headerEnv;
     env.browser = this.browser;
     env.active = this.active;
     env.motionEnabled = this.motionEnabled;
-    env.viewportHeight = this.viewportHeight;
-    env.contentInset = this.contentInset;
     env.headerExtent = this.headerExtent();
     env.textScale = this.textScale;
+    this.listEnv.wide = this.gutter !== PAGE_GUTTER;
     this.listEnv.active = this.active;
     this.listEnv.motionEnabled = this.motionEnabled;
     this.listEnv.textScale = this.textScale;
@@ -120,7 +123,8 @@ export struct ProxyGroupList {
     this.onScrollerRelease();
   }
 
-  @Monitor('active', 'motionEnabled', 'browser.query', 'browser.appearance.style', 'contentInset', 'notice')
+  @Monitor('active', 'motionEnabled', 'browser.query', 'browser.appearance.style', 'contentInset', 'notice',
+    'browser.layoutVersion')
   settleReveal(): void {
     // Monitor可能由外层applySync触发；这里只清视觉状态，交给外层提交。
     this.stopLocateScroll();
@@ -134,14 +138,14 @@ export struct ProxyGroupList {
     this.headers.forEach((content: ComponentContent<ProxyHeaderSlot>): void => content.updateConfiguration());
   }
 
-  @Monitor('browser.groups')
+  @Monitor('browser.groups', 'browser.split')
   retireGroups(): void {
     this.stopLocateScroll();
-    if (this.movingGroup !== undefined && !this.browser.groups.includes(this.movingGroup)) {
+    if (this.movingGroup !== undefined && !this.lane.values().includes(this.movingGroup)) {
       this.finishReveal(false);
     }
     Array.from(this.headers.keys()).forEach((key: string): void => {
-      if (!this.browser.groups.some((group: ProxyGroupView): boolean => group.key === key)) {
+      if (!this.lane.values().some((group: ProxyGroupView): boolean => group.key === key)) {
         this.dropHeader(key);
       }
     });
@@ -153,7 +157,7 @@ export struct ProxyGroupList {
   }
 
   private rowTemplate(row: ProxyNodeRow): string {
-    if (row.columns !== 1) {
+    if (!row.entry) {
       return 'grid';
     }
     return row.heading !== '' ? 'heading' : '';
@@ -203,14 +207,14 @@ export struct ProxyGroupList {
   }
 
   private canUse(group: ProxyGroupView): boolean {
-    return this.listBound && this.active && this.browser.groups.includes(group);
+    return this.listBound && this.active && this.lane.values().includes(group);
   }
 
   private groupRect(group: ProxyGroupView): RectResult | undefined {
     if (!this.listBound) {
       return undefined;
     }
-    const index = this.browser.groups.indexOf(group);
+    const index = this.lane.values().indexOf(group);
     if (index < 0) {
       return undefined;
     }
@@ -227,25 +231,13 @@ export struct ProxyGroupList {
     if (!this.listBound) {
       return;
     }
-    const groups = this.browser.groups;
-    let activeCount = 0;
-    for (let index = 0; index < groups.length; index++) {
-      const group = groups[index];
-      if ((group.expanded && !group.reveal.running) || group.floating !== 0 || group.lift !== 0) {
-        activeCount++;
-      }
-    }
-    if (activeCount === 0) {
-      return;
-    }
+    const groups = this.lane.values();
     const headerHeight = this.headerExtent();
     const noticeOffset = this.notice === '' ? 0 : 1;
     for (let index = 0; index < groups.length; index++) {
       const group = groups[index];
       if (!group.expanded || group.reveal.running) {
-        if (group.floating !== 0 || group.lift !== 0) {
-          this.resetFloating(group);
-        }
+        this.resetFloating(group);
         continue;
       }
       let rect: RectResult | undefined = undefined;
@@ -256,13 +248,20 @@ export struct ProxyGroupList {
         }
       } catch (_error) {}
       if (rect === undefined) {
-        if (group.floating !== 0 || group.lift !== 0) {
-          this.resetFloating(group);
-        }
+        this.resetFloating(group);
         continue;
       }
       // 只在本组内容滚过标题后浮起；组尾推出标题时先收掉阴影。
       const under = Math.max(0, this.contentInset - rect.y);
+      // 吸顶标题是组卡新的圆角顶边。只裁本组，保留其余分组从沉浸标题栏后方滚过。
+      const top = Math.min(under, rect.height - headerHeight);
+      const previous = group.clipRect;
+      if (top <= 0) {
+        if (previous !== undefined) { group.clipRect = undefined; }
+      } else if (previous === undefined || previous.y !== top || previous.width !== rect.width ||
+        previous.height !== rect.height - top) {
+        group.clipRect = { x: 0, y: top, width: rect.width, height: rect.height - top };
+      }
       const floating = Math.min(1, under / 16);
       const remaining = rect.height - headerHeight - under;
       const lift = Math.max(0, Math.min(1, Math.min(under, remaining) / 16));
@@ -275,7 +274,14 @@ export struct ProxyGroupList {
     }
   }
 
+  private stickyClip(rect: RectResult | undefined): RectShape | undefined {
+    if (rect === undefined) { return undefined; }
+    return new RectShape({ width: rect.width, height: rect.height, radius: PROXY_GROUP_RADIUS })
+      .offset({ x: 0, y: rect.y });
+  }
+
   private resetFloating(group: ProxyGroupView): void {
+    if (group.clipRect !== undefined) { group.clipRect = undefined; }
     if (group.floating !== 0) {
       group.floating = 0;
     }
@@ -285,7 +291,7 @@ export struct ProxyGroupList {
   }
 
   private toggleGroup(group: ProxyGroupView): void {
-    if (!this.canUse(group)) {
+    if (!this.canUse(group) || this.browser.query.trim() !== '') {
       return;
     }
     this.stopLocateScroll();
@@ -359,13 +365,13 @@ export struct ProxyGroupList {
       return;
     }
     const reveal = group.reveal;
-    const current = this.listBound && this.browser.groups.includes(group);
+    const current = this.listBound && this.lane.values().includes(group);
     const restore = current && group.expanded && (reveal.firstRow > 0 || reveal.crop > 0);
     // 动画期间若用户拖动了列表，基于当前实时偏移叠加 skipped + crop，避免回弹到动画前的旧锚点。
     const baseOffset = current ? this.scroller.currentOffset().yOffset : reveal.anchorOffset;
     const restoreOffset = Math.max(0, baseOffset + reveal.skipped + reveal.crop);
     if (group.expanded && (reveal.firstRow > 0 || reveal.crop > 0)) {
-      this.browser.listOffsets.set(group.profile, restoreOffset);
+      this.lane.offsets.set(group.profile, restoreOffset);
     }
     reveal.version++;
     if (commit && current) {
@@ -463,7 +469,7 @@ export struct ProxyGroupList {
             onRuleMode: (): void => this.onRuleMode() })
         }
       }
-      LazyForEach(this.browser.source, (group: ProxyGroupView) => {
+      LazyForEach(this.lane, (group: ProxyGroupView) => {
         // 标题始终属于同一个原生分组；切换动画窗口时只替换节点区，避免重建文字和图标。
         ListItemGroup({
           headerComponent: this.headerFor(group),
@@ -586,12 +592,16 @@ export struct ProxyGroupList {
         .backgroundColor(group.expanded || group.reveal.running ? this.appStyle.palette.cardBackground : Color.Transparent)
         .borderRadius(group.expanded || group.reveal.running ? PROXY_GROUP_RADIUS : 0)
         .clip(group.expanded || group.reveal.running)
+        .clipShape(this.stickyClip(group.clipRect))
         .transition(TransitionEffect.IDENTITY)
       }, (group: ProxyGroupView): string => group.key)
     }
     .width('100%')
     .height('100%')
-    .padding({ left: PAGE_GUTTER, right: PAGE_GUTTER })
+    .padding({
+      left: this.lane === this.browser.secondary ? PROXY_LANE_GAP / 2 : this.gutter,
+      right: this.browser.split && this.lane === this.browser.primary ? PROXY_LANE_GAP / 2 : this.gutter
+    })
     .safeAreaPadding({ top: this.contentInset })
     .contentStartOffset(0)
     .clipContent(ContentClipMode.BOUNDARY)
@@ -617,6 +627,7 @@ export struct ProxyGroupList {
     })
     .onTouch((event: TouchEvent): void => {
       if (event.type === TouchType.Down) {
+        this.onInteract();
         // 触摸按下时立即停掉定位滚动，避免高速滚动期间屏蔽子按钮点击或与拖动冲突。
         this.listDragging = true;
         this.stopLocateScroll();
@@ -673,8 +684,6 @@ class ProxyHeaderEnv {
   @Trace browser: ProxyBrowser | undefined = undefined;
   @Trace active: boolean = false;
   @Trace motionEnabled: boolean = false;
-  @Trace viewportHeight: number = 0;
-  @Trace contentInset: number = 0;
   @Trace headerExtent: number = 0;
   @Trace textScale: number = 1;
 }
@@ -706,24 +715,10 @@ function proxyHeaderSlot(slot: ProxyHeaderSlot) {
 
 @ComponentV2
 struct ProxyHeaderHost {
-  @Local private appStyle: AppearanceState = appAppearance;
   @Param @Require slot: ProxyHeaderSlot;
-
-  private maskExtent(): number {
-    return Math.max(this.slot.env.viewportHeight, this.slot.env.contentInset + 120);
-  }
 
   build() {
     Stack() {
-      if (this.slot.group.expanded || this.slot.group.reveal.running) {
-        // 遮挡层随原生吸顶标题同帧移动，由本组边界裁剪，不影响其他分组的沉浸滚动。
-        Column()
-          .width('100%')
-          .height(this.maskExtent() + PROXY_GROUP_RADIUS)
-          .position({ x: 0, y: -this.maskExtent() })
-          .backgroundColor(this.appStyle.palette.pageBackground)
-          .hitTestBehavior(HitTestMode.None)
-      }
       ProxyGroupHeader({
         group: this.slot.group, online: this.slot.env.browser?.online ?? false,
         offlineWritable: this.slot.env.browser?.offlineWritable ?? false,
@@ -768,8 +763,8 @@ struct ProxyNodeRowFrame {
     .height(proxyRowExtent(this.row, this.group.cardType, this.env.textScale))
     .alignItems(VerticalAlign.Top)
     .padding({
-      left: proxyBodySide(this.row.columns), right: proxyBodySide(this.row.columns),
-      top: this.row.first ? proxyBodyTop(this.row.columns) : 0
+      left: proxyBodySide(this.row.entry), right: proxyBodySide(this.row.entry),
+      top: this.row.first ? proxyBodyTop(this.row.entry) : 0
     })
   }
 }

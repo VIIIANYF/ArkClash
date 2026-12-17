@@ -1,24 +1,40 @@
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
 import { accessibility } from '@kit.AccessibilityKit';
+import { FrameCallback, LengthMetrics } from '@kit.ArkUI';
 import { common } from '@kit.AbilityKit';
 import { Connection, connection } from '../../client/Connection';
 import { GeneralSettingsState, generalSettingsState } from '../../client/GeneralSettings';
 import { TabPage } from '../../components/TabPage';
+import { WindowInsets, windowInsets } from '../../components/WindowInsets';
 import { FLOATING_BAR_INSET, PAGE_GUTTER, TAB_HEADER_HEIGHT } from '../../components/Theme';
 import { generalTestUrl } from '../../shared/GeneralSettings';
 import { proxyNoticeLabel, showProxyToast } from './ProxyNotice';
 import { ProfileSummary } from '../../shared/profiles/Summary';
-import { ProxyBrowser } from './Proxies';
+import { ProxyBrowser, ProxyLane } from './Proxies';
+import { PROXY_GROUP_GAP, PROXY_LANE_GAP, PROXY_WIDE_GUTTER, ProxyScrollAnchor, proxyTextScale } from './ProxyMetrics';
 import { ProxyEmpty, ProxyEmptyKind } from './ProxyEmpty';
 import { ProxyGroupList } from './ProxyGroupList';
 import { ProxyNodeMenu, ProxyNodeMenuState } from './ProxyNodeMenu';
 import { ProxySkeleton } from './ProxySkeleton';
 import { ProxyNoticeState } from './ProxyStateCard';
 import { ProxyToolbar } from './ProxyToolbar';
+import { ProxyGroupView } from './ProxyView';
+
+class ProxyAfterLayout extends FrameCallback {
+  private action: () => void;
+
+  constructor(action: () => void) {
+    super();
+    this.action = action;
+  }
+
+  onIdle(_timeLeftInNano: number): void { this.action(); }
+}
 
 @ComponentV2
 export struct ProxiesPage {
   @Local private appStyle: AppearanceState = appAppearance;
+  @Local private insets: WindowInsets = windowInsets();
   @Param @Require scroller: Scroller;
   @Param topInset: number = 0;
   @Param visible: boolean = false;
@@ -44,6 +60,13 @@ export struct ProxiesPage {
     this.reduceMotion = enabled;
   };
   private availableWidth: number = 0;
+  private rightScroller: Scroller = new Scroller();
+  private rightBound: boolean = false;
+  private rightActive: boolean = false;
+  private leftAnchor?: ProxyScrollAnchor;
+  private rightAnchor?: ProxyScrollAnchor;
+  private reflowPending: boolean = false;
+  private reflowVersion: number = 0;
   private scrollingDown: boolean = false;
   private savedProfile: string = '';
   private restoreListPending: boolean = true;
@@ -61,6 +84,8 @@ export struct ProxiesPage {
   aboutToDisappear(): void {
     accessibility.offAnimationReduceStateChange(this.reductionListener);
     this.listOwner = '';
+    this.rightBound = false;
+    this.cancelReflow();
     this.browser.suspend();
   }
 
@@ -70,6 +95,10 @@ export struct ProxiesPage {
     const transientEmpty = this.profileId === '' && this.profileResolving;
     if (!transientEmpty && this.savedProfile !== this.profileId) {
       this.savedProfile = this.profileId;
+      this.cancelReflow();
+      this.leftAnchor = undefined;
+      this.rightAnchor = undefined;
+      this.rightActive = false;
       this.restoreListPending = true;
       this.setSearchShown(false);
       if (this.browser.query !== '') {
@@ -123,13 +152,31 @@ export struct ProxiesPage {
     this.resizeNodes();
   }
 
-  @Monitor('browser.groups')
+  @Monitor('browser.query')
+  resetSearchScroll(): void {
+    this.cancelReflow();
+    this.restoreListPending = true;
+    this.restoreListScroll();
+  }
+
+  private restoreOffset(lane: ProxyLane, scroller: Scroller): void {
+    const y = this.browser.query.trim() === '' ? lane.offsets.get(this.profileId) ?? 0 : 0;
+    scroller.scrollTo({ xOffset: 0, yOffset: y, animation: false });
+  }
+
+  @Monitor('browser.groups', 'visible')
   restoreListScroll(): void {
-    if (this.restoreListPending && this.visible &&
+    if (this.restoreListPending && this.visible && !this.reflowPending &&
       this.browser.groups.length > 0 && this.listOwner === 'groups') {
       this.restoreListPending = false;
-      this.scroller.scrollTo({ xOffset: 0, yOffset: this.browser.listOffsets.get(this.profileId) ?? 0, animation: false });
+      this.restoreOffset(this.browser.primary, this.scroller);
+      if (this.rightBound) { this.restoreOffset(this.browser.secondary, this.rightScroller); }
     }
+  }
+
+  private rightReady(): void {
+    this.rightBound = true;
+    if (!this.reflowPending && this.visible) { this.restoreOffset(this.browser.secondary, this.rightScroller); }
   }
 
   private listReady(owner: string): void {
@@ -144,18 +191,26 @@ export struct ProxiesPage {
     }
   }
 
-  private didScroll(offset: number, source: ScrollSource): void {
-    if (this.listOwner === '') {
-      return;
+  private interact(right: boolean): void {
+    this.cancelReflow();
+    this.rightActive = right;
+  }
+
+  private didScroll(offset: number, source: ScrollSource, right: boolean = false): void {
+    if (right ? !this.rightBound : this.listOwner === '') { return; }
+    if (source === ScrollSource.DRAG || source === ScrollSource.SCROLL_BAR || source === ScrollSource.OTHER_USER_INPUT) {
+      this.interact(right);
     }
-    if (this.listOwner === 'groups') {
-      this.browser.listOffsets.set(this.profileId, Math.max(0, this.scroller.currentOffset().yOffset + offset));
+    const current = (right ? this.rightScroller : this.scroller).currentOffset().yOffset;
+    if (!this.reflowPending && this.browser.query.trim() === '' && (right || this.listOwner === 'groups')) {
+      const lane = right ? this.browser.secondary : this.browser.primary;
+      lane.offsets.set(this.profileId, Math.max(0, current + offset));
     }
     if (!this.visible || source === ScrollSource.EDGE_EFFECT) {
       return;
     }
     let down = this.scrollingDown;
-    if (this.scroller.currentOffset().yOffset <= 0 && offset <= 0) {
+    if (current <= 0 && offset <= 0) {
       down = false;
     } else if ((source === ScrollSource.DRAG || source === ScrollSource.FLING) && Math.abs(offset) >= 2) {
       down = offset > 0;
@@ -166,10 +221,78 @@ export struct ProxiesPage {
     }
   }
 
-  private resizeNodes(): void {
-    if (this.availableWidth > 0) {
-      this.browser.resize(this.availableWidth - PAGE_GUTTER * 2 - 20);
+  private gutter(): number {
+    return this.insets.wide ? PROXY_WIDE_GUTTER : PAGE_GUTTER;
+  }
+
+  private cancelReflow(): void {
+    if (this.reflowPending) {
+      this.reflowPending = false;
+      this.reflowVersion++;
     }
+  }
+
+  private capture(lane: ProxyLane, scroller: Scroller, notice: number): ProxyScrollAnchor | undefined {
+    if (lane.totalCount() === 0) { return undefined; }
+    const y = this.contentInset();
+    const x = PROXY_WIDE_GUTTER + 1;
+    let index = scroller.getItemIndex(x, y);
+    if (index < 0) { index = scroller.getItemIndex(x, y + PROXY_GROUP_GAP + 1); }
+    if (index < notice || index - notice >= lane.totalCount()) { return undefined; }
+    const rect = scroller.getItemRect(index);
+    if (rect.height <= 0) { return undefined; }
+    return new ProxyScrollAnchor(lane.getData(index - notice), y - rect.y, proxyTextScale(this.getUIContext()));
+  }
+
+  private capturePositions(): void {
+    if (this.reflowPending || this.listOwner !== 'groups') { return; }
+    const anchor = this.capture(this.browser.primary, this.scroller, this.noticeState() === '' ? 0 : 1);
+    if (this.browser.split) {
+      this.leftAnchor = anchor;
+      if (this.rightBound) { this.rightAnchor = this.capture(this.browser.secondary, this.rightScroller, 0); }
+    } else {
+      // 单列里的当前组可能落在右栏。另一栏仍回到上次双栏时的位置。
+      const index = this.browser.groups.findIndex((group: ProxyGroupView): boolean => group.key === anchor?.groupKey);
+      this.rightActive = index >= Math.ceil(this.browser.groups.length / 2);
+      if (this.rightActive) { this.rightAnchor = anchor; } else { this.leftAnchor = anchor; }
+    }
+    this.reflowPending = true;
+  }
+
+  private restoreAnchor(lane: ProxyLane, scroller: Scroller, anchor: ProxyScrollAnchor | undefined, notice: number): void {
+    if (anchor === undefined) {
+      if (this.browser.split && lane === this.browser.primary && this.rightActive) {
+        scroller.scrollTo({ xOffset: 0, yOffset: 0, animation: false });
+      } else {
+        this.restoreOffset(lane, scroller);
+      }
+      return;
+    }
+    const index = lane.values().findIndex((group: ProxyGroupView): boolean => group.key === anchor.groupKey);
+    if (index < 0) { return; }
+    const delta = anchor.offsetIn(lane.getData(index), proxyTextScale(this.getUIContext()));
+    scroller.scrollToIndex(index + notice, false, ScrollAlign.START, { extraOffset: LengthMetrics.vp(delta) });
+  }
+
+  @Monitor('insets.wide', 'insets.large')
+  resizeNodes(): void {
+    const inner = this.availableWidth - this.gutter() * 2;
+    // 手机保留原有节点区宽度口径。大屏以组卡外框计列数，实测页面宽度已扣除固定导航栏。
+    const width = this.insets.large ? (inner - PROXY_LANE_GAP) / 2 : this.insets.wide ? inner : inner - 20;
+    if (!this.browser.resize(width, this.insets.large, (): void => this.capturePositions()) || !this.reflowPending) {
+      return;
+    }
+    const version = ++this.reflowVersion;
+    this.getUIContext().postFrameCallback(new ProxyAfterLayout((): void => {
+      if (version !== this.reflowVersion) { return; }
+      this.reflowPending = false;
+      if (this.listOwner !== 'groups') { return; }
+      const anchor = !this.browser.split && this.rightActive ? this.rightAnchor : this.leftAnchor;
+      this.restoreAnchor(this.browser.primary, this.scroller, anchor, this.noticeState() === '' ? 0 : 1);
+      if (this.browser.split && this.rightBound) {
+        this.restoreAnchor(this.browser.secondary, this.rightScroller, this.rightAnchor, 0);
+      }
+    }));
   }
 
   private motionEnabled(): boolean {
@@ -179,7 +302,7 @@ export struct ProxiesPage {
   @Builder
   private titleToolbar() {
     ProxyToolbar({
-      browser: this.browser,
+      browser: this.browser, gutter: this.gutter(),
       active: this.visible,
       motionEnabled: !this.reduceMotion,
       searching: this.searchShown,
@@ -255,7 +378,13 @@ export struct ProxiesPage {
               (this.profileId === '' && this.profileResolving) ||
               (this.profileId !== '' && (!this.browser.settled || !this.profileReady))
             )) {
-              ProxySkeleton({ motionEnabled: this.motionEnabled() })
+              Row({ space: PROXY_LANE_GAP }) {
+                ProxySkeleton({ motionEnabled: this.motionEnabled() }).layoutWeight(1)
+                if (this.insets.large) {
+                  ProxySkeleton({ motionEnabled: this.motionEnabled() }).layoutWeight(1)
+                }
+              }
+              .width('100%')
             } else {
               Column() {
                 ProxyEmpty({
@@ -273,7 +402,7 @@ export struct ProxiesPage {
         }
         .layoutWeight(1)
         .width('100%')
-        .padding({ left: PAGE_GUTTER, right: PAGE_GUTTER })
+        .padding({ left: this.gutter(), right: this.gutter() })
         .safeAreaPadding({ top: this.contentInset() })
         .contentStartOffset(0)
         .contentEndOffset((this.appStyle.floating ? FLOATING_BAR_INSET : 16))
@@ -285,19 +414,36 @@ export struct ProxiesPage {
         .onAppear((): void => this.listReady('empty'))
         .onDisAppear((): void => this.listRelease('empty'))
       } else {
-        ProxyGroupList({
-          browser: this.browser, scroller: this.scroller, active: this.visible,
-          contentInset: this.contentInset(),
-          notice: this.noticeState(),
-          modeBusy: this.link.modePending || this.link.busy,
-          onRuleMode: (): void => { this.useRuleMode(); },
-          motionEnabled: !this.reduceMotion,
-          onNodeActions: (group: string, node: string): void => { this.nodeMenu.open(this.browser, group, node); },
-          onScrollerReady: (): void => this.listReady('groups'),
-          onScrollerRelease: (): void => this.listRelease('groups'),
-          onListScroll: (offset: number, source: ScrollSource) => this.didScroll(offset, source)
-        })
-          .layoutWeight(1)
+        Row() {
+          ProxyGroupList({
+            browser: this.browser, lane: this.browser.primary, scroller: this.scroller, active: this.visible,
+            gutter: this.gutter(), onInteract: (): void => this.interact(false),
+            contentInset: this.contentInset(),
+            notice: this.noticeState(),
+            modeBusy: this.link.modePending || this.link.busy,
+            onRuleMode: (): void => { this.useRuleMode(); },
+            motionEnabled: !this.reduceMotion,
+            onNodeActions: (group: string, node: string): void => { this.nodeMenu.open(this.browser, group, node); },
+            onScrollerReady: (): void => this.listReady('groups'),
+            onScrollerRelease: (): void => this.listRelease('groups'),
+            onListScroll: (offset: number, source: ScrollSource) => this.didScroll(offset, source)
+          })
+            .layoutWeight(1)
+          if (this.browser.split) {
+            ProxyGroupList({
+              browser: this.browser, lane: this.browser.secondary, scroller: this.rightScroller, active: this.visible,
+              gutter: this.gutter(), onInteract: (): void => this.interact(true),
+              contentInset: this.contentInset(), motionEnabled: !this.reduceMotion,
+              onNodeActions: (group: string, node: string): void => { this.nodeMenu.open(this.browser, group, node); },
+              onScrollerReady: (): void => this.rightReady(),
+              onScrollerRelease: (): void => { this.rightBound = false; },
+              onListScroll: (offset: number, source: ScrollSource) => this.didScroll(offset, source, true)
+            })
+              .layoutWeight(1)
+          }
+        }
+        .layoutWeight(1)
+        .width('100%')
       }
     }
     .width('100%')
@@ -317,6 +463,7 @@ export struct ProxiesPage {
       TabPage({
         title: $r('app.string.tab_proxies'),
         scroller: this.scroller,
+        secondaryScroller: this.browser.split && this.browser.groups.length > 0 ? this.rightScroller : undefined,
         topInset: this.topInset,
         contentOwnsScroll: true,
         customTitle: true,

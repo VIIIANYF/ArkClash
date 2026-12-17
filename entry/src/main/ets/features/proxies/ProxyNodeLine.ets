@@ -6,7 +6,7 @@ import { ProxyDensity, ProxyIconStyle } from './ProxyLogic';
 import { PROXY_ROW_GAP, proxyHeadingHeight } from './ProxyMetrics';
 import { PROXY_REGION_GROUPS, PROXY_REGION_OTHER, ProxyListEnv, ProxyNodeRow, ProxyNodeView } from './ProxyView';
 
-/** 展开分组里的一行：单列时是节点行（可带地区小标题），否则是一排节点卡。由 Repeat 按模板复用。 */
+/** 宽松布局的节点行按地区分段，地区小标题跨满整行。 */
 @ComponentV2
 export struct ProxyNodeLine {
   @Local private appStyle: AppearanceState = appAppearance;
@@ -51,40 +51,41 @@ export struct ProxyNodeLine {
         .padding({ left: 10, right: 10, top: 10, bottom: 4 })
       }
       if (this.row.columns === 1) {
-        if (this.row.nodes.length > 0) {
-          ProxyNodeEntry({
-            node: this.row.nodes[0],
-            env: this.env,
-            cardType: this.cardType,
-            iconStyle: this.iconStyle,
-            onChoose: () => this.onChoose(this.row.nodes[0].id),
-            onTest: () => this.onTest(this.row.nodes[0].id),
-            onActions: () => this.onActions(this.row.nodes[0].id)
-          })
-        }
+        ProxyNodeEntry({
+          node: this.row.nodes[0], env: this.env, cardType: this.cardType, iconStyle: this.iconStyle,
+          onChoose: () => this.onChoose(this.row.nodes[0].id),
+          onTest: () => this.onTest(this.row.nodes[0].id),
+          onActions: () => this.onActions(this.row.nodes[0].id)
+        })
       } else {
         Row({ space: PROXY_ROW_GAP }) {
           ForEach(this.row.nodes, (node: ProxyNodeView) => {
-            ProxyNodeCard({
-              node: node,
-              env: this.env,
-              cardType: this.cardType,
-              tight: this.row.tight,
-              nestedSurface: this.nestedSurface,
-              onChoose: () => this.onChoose(node.id),
-              onTest: () => this.onTest(node.id),
-              onActions: () => this.onActions(node.id)
-            })
-              .layoutWeight(1)
+            if (this.row.entry) {
+              ProxyNodeEntry({
+                node: node, env: this.env, cardType: this.cardType, iconStyle: this.iconStyle,
+                onChoose: () => this.onChoose(node.id),
+                onTest: () => this.onTest(node.id),
+                onActions: () => this.onActions(node.id)
+              })
+                .layoutWeight(1)
+            } else {
+              ProxyNodeCard({
+                node: node, env: this.env, cardType: this.cardType, tight: this.row.tight,
+                nestedSurface: this.nestedSurface,
+                onChoose: () => this.onChoose(node.id),
+                onTest: () => this.onTest(node.id),
+                onActions: () => this.onActions(node.id)
+              })
+                .layoutWeight(1)
+            }
           }, (node: ProxyNodeView): string => node.key)
           ForEach(this.row.blanks, (blank: string) => {
-            Blank()
-              .layoutWeight(1)
+            Blank().layoutWeight(1)
           }, (blank: string): string => blank)
         }
         .width('100%')
         .alignItems(VerticalAlign.Top)
-        .padding({ bottom: PROXY_ROW_GAP })
+        .padding({ bottom: this.row.entry ? 0 : PROXY_ROW_GAP })
       }
     }
     .width('100%')
