@@ -21,6 +21,8 @@ struct ScrollControlsBar {
 export struct ScrollControls {
   @Param @Require controls: () => void;
   @Param backdrop: 'blur' | 'none' = 'blur';
+  /** 嵌套在外层 ScrollControls 下方且外层已有磨砂底时关闭向上延伸，避免标题区叠加双层模糊。 */
+  @Param extendTop: boolean = true;
   @BuilderParam content: () => void = emptyScrollContent;
   @Local private appStyle: AppearanceState = appAppearance;
   @Local private controlsHeight: number = 0;
@@ -33,8 +35,8 @@ export struct ScrollControls {
       if (this.backdrop === 'blur' && this.controlsHeight > 0) {
         Column()
           .width('100%')
-          .height(this.controlsHeight + BACKDROP_EXTEND)
-          .position({ x: 0, y: -BACKDROP_EXTEND })
+          .height(this.controlsHeight + (this.extendTop ? BACKDROP_EXTEND : 0))
+          .position({ x: 0, y: this.extendTop ? -BACKDROP_EXTEND : 0 })
           .backgroundColor(this.appStyle.glass === 'none' ? this.appStyle.palette.pageBackground : Color.Transparent)
           .backdropBlur(this.appStyle.glass !== 'none' ? 20 : 0)
           .hitTestBehavior(HitTestMode.Transparent)

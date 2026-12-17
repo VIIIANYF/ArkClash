@@ -1103,6 +1103,7 @@ export struct ConnectionRecordList {
   @Param @Require store: ConnectionRecordsStore;
   @Param active: boolean = false;
   @Param reduceMotion: boolean = true;
+  @Param outerControlsVisible: boolean = false;
   @Event onOpen: (id: string) => void = () => {};
   @Event onActions: (row: ConnectionRecordView) => void = () => {};
   @Event onProxy: (name: string) => void = () => {};
@@ -1207,7 +1208,7 @@ export struct ConnectionRecordList {
   }
 
   build() {
-    ScrollControls({ controls: (): void => this.TableHeader() }) {
+    ScrollControls({ controls: (): void => this.TableHeader(), extendTop: !this.outerControlsVisible }) {
       Stack({ alignContent: Alignment.Top }) {
         List({ scroller: this.viewport.scroller, space: this.rowSpacing }) {
           LazyForEach(this.store.source, (row: ConnectionListRow) => {
@@ -1302,6 +1303,7 @@ export struct DnsRecordList {
   @Param @Require store: DnsRecordsStore;
   @Param active: boolean = false;
   @Param reduceMotion: boolean = true;
+  @Param outerControlsVisible: boolean = false;
   @Event onOpen: (id: string) => void = () => {};
   @Event onActions: (record: DiagnosticDnsRecord) => void = () => {};
   private layout: RecordTableLayout = new RecordTableLayout();
@@ -1366,7 +1368,7 @@ export struct DnsRecordList {
   }
 
   build() {
-    ScrollControls({ controls: (): void => this.TableHeader() }) {
+    ScrollControls({ controls: (): void => this.TableHeader(), extendTop: !this.outerControlsVisible }) {
       List({ scroller: this.viewport.scroller, space: this.rowSpacing }) {
         LazyForEach(this.store.source, (row: DnsListRow) => {
           ListItem() {

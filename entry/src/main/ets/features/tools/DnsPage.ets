@@ -390,6 +390,15 @@ export struct DnsPage {
     .width('100%').alignItems(HorizontalAlign.Start)
   }
 
+  @Computed
+  private get hasStatusContent(): boolean {
+    if (this.store.preferenceError !== '') {
+      return true;
+    }
+    return this.store.visibleRecords > 0 && (!this.store.ready ||
+      this.store.error !== '' || this.store.streamState === 'failed' || this.store.streamState === 'retrying');
+  }
+
   build() {
     ScrollDestination({
       heading: (): void => this.SearchHeading(),
@@ -401,6 +410,7 @@ export struct DnsPage {
       ScrollControls({ controls: (): void => this.FilterControls() }) {
         Stack({ alignContent: Alignment.Bottom }) {
           DnsRecordList({ store: this.store, active: this.shown && this.foreground, reduceMotion: this.reduceMotion,
+            outerControlsVisible: this.hasActiveFilters || this.hasStatusContent,
             onOpen: (id: string): void => { this.openDetails(id); },
             onActions: (record: DiagnosticDnsRecord): void => { this.openRowActions(record); } })
             .width('100%').height('100%')

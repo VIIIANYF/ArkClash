@@ -586,6 +586,15 @@ export struct ConnectionsPage {
     .alignItems(HorizontalAlign.Start)
   }
 
+  @Computed
+  private get hasStatusContent(): boolean {
+    if (this.store.preferenceError !== '') {
+      return true;
+    }
+    return this.store.visibleRecords > 0 && (!this.store.ready ||
+      this.store.error !== '' || this.store.streamState === 'failed' || this.store.streamState === 'retrying');
+  }
+
   build() {
     ScrollDestination({
       heading: (): void => this.SearchHeading(),
@@ -600,6 +609,7 @@ export struct ConnectionsPage {
             store: this.store,
             active: this.shown && this.foreground,
             reduceMotion: this.reduceMotion,
+            outerControlsVisible: this.hasActiveFilters || this.hasStatusContent,
             onOpen: (id: string): void => { this.openDetails(id); },
             onActions: (record: ConnectionRecordView): void => { this.openRowActions(record); },
             onProxy: (name: string): void => { if (this.active) { this.store.toggleFacet('proxy', name); } }
