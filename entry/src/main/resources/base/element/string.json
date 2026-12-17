@@ -6037,14 +6037,6 @@
       "value": "Switched to rule mode"
     },
     {
-      "name": "proxy_offline_title",
-      "value": "Not connected"
-    },
-    {
-      "name": "proxy_offline_hint",
-      "value": "Saved now, applied on connect"
-    },
-    {
       "name": "proxy_no_profile_hint",
       "value": "Import a subscription or file"
     },

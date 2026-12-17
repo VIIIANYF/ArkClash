@@ -9,7 +9,7 @@ import {
   proxyTextScale
 } from './ProxyMetrics';
 import { ProxyNodeLine } from './ProxyNodeLine';
-import { ProxyNoticeState, ProxyStateCard } from './ProxyStateCard';
+import { ProxyStateCard } from './ProxyStateCard';
 import { ProxyGroupView, ProxyListEnv, ProxyLocateTarget, ProxyNodeRow } from './ProxyView';
 
 // 对齐 FlClash 的 Curves.easeOutCubic 控制点，避免在点击或滚动回调里重复创建曲线。
@@ -34,8 +34,7 @@ export struct ProxyGroupList {
   @Param active: boolean = false;
   @Param contentInset: number = 0;
   @Param motionEnabled: boolean = false;
-  // 非空时在分组之前放一张状态卡。
-  @Param notice: ProxyNoticeState = '';
+  @Param showDirectMode: boolean = false;
   @Param modeBusy: boolean = false;
   @Event onRuleMode: () => void = () => {};
   @Event onListScroll: (offset: number, source: ScrollSource) => void = () => {};
@@ -125,7 +124,7 @@ export struct ProxyGroupList {
     this.onScrollerRelease();
   }
 
-  @Monitor('active', 'motionEnabled', 'browser.query', 'browser.appearance.style', 'contentInset', 'notice',
+  @Monitor('active', 'motionEnabled', 'browser.query', 'browser.appearance.style', 'contentInset', 'showDirectMode',
     'browser.layoutVersion')
   settleReveal(): void {
     // Monitor可能由外层applySync触发；这里只清视觉状态，交给外层提交。
@@ -221,7 +220,7 @@ export struct ProxyGroupList {
       return undefined;
     }
     try {
-      const rect = this.scroller.getItemRect(index + (this.notice === '' ? 0 : 1));
+      const rect = this.scroller.getItemRect(index + (this.showDirectMode ? 1 : 0));
       return rect.height > 0 ? rect : undefined;
     } catch (_error) {
       return undefined;
@@ -235,7 +234,7 @@ export struct ProxyGroupList {
     }
     const groups = this.lane.values();
     const headerHeight = this.headerExtent();
-    const noticeOffset = this.notice === '' ? 0 : 1;
+    const noticeOffset = this.showDirectMode ? 1 : 0;
     for (let index = 0; index < groups.length; index++) {
       const group = groups[index];
       if (!group.expanded || group.reveal.running) {
@@ -449,9 +448,9 @@ export struct ProxyGroupList {
 
   build() {
     List({ scroller: this.scroller, space: PROXY_GROUP_GAP }) {
-      if (this.notice !== '') {
+      if (this.showDirectMode) {
         ListItem() {
-          ProxyStateCard({ kind: this.notice, available: this.active && !this.modeBusy,
+          ProxyStateCard({ available: this.active && !this.modeBusy,
             onRuleMode: (): void => this.onRuleMode() })
         }
       }

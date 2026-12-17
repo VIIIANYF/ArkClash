@@ -6017,14 +6017,6 @@
       "value": "已切到规则"
     },
     {
-      "name": "proxy_offline_title",
-      "value": "未连接"
-    },
-    {
-      "name": "proxy_offline_hint",
-      "value": "选择会保存，连接后生效"
-    },
-    {
       "name": "proxy_no_profile_hint",
       "value": "导入订阅或本地文件"
     },

@@ -16,7 +16,6 @@ import { ProxyEmpty, ProxyEmptyKind } from './ProxyEmpty';
 import { ProxyGroupList } from './ProxyGroupList';
 import { ProxyNodeMenu, ProxyNodeMenuState } from './ProxyNodeMenu';
 import { ProxySkeleton } from './ProxySkeleton';
-import { ProxyNoticeState } from './ProxyStateCard';
 import { ProxyToolbar } from './ProxyToolbar';
 import { ProxyGroupView } from './ProxyView';
 
@@ -246,7 +245,7 @@ export struct ProxiesPage {
 
   private capturePositions(): void {
     if (this.reflowPending || this.listOwner !== 'groups') { return; }
-    const anchor = this.capture(this.browser.primary, this.scroller, this.noticeState() === '' ? 0 : 1);
+    const anchor = this.capture(this.browser.primary, this.scroller, this.link.mode === 'direct' ? 1 : 0);
     if (this.browser.split) {
       this.leftAnchor = anchor;
       if (this.rightBound) { this.rightAnchor = this.capture(this.browser.secondary, this.rightScroller, 0); }
@@ -288,7 +287,7 @@ export struct ProxiesPage {
       this.reflowPending = false;
       if (this.listOwner !== 'groups') { return; }
       const anchor = !this.browser.split && this.rightActive ? this.rightAnchor : this.leftAnchor;
-      this.restoreAnchor(this.browser.primary, this.scroller, anchor, this.noticeState() === '' ? 0 : 1);
+      this.restoreAnchor(this.browser.primary, this.scroller, anchor, this.link.mode === 'direct' ? 1 : 0);
       if (this.browser.split && this.rightBound) {
         this.restoreAnchor(this.browser.secondary, this.rightScroller, this.rightAnchor, 0);
       }
@@ -321,15 +320,6 @@ export struct ProxiesPage {
       return 'coreIdle';
     }
     return this.browser.loadError ? 'failed' : 'noGroups';
-  }
-
-  // 直连模式优先说明；否则只在没连接、但选择仍能保存时提示。
-  private noticeState(): ProxyNoticeState {
-    if (this.link.mode === 'direct') {
-      return 'direct';
-    }
-    return !this.link.connected && !this.link.busy && !this.link.coreStarting &&
-      (this.browser.online || this.browser.offlineWritable) ? 'offline' : '';
   }
 
   private async useRuleMode(): Promise<void> {
@@ -419,7 +409,7 @@ export struct ProxiesPage {
             browser: this.browser, lane: this.browser.primary, scroller: this.scroller, active: this.visible,
             gutter: this.gutter(), onInteract: (): void => this.interact(false),
             contentInset: this.contentInset(),
-            notice: this.noticeState(),
+            showDirectMode: this.link.mode === 'direct',
             modeBusy: this.link.modePending || this.link.busy,
             onRuleMode: (): void => { this.useRuleMode(); },
             motionEnabled: !this.reduceMotion,

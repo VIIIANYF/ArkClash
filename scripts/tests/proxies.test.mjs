@@ -1964,10 +1964,12 @@ test('代理分组折叠动画中途反切单次提交、拖动不瞬切且吸�
   assert.equal(group.floating, 1);
   assert.equal(group.lift, 1);
   assert.equal(other.floating, 0.5);
-  list.scroller.getItemRect = () => ({ x: 0, y: -1700, width: 422, height: 1800 });
+  list.showDirectMode = true;
+  list.scroller.getItemRect = index => index === 1 ? { x: 0, y: -1700, width: 422, height: 1800 } : undefined;
   list.syncFloating();
   assert.equal(group.floating, 1);
   assert.equal(group.lift, 0);
+  list.showDirectMode = false;
   list.scroller.getItemRect = () => ({ x: 0, y: 100, width: 422, height: 1800 });
   list.syncFloating();
   assert.equal(group.lift, 0);
