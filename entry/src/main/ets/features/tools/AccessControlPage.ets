@@ -17,7 +17,7 @@ import { KeyedListSource } from '../../components/KeyedListSource';
 import { ScrollDestination } from '../../components/ScrollDestination';
 import { CARD_RADIUS, HEADER_ACTION, HEADER_GAP, HEADER_ICON_SIZE, PAGE_GUTTER } from '../../components/Theme';
 import {
-  HEADER_MENU_FONT, HEADER_MENU_RADIUS, HEADER_MENU_WIDTH, HeaderMoreButton
+  HEADER_MENU_FONT, HEADER_MENU_RADIUS, HEADER_MENU_WIDTH, HeaderMoreButton, headerMenuOptions
 } from '../../components/HeaderMenu';
 import { MAX_VPN_EXCLUDED_APPS, MAX_VPN_TRUSTED_APPS, VpnNetworkSettings } from '../../shared/VpnNetwork';
 import { ACCESS_APP_CATEGORIES, AccessAppCategory } from './AccessControlCatalog';
@@ -66,6 +66,7 @@ export struct AccessControlPage {
   @Local private dirty: boolean = false;
   @Local private query: string = '';
   @Local private searchShown: boolean = false;
+  @Local private addMenuOpen: boolean = false;
   @Local private activeCategory: AccessAppCategory = 'all';
   @Local private visibleCount: number = 0;
   @Local private popBundle: string = '';
@@ -552,6 +553,9 @@ export struct AccessControlPage {
       })
         .onClick((): void => this.openImport())
     }
+    .font(HEADER_MENU_FONT)
+    .width(HEADER_MENU_WIDTH)
+    .radius(HEADER_MENU_RADIUS)
   }
 
   @Builder
@@ -721,11 +725,15 @@ export struct AccessControlPage {
     })
     .stateStyles({
       pressed: { .backgroundColor($r('sys.color.interactive_pressed')) },
-      normal: { .backgroundColor(this.appStyle.palette.cardBackground) }
+      normal: { .backgroundColor(this.addMenuOpen ? $r('sys.color.interactive_pressed') :
+        this.appStyle.palette.cardBackground) }
     })
     .accessibilityGroup(true)
     .enabled(this.editable())
-    .bindMenu(this.AddMenu)
+    .bindMenu(this.AddMenu, headerMenuOptions(undefined, {
+      centerX: '50%',
+      onOpenChange: (open: boolean): void => { this.addMenuOpen = open; }
+    }))
   }
 
   @Builder

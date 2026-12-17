@@ -7,7 +7,7 @@ import { ObjectActionSheet, SheetActionItem, SheetObjectHeader } from '../../com
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
 import { DestinationTitle } from '../../components/DestinationTitle';
 import {
-  HEADER_MENU_FONT, HEADER_MENU_RADIUS, HEADER_MENU_WIDTH, HeaderMoreButton, headerMenuOptions
+  HEADER_MENU_FONT, HEADER_MENU_RADIUS, HEADER_MENU_WIDTH, HeaderMenuActionButton, HeaderMoreButton, InlineMoreButton
 } from '../../components/HeaderMenu';
 import { HeaderSearch } from '../../components/HeaderSearch';
 import { menuIcon } from '../../components/MenuIcon';
@@ -273,6 +273,9 @@ export struct IconSetsPage {
       MenuItem({ content: $r('app.string.script_import_url') }).onClick((): void => this.open())
       MenuItem({ content: $r('app.string.action_import_file') }).onClick((): void => this.importFile())
     }
+    .font(HEADER_MENU_FONT)
+    .width(HEADER_MENU_WIDTH)
+    .radius(HEADER_MENU_RADIUS)
   }
 
   private hasMoreActions(): boolean {
@@ -331,16 +334,14 @@ export struct IconSetsPage {
         .enabled(!this.busy && !this.loading && !this.loadFailed)
         .accessibilityText($r('app.string.action_done')).onClick((): void => { this.sorting = false; })
       } else {
-        Button({ type: ButtonType.Circle }) {
-          if (this.busy && !this.sheetShown) {
-            LoadingProgress().width(22).height(22).color(this.appStyle.palette.brand)
-          } else {
-            SymbolIcon({ symbol: $r('sys.symbol.plus'), iconSize: HEADER_ICON_SIZE, iconColor: $r('sys.color.font_primary') })
-          }
-        }
-        .attributeModifier(HEADER_ACTION).systemMaterial(this.appStyle.headerMaterial())
-        .enabled(!this.busy && !this.loading && !this.loadFailed)
-        .accessibilityText($r('app.string.action_add')).bindMenu(this.AddMenu)
+        HeaderMenuActionButton({
+          menu: (): void => this.AddMenu(),
+          icon: $r('sys.symbol.plus'),
+          label: $r('app.string.action_add'),
+          available: !this.busy && !this.loading && !this.loadFailed,
+          busy: this.busy && !this.sheetShown,
+          busySize: 22
+        })
         if (this.hasMoreActions()) {
           HeaderMoreButton({
             menu: (): void => this.MoreMenu(),
@@ -529,6 +530,11 @@ struct IconSetRow {
   @Event onDelete: () => void = () => {};
   @Event onSync: () => void = () => {};
   @Event onLongPress: () => void = () => {};
+  private pendingDelete: boolean = false;
+
+  aboutToRecycle(): void {
+    this.pendingDelete = false;
+  }
 
   @Builder
   RowMenu() {
@@ -542,7 +548,7 @@ struct IconSetRow {
       MenuItemGroup() {
         MenuItem({ content: $r('app.string.action_delete'), startIcon: menuIcon($r('sys.symbol.trash'), true) })
           .contentFontColor($r('app.color.status_error'))
-          .onClick((): void => this.onDelete())
+          .onClick((): void => { this.pendingDelete = true; })
       }
     }
     .font(HEADER_MENU_FONT)
@@ -578,9 +584,15 @@ struct IconSetRow {
           this.Label()
         }.height(62).layoutWeight(1).padding(0).backgroundColor(Color.Transparent)
           .onClick((): void => this.onPreview())
-        Button({ type: ButtonType.Circle, buttonStyle: ButtonStyleMode.TEXTUAL }) {
-          SymbolIcon({ symbol: $r('sys.symbol.ellipsis_circle'), iconSize: 20, iconColor: $r('sys.color.font_secondary') })
-        }.width(40).height(40).accessibilityText($r('app.string.action_more')).bindMenu(this.RowMenu, headerMenuOptions())
+        InlineMoreButton({
+          menu: (): void => this.RowMenu(),
+          onMenuDisappear: (): void => {
+            if (this.pendingDelete) {
+              this.pendingDelete = false;
+              this.onDelete();
+            }
+          }
+        })
       }
     }.width('100%').height(64).padding({ left: 16, right: 8 })
       .backgroundColor(this.appStyle.palette.cardBackground)

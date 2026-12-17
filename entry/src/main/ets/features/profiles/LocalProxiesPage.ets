@@ -5,6 +5,9 @@ import { decodeProxyLinks, encodeProxyLinks, validateProxyDefinitions } from '..
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
 import { DestinationTitle } from '../../components/DestinationTitle';
 import { HeaderSearch } from '../../components/HeaderSearch';
+import {
+  HEADER_MENU_FONT, HEADER_MENU_RADIUS, HEADER_MENU_WIDTH, HeaderMenuActionButton
+} from '../../components/HeaderMenu';
 import { ScrollDestination } from '../../components/ScrollDestination';
 import { EmptyState } from '../../components/EmptyState';
 import { ListSource } from '../../components/ListSource';
@@ -360,6 +363,9 @@ export struct LocalProxiesPage {
       MenuItem({ content: $r('app.string.action_add') }).onClick((): void => this.openEditor())
       MenuItem({ content: $r('app.string.local_proxy_quick_edit') }).onClick((): void => { this.openLinks(); })
     }
+    .font(HEADER_MENU_FONT)
+    .width(HEADER_MENU_WIDTH)
+    .radius(HEADER_MENU_RADIUS)
   }
 
   @Builder
@@ -374,15 +380,14 @@ export struct LocalProxiesPage {
             this.deleteShown = true;
           } })
       } else {
-        Button({ type: ButtonType.Circle }) {
-          if (this.busy) {
-            LoadingProgress().width(20).height(20).color(this.appStyle.palette.brand)
-          } else {
-            SymbolIcon({ symbol: $r('sys.symbol.plus'), iconSize: HEADER_ICON_SIZE, iconColor: $r('sys.color.font_primary') })
-          }
-        }.attributeModifier(HEADER_ACTION).systemMaterial(this.appStyle.headerMaterial())
-          .enabled(!this.loading && !this.failed && !this.busy)
-          .accessibilityText($r('app.string.action_add')).bindMenu(this.AddMenu)
+        HeaderMenuActionButton({
+          menu: (): void => this.AddMenu(),
+          icon: $r('sys.symbol.plus'),
+          label: $r('app.string.action_add'),
+          available: !this.loading && !this.failed && !this.busy,
+          busy: this.busy,
+          busySize: 20
+        })
       }
     }.height('100%').alignItems(VerticalAlign.Center).padding({ right: PAGE_GUTTER })
   }

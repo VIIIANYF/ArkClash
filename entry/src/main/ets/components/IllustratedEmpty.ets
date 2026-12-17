@@ -1,5 +1,6 @@
 import { curves } from '@kit.ArkUI';
 import { AppearanceState, appAppearance } from './AppearanceState';
+import { headerMenuOptions } from './HeaderMenu';
 import { ENTER_OFFSET, enterMotion, pressEffect } from './SheetParts';
 import { SymbolIcon } from './SymbolIcon';
 
@@ -172,22 +173,32 @@ export struct EmptyAction {
 
   build() {
     Button({ type: ButtonType.Capsule, stateEffect: true }) {
-      Row({ space: 6 }) {
-        SymbolIcon({ symbol: this.icon, iconSize: 18, iconColor: this.primary ? this.appStyle.palette.onBrand : this.appStyle.palette.brand })
-        Text(this.label)
-          .fontFamily(this.appStyle.fontFamily)
-          .fontSize(15)
-          .fontWeight(600)
-          .fontColor(this.primary ? this.appStyle.palette.onBrand : this.appStyle.palette.brand)
-          .maxLines(1)
+      Stack() {
+        Row({ space: 6 }) {
+          SymbolIcon({ symbol: this.icon, iconSize: 18, iconColor: this.primary ? this.appStyle.palette.onBrand : this.appStyle.palette.brand })
+          Text(this.label)
+            .fontFamily(this.appStyle.fontFamily)
+            .fontSize(15)
+            .fontWeight(600)
+            .fontColor(this.primary ? this.appStyle.palette.onBrand : this.appStyle.palette.brand)
+            .maxLines(1)
+        }
+        .padding({ left: 18, right: 20 })
       }
+      .height('100%')
+      .backgroundColor(this.menuShown ? $r('sys.color.interactive_pressed') : Color.Transparent)
     }
     .height(ACTION_HEIGHT)
-    .padding({ left: 18, right: 20 })
+    .padding(0)
+    .clip(true)
     .backgroundColor(this.primary ? this.appStyle.palette.brand : this.appStyle.palette.brandSoft)
     .clickEffect(pressEffect(this.motion))
     .enabled(this.available)
-    .bindMenu(this.menuShown, this.menu, { onDisappear: (): void => { this.menuShown = false; } })
+    .bindMenu(this.menuShown, this.menu, headerMenuOptions(this.motion, {
+      centerX: '50%',
+      onOpenChange: (open: boolean): void => { this.menuShown = open; },
+      onDisappear: (): void => { this.menuShown = false; }
+    }))
     .onClick((): void => {
       if (this.hasMenu) {
         this.menuShown = true;

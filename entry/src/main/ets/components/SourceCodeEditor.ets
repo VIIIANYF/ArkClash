@@ -123,6 +123,7 @@ export struct SourceCodeEditor {
   @Local private showLineNumbers: boolean = true;
 
   @Local private searchOpen: boolean = false;
+  @Local private editorMenuOpen: boolean = false;
   @Local private replaceOpen: boolean = false;
   @Local private searchQuery: string = '';
   @Local private appliedQuery: string = '';
@@ -814,18 +815,26 @@ export struct SourceCodeEditor {
       })
 
       Button({ type: ButtonType.Circle }) {
-        AppGlyph({ name: 'more', iconSize: 18 })
+        Stack() {
+          AppGlyph({ name: 'more', iconSize: 18 })
+        }
+        .width('100%')
+        .height('100%')
+        .backgroundColor(this.editorMenuOpen ? $r('sys.color.interactive_pressed') : Color.Transparent)
       }
       .width(36)
       .height(36)
       .padding(0)
       .borderRadius(18)
+      .clip(true)
       .buttonStyle(ButtonStyleMode.NORMAL)
       .systemMaterial(this.appStyle.headerMaterial())
       .backgroundColor($r('sys.color.comp_background_tertiary'))
       .accessibilityText($r('app.string.action_more'))
       .enabled(this.ready && this.editorEnabled)
-      .bindMenu((): void => this.EditorMenu(), headerMenuOptions(!this.reduceMotion))
+      .bindMenu((): void => this.EditorMenu(), headerMenuOptions(!this.reduceMotion, {
+        onOpenChange: (open: boolean): void => { this.editorMenuOpen = open; }
+      }))
     }
     .width('100%')
     .padding({ left: PAGE_GUTTER, right: PAGE_GUTTER, top: 4, bottom: 8 })

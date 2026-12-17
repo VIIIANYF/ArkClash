@@ -9,7 +9,7 @@ import { ObjectActionSheet, SheetActionItem, SheetObjectHeader } from '../../com
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
 import { DestinationTitle } from '../../components/DestinationTitle';
 import {
-  HEADER_MENU_FONT, HEADER_MENU_RADIUS, HEADER_MENU_WIDTH, HeaderMoreButton, headerMenuOptions
+  HEADER_MENU_FONT, HEADER_MENU_RADIUS, HEADER_MENU_WIDTH, HeaderMenuActionButton, HeaderMoreButton, InlineMoreButton
 } from '../../components/HeaderMenu';
 import { HeaderSearch } from '../../components/HeaderSearch';
 import { menuIcon } from '../../components/MenuIcon';
@@ -80,6 +80,7 @@ export struct RuleSetsPage {
   @Local private first: string = '';
   @Local private last: string = '';
   @Local private actionItem?: RuleSetItem;
+  private pendingDeleteItem: RuleSetItem | undefined = undefined;
   @Local private actionSheetShown: boolean = false;
   @Local private previewShown: boolean = false;
   @Local private sourceEditorShown: boolean = false;
@@ -454,6 +455,9 @@ export struct RuleSetsPage {
       MenuItem({ content: $r('app.string.script_import_url') }).onClick((): void => { this.open('remote'); })
       MenuItem({ content: $r('app.string.action_import_file') }).onClick((): void => { this.importFile(); })
     }
+    .font(HEADER_MENU_FONT)
+    .width(HEADER_MENU_WIDTH)
+    .radius(HEADER_MENU_RADIUS)
   }
 
   @Builder
@@ -468,7 +472,7 @@ export struct RuleSetsPage {
       MenuItemGroup() {
         MenuItem({ content: $r('app.string.action_delete'), startIcon: menuIcon($r('sys.symbol.trash'), true) })
           .contentFontColor($r('app.color.status_error'))
-          .onClick((): void => this.open('delete', item))
+          .onClick((): void => { this.pendingDeleteItem = item; })
       }
     }
     .font(HEADER_MENU_FONT)
@@ -541,14 +545,12 @@ export struct RuleSetsPage {
         .enabled(!this.busy)
         .onClick((): void => { this.sorting = false; })
       } else {
-        Button({ type: ButtonType.Circle }) {
-          SymbolIcon({ symbol: $r('sys.symbol.plus'), iconSize: HEADER_ICON_SIZE, iconColor: $r('sys.color.font_primary') })
-        }
-        .attributeModifier(HEADER_ACTION)
-        .systemMaterial(this.appStyle.headerMaterial())
-        .accessibilityText($r('app.string.action_add'))
-        .enabled(!this.busy && !this.loading && !this.failed)
-        .bindMenu(this.AddMenu)
+        HeaderMenuActionButton({
+          menu: (): void => this.AddMenu(),
+          icon: $r('sys.symbol.plus'),
+          label: $r('app.string.action_add'),
+          available: !this.busy && !this.loading && !this.failed
+        })
         if (this.hasMoreActions()) {
           HeaderMoreButton({
             menu: (): void => this.MoreMenu(),
@@ -589,11 +591,17 @@ export struct RuleSetsPage {
           .accessibilityText($r('app.string.profile_sort'))
       } else {
         Text(row.updated).fontSize(12).fontColor($r('sys.color.font_secondary'))
-        Button({ type: ButtonType.Circle, buttonStyle: ButtonStyleMode.TEXTUAL }) {
-          SymbolIcon({ symbol: $r('sys.symbol.ellipsis_circle'), iconSize: 21, iconColor: $r('sys.color.font_secondary') })
-        }
-        .width(40).height(40).accessibilityText($r('app.string.action_more'))
-        .bindMenu((): void => this.RowMenu(row.item), headerMenuOptions())
+        InlineMoreButton({
+          menu: (): void => this.RowMenu(row.item),
+          iconSize: 21,
+          onMenuDisappear: (): void => {
+            const target = this.pendingDeleteItem;
+            this.pendingDeleteItem = undefined;
+            if (target !== undefined) {
+              this.open('delete', target);
+            }
+          }
+        })
       }
     }
     .width('100%').constraintSize({ minHeight: 64 }).padding({ left: 14, right: 8 })
