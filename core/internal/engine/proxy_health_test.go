@@ -44,14 +44,18 @@ rules: ['MATCH,Manual']
 	revision := eng.Status().Revision
 	result := provider.HealthCheckResult{Proxy: node, URL: "http://127.0.0.1/check", Started: time.Now()}
 	synctest.Test(t, func(t *testing.T) {
-		var alerts []bool
+		alerts := make(chan bool, 2)
 		ctrl.SetCommandDispatcher(func(id int64, name, body string) {
 			defer ctrl.ReplyCommand(id, 200, []byte("{}"))
 			var signal struct{ Unavailable bool }
 			if name != "vpn/proxy-health" || json.Unmarshal([]byte(body), &signal) != nil {
 				t.Errorf("意外的通知命令 %q", name)
 			}
-			alerts = append(alerts, signal.Unavailable)
+			select {
+			case alerts <- signal.Unavailable:
+			default:
+				t.Error("收到多余的节点异常通知")
+			}
 		})
 		defer ctrl.SetCommandDispatcher(nil)
 		emit := provider.HealthCheckResults().EmitSync
@@ -81,8 +85,14 @@ rules: ['MATCH,Manual']
 		result.Alive = true
 		emit(result)
 		synctest.Wait()
-		if len(alerts) != 2 || !alerts[0] || alerts[1] || eng.Status().Revision != revision {
-			t.Fatalf("持续失败应只提醒一次并在恢复时撤回，收到 %v", alerts)
+		if len(alerts) != 2 {
+			t.Fatalf("持续失败应只提醒一次并在恢复时撤回，收到 %d 次通知", len(alerts))
+		}
+		if failed, recovered := <-alerts, <-alerts; !failed || recovered {
+			t.Fatalf("节点异常通知顺序有误，收到 %t、%t", failed, recovered)
+		}
+		if eng.Status().Revision != revision {
+			t.Fatal("健康检查不应改变运行修订号")
 		}
 	})
 	settings.Revision, settings.NotifyProxyDown = "health-off", false
