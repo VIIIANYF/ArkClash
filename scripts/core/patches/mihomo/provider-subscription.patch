@@ -1,0 +1,292 @@
+--- a/adapter/provider/provider.go
++++ b/adapter/provider/provider.go
+@@ -8,4 +8,5 @@
+ 	"strings"
+ 	"sync"
++	"sync/atomic"
+ 	"time"
+ 	"weak"
+@@ -16,5 +17,4 @@
+ 	"github.com/metacubex/mihomo/common/yaml"
+ 	"github.com/metacubex/mihomo/component/age"
+-	"github.com/metacubex/mihomo/component/profile/cachefile"
+ 	"github.com/metacubex/mihomo/component/resource"
+ 	C "github.com/metacubex/mihomo/constant"
+@@ -126,5 +126,7 @@
+ 	baseProvider
+ 	*resource.Fetcher[[]C.Proxy]
+-	subscriptionInfo *SubscriptionInfo
++	subscriptionOnce sync.Once
++	subscriptionMu   sync.Mutex
++	subscriptionInfo atomic.Pointer[subscriptionSnapshot]
+ }
+ 
+@@ -138,5 +140,5 @@
+ 		ExpectedStatus:   pp.healthCheck.expectedStatus.String(),
+ 		UpdatedAt:        pp.UpdatedAt(),
+-		SubscriptionInfo: pp.subscriptionInfo,
++		SubscriptionInfo: pp.ArkClashSubscriptionInfo(),
+ 	})
+ }
+@@ -155,10 +157,8 @@
+ 		return err
+ 	}
++	pp.restoreSubscriptionInfo()
+ 	_, err := pp.Fetcher.Initial()
+ 	if err != nil {
+ 		return err
+-	}
+-	if subscriptionInfo := cachefile.Cache().GetSubscriptionInfo(pp.Name()); subscriptionInfo != "" {
+-		pp.subscriptionInfo = NewSubscriptionInfo(subscriptionInfo)
+ 	}
+ 	pp.closeAllConnections()
+@@ -174,7 +174,5 @@
+ 		return true, err
+ 	}
+-	if subscriptionInfo := cachefile.Cache().GetSubscriptionInfo(pp.Name()); subscriptionInfo != "" {
+-		pp.subscriptionInfo = NewSubscriptionInfo(subscriptionInfo)
+-	}
++	pp.restoreSubscriptionInfo()
+ 	pp.closeAllConnections()
+ 	return true, nil
+@@ -240,7 +238,13 @@
+ 	if httpVehicle, ok := vehicle.(*resource.HTTPVehicle); ok {
+ 		httpVehicle.SetInRead(func(resp *http.Response) {
+-			if subscriptionInfo := resp.Header.Get("subscription-userinfo"); subscriptionInfo != "" {
+-				cachefile.Cache().SetSubscriptionInfo(name, subscriptionInfo)
+-				pd.subscriptionInfo = NewSubscriptionInfo(subscriptionInfo)
++			userInfo := resp.Header.Get("subscription-userinfo")
++			if userInfo == "" || resp.Request == nil {
++				return
++			}
++			source := httpVehicle.ArkClashSubscriptionCacheKey(name, resp.Request.UserAgent())
++			if pd.updateSubscriptionInfo(source, userInfo) {
++				if current := weakWrapper.Value(); current != nil {
++					arkClashSubscriptionInfoUpdateCallback.EmitSync(current)
++				}
+ 			}
+ 		})
+--- a/adapter/provider/subscription_info.go
++++ b/adapter/provider/subscription_info.go
+@@ -3,8 +3,12 @@
+ import (
+ 	"fmt"
++	"math"
+ 	"strconv"
+ 	"strings"
+ 
+-	"github.com/metacubex/mihomo/log"
++	"github.com/metacubex/mihomo/common/utils"
++	"github.com/metacubex/mihomo/component/profile/cachefile"
++	"github.com/metacubex/mihomo/component/resource"
++	P "github.com/metacubex/mihomo/constant/provider"
+ )
+ 
+@@ -16,9 +20,8 @@
+ }
+ 
+-func NewSubscriptionInfo(userinfo string) (si *SubscriptionInfo) {
+-	userinfo = strings.ReplaceAll(strings.ToLower(userinfo), " ", "")
+-	si = new(SubscriptionInfo)
++func NewSubscriptionInfo(userinfo string) *SubscriptionInfo {
++	si := new(SubscriptionInfo)
+ 
+ 	for _, field := range strings.Split(userinfo, ";") {
+ 		name, value, ok := strings.Cut(field, "=")
+ 		if !ok {
+@@ -26,19 +29,19 @@
+ 		}
+ 
+-		intValue, err := parseValue(value)
+-		if err != nil {
+-			log.Warnln("[Provider] get subscription-userinfo: %e", err)
++		var dest *int64
++		switch strings.ToLower(strings.TrimSpace(name)) {
++		case "upload":
++			dest = &si.Upload
++		case "download":
++			dest = &si.Download
++		case "total":
++			dest = &si.Total
++		case "expire":
++			dest = &si.Expire
++		default:
+ 			continue
+ 		}
+-
+-		switch name {
+-		case "upload":
+-			si.Upload = intValue
+-		case "download":
+-			si.Download = intValue
+-		case "total":
+-			si.Total = intValue
+-		case "expire":
+-			si.Expire = intValue
++		if parsed, ok := parseValue(strings.TrimSpace(value)); ok {
++			*dest = parsed
+ 		}
+ 	}
+@@ -46,13 +49,66 @@
+ }
+ 
+-func parseValue(value string) (int64, error) {
++func parseValue(value string) (int64, bool) {
+ 	if intValue, err := strconv.ParseInt(value, 10, 64); err == nil {
+-		return intValue, nil
++		return intValue, intValue >= 0
+ 	}
+ 
+-	if floatValue, err := strconv.ParseFloat(value, 64); err == nil {
+-		return int64(floatValue), nil
++	if floatValue, err := strconv.ParseFloat(value, 64); err == nil && floatValue >= 0 && floatValue < float64(math.MaxInt64) {
++		return int64(floatValue), true
+ 	}
++	return 0, false
++}
+ 
+-	return 0, fmt.Errorf("failed to parse value '%s'", value)
++type subscriptionSnapshot struct {
++	source string
++	info   SubscriptionInfo
+ }
++
++var arkClashSubscriptionInfoUpdateCallback = utils.NewCallback[P.ProxyProvider]()
++
++// ArkClashSubscriptionInfoUpdateCallback 独立于节点变更，回调只作有界标记或入队。
++func ArkClashSubscriptionInfoUpdateCallback() *utils.Callback[P.ProxyProvider] {
++	return arkClashSubscriptionInfoUpdateCallback
++}
++
++// ArkClashSubscriptionInfo 返回可由调用方修改的副本，未取得可用信息时返回 nil。
++func (pp *proxySetProvider) ArkClashSubscriptionInfo() *SubscriptionInfo {
++	current := pp.subscriptionInfo.Load()
++	if current == nil {
++		return nil
++	}
++	info := current.info
++	return &info
++}
++
++func (pp *proxySetProvider) restoreSubscriptionInfo() {
++	vehicle, ok := pp.Vehicle().(*resource.HTTPVehicle)
++	if !ok {
++		return
++	}
++	pp.subscriptionOnce.Do(func() {
++		source := vehicle.ArkClashSubscriptionCacheKey(pp.Name(), vehicle.ArkClashSubscriptionUserAgent())
++		info := NewSubscriptionInfo(cachefile.Cache().GetSubscriptionInfo(source))
++		if *info != (SubscriptionInfo{}) {
++			pp.subscriptionInfo.CompareAndSwap(nil, &subscriptionSnapshot{source: source, info: *info})
++		}
++	})
++}
++
++func (pp *proxySetProvider) updateSubscriptionInfo(source, userInfo string) bool {
++	info := NewSubscriptionInfo(userInfo)
++	if *info == (SubscriptionInfo{}) {
++		return false
++	}
++	snapshot := &subscriptionSnapshot{source: source, info: *info}
++	pp.subscriptionMu.Lock()
++	defer pp.subscriptionMu.Unlock()
++	previous := pp.subscriptionInfo.Load()
++	if previous != nil && *previous == *snapshot {
++		return false
++	}
++	pp.subscriptionInfo.Store(snapshot)
++	cachefile.Cache().SetSubscriptionInfo(source, fmt.Sprintf("upload=%d; download=%d; total=%d; expire=%d",
++		info.Upload, info.Download, info.Total, info.Expire))
++	return previous == nil || previous.info != snapshot.info
++}
+--- a/component/http/http.go
++++ b/component/http/http.go
+@@ -8,4 +8,5 @@
+ 	"strings"
+ 	"sync"
++	"sync/atomic"
+ 	"time"
+ 
+@@ -18,14 +19,13 @@
+ )
+ 
+-var (
+-	ua string
+-)
++var ua atomic.Value
+ 
+ func UA() string {
+-	return ua
++	current, _ := ua.Load().(string)
++	return current
+ }
+ 
+ func SetUA(UA string) {
+-	ua = UA
++	ua.Store(UA)
+ }
+ 
+--- a/component/profile/cachefile/cache.go
++++ b/component/profile/cachefile/cache.go
+@@ -22,5 +22,5 @@
+ 	bucketFakeip6          = []byte("fakeip6")
+ 	bucketETag             = []byte("etag")
+-	bucketSubscriptionInfo = []byte("subscriptioninfo")
++	bucketSubscriptionInfo = []byte("arkclash-subscriptioninfo")
+ 	bucketStorage          = []byte("storage")
+ )
+--- a/component/resource/vehicle.go
++++ b/component/resource/vehicle.go
+@@ -3,8 +3,12 @@
+ import (
+ 	"context"
++	"crypto/sha256"
++	"encoding/json"
+ 	"errors"
++	"fmt"
+ 	"io"
+ 	"os"
+ 	"path/filepath"
++	"strings"
+ 	"time"
+ 
+@@ -118,4 +122,22 @@
+ func (h *HTTPVehicle) SetInRead(fn func(response *http.Response)) {
+ 	h.inRead = fn
++}
++
++func (h *HTTPVehicle) ArkClashSubscriptionUserAgent() string {
++	for key, values := range h.header {
++		if strings.EqualFold(key, "User-Agent") && len(values) > 0 && values[0] != "" {
++			return values[0]
++		}
++	}
++	return mihomoHttp.UA()
++}
++
++// ArkClashSubscriptionCacheKey 只保存请求来源的摘要，避免把凭据写入缓存键。
++func (h *HTTPVehicle) ArkClashSubscriptionCacheKey(name, userAgent string) string {
++	source, _ := json.Marshal(struct {
++		Name, URL, Path, Proxy, UserAgent string
++		Header                            http.Header
++	}{name, h.url, h.path, h.proxy, userAgent, h.header})
++	return fmt.Sprintf("%x", sha256.Sum256(source))
+ }
+ 
+@@ -141,9 +163,12 @@
+ 		return
+ 	}
++	if h.inRead != nil {
++		defer func() {
++			if err == nil {
++				h.inRead(resp)
++			}
++		}()
++	}
+ 	defer resp.Body.Close()
+-
+-	if h.inRead != nil {
+-		h.inRead(resp)
+-	}
+ 
+ 	if resp.StatusCode < 200 || resp.StatusCode > 299 {

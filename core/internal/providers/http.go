@@ -167,7 +167,7 @@ func (h *Hub) HandleUpdate(w http.ResponseWriter, r *http.Request) {
 	startSnap := m.rebuildSnapshotLocked()
 	m.mu.Unlock()
 	defer m.wg.Done()
-	h.events.publish(startSnap)
+	m.publish(startSnap)
 
 	var changed bool
 	var opErr error
@@ -190,7 +190,7 @@ func (h *Hub) HandleUpdate(w http.ResponseWriter, r *http.Request) {
 		m.states[key] = opState{phase: "idle", outcome: "failed", errCode: code}
 		snap := m.rebuildSnapshotLocked()
 		m.mu.Unlock()
-		h.events.publish(snap)
+		m.publish(snap)
 		status := http.StatusBadGateway
 		if code == errTimeout.Error() {
 			status = http.StatusGatewayTimeout
@@ -205,7 +205,7 @@ func (h *Hub) HandleUpdate(w http.ResponseWriter, r *http.Request) {
 	m.states[key] = opState{phase: "idle", outcome: outcome, errCode: ""}
 	snap := m.rebuildSnapshotLocked()
 	m.mu.Unlock()
-	h.events.publish(snap)
+	m.publish(snap)
 	render.JSON(w, r, snap)
 }
 
@@ -292,7 +292,7 @@ func (h *Hub) HandleReplace(w http.ResponseWriter, r *http.Request) {
 	startSnap := m.rebuildSnapshotLocked()
 	m.mu.Unlock()
 	defer m.wg.Done()
-	h.events.publish(startSnap)
+	m.publish(startSnap)
 
 	var changed bool
 	var opErr error
@@ -335,7 +335,7 @@ func (h *Hub) HandleReplace(w http.ResponseWriter, r *http.Request) {
 		m.states[key] = opState{phase: "idle", outcome: "failed", errCode: code}
 		snap := m.rebuildSnapshotLocked()
 		m.mu.Unlock()
-		h.events.publish(snap)
+		m.publish(snap)
 		ctrl.WriteError(w, r, status, errors.New(code))
 		return
 	}
@@ -346,6 +346,6 @@ func (h *Hub) HandleReplace(w http.ResponseWriter, r *http.Request) {
 	m.states[key] = opState{phase: "idle", outcome: outcome, errCode: ""}
 	snap := m.rebuildSnapshotLocked()
 	m.mu.Unlock()
-	h.events.publish(snap)
+	m.publish(snap)
 	render.JSON(w, r, snap)
 }

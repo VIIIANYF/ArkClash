@@ -1,9 +1,10 @@
-import { displayNodeText, splitNodeTag } from '../../components/NodeRegion';
+import { displayNodeText, NodeNameParts, splitChainTag } from '../../components/NodeRegion';
 import { NodeTagChip } from '../../components/NodeTagChip';
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
 import { curves } from '@kit.ArkUI';
 import { AppGlyph } from '../../components/AppGlyph';
 import { LeafBadge } from '../../components/LeafBadge';
+import { INTERACTIVE_FRAME_RATE } from '../../components/Motion';
 import { SETTLE_SPRING } from '../../components/SheetParts';
 import { uiResourceText } from '../../components/ResourceText';
 import { ProxyLatencyChip } from './ProxyLatencyChip';
@@ -70,7 +71,8 @@ export struct ProxyGroupHeader {
   }
 
   private spring(): AnimateParam {
-    return this.motionEnabled ? { curve: PROXY_FOLD_CURVE } : { duration: 0 };
+    return this.motionEnabled ? { curve: PROXY_FOLD_CURVE, expectedFrameRateRange: INTERACTIVE_FRAME_RATE } :
+      { duration: 0 };
   }
 
   // 右侧延迟与操作按钮共用同一固定槽位，先淡出再淡入，避免两层重叠叠影。
@@ -78,8 +80,8 @@ export struct ProxyGroupHeader {
     if (!this.motionEnabled) {
       return { duration: 0 };
     }
-    return showing ? { duration: 140, delay: 70, curve: Curve.EaseOut } :
-      { duration: 70, curve: Curve.EaseOut };
+    return showing ? { duration: 140, delay: 70, curve: Curve.EaseOut, expectedFrameRateRange: INTERACTIVE_FRAME_RATE } :
+      { duration: 70, curve: Curve.EaseOut, expectedFrameRateRange: INTERACTIVE_FRAME_RATE };
   }
 
   @Builder
@@ -164,22 +166,7 @@ export struct ProxyGroupHeader {
         Row() {
           // 按出口名重建文字，换节点时新名字从下方翻上来。
           ForEach(this.chainItems(), (chain: string): void => {
-            // 链路开头的「【1.5x】」前缀提成小标签，名字只留线路和地区。
-            Row({ space: 6 }) {
-              Text(displayNodeText(splitNodeTag(chain).name))
-                .fontFamily(this.appStyle.fontFamily)
-                .fontSize(12.5)
-                .lineHeight(20)
-                .fontColor(this.group.actualRetired ? $r('app.color.warning') : $r('sys.color.font_secondary'))
-                .maxLines(1)
-                .wordBreak(WordBreak.BREAK_ALL)
-                .textOverflow({ overflow: TextOverflow.Ellipsis })
-                .flexShrink(1)
-              if (splitNodeTag(chain).tag !== '') {
-                NodeTagChip({ tag: splitNodeTag(chain).tag, multiplier: splitNodeTag(chain).multiplier })
-              }
-            }
-              .width('100%')
+            ProxyGroupChainText({ chain: chain, retired: this.group.actualRetired })
               .transition(this.motionEnabled ?
                 TransitionEffect.asymmetric(
                   TransitionEffect.OPACITY.combine(TransitionEffect.translate({ y: 8 }))
@@ -240,10 +227,9 @@ export struct ProxyGroupHeader {
         .width('100%')
       }
       .width('100%')
-      .height(proxyHeaderHeight(this.textScale))
+      .height('100%')
       .padding({ left: (this.group.iconStyle === 'hidden' ? 16 : 14) - PRESS_INSET, right: HEADER_END - PRESS_INSET })
-      .border({ width: PRESS_INSET, color: this.appStyle.palette.cardBackground })
-      .borderRadius(PROXY_GROUP_RADIUS)
+      .borderRadius(PROXY_GROUP_RADIUS - PRESS_INSET)
       .backgroundColor(Color.Transparent)
       .accessibilityText(this.group.name)
       .accessibilityDescription(this.group.actualRetired ?
@@ -292,11 +278,12 @@ export struct ProxyGroupHeader {
         .animation(this.slotFade(this.toolsShown()))
         // 默认命中保留子按钮并挡住下层的折叠按钮；收起时整行都归折叠按钮。
         .hitTestBehavior(this.toolsShown() ? HitTestMode.Default : HitTestMode.None)
-        .margin({ right: HEADER_END + TOOL_SIZE + TOOL_GAP })
+        .margin({ right: HEADER_END - PRESS_INSET + TOOL_SIZE + TOOL_GAP })
       }
     }
     .width('100%')
     .height(proxyHeaderHeight(this.textScale))
+    .padding(PRESS_INSET)
     .borderRadius({ topLeft: PROXY_GROUP_RADIUS, topRight: PROXY_GROUP_RADIUS,
       bottomLeft: this.bottomRadius(), bottomRight: this.bottomRadius() })
     .backgroundColor(this.appStyle.palette.cardBackground)
@@ -304,5 +291,36 @@ export struct ProxyGroupHeader {
     .shadow(this.group.lift > 0 ? { radius: 16 * this.group.lift, offsetY: 4 * this.group.lift,
       color: $r('app.color.dashboard_shadow') } : undefined)
     .bindContextMenu(this.groupMenu, ResponseType.LongPress)
+  }
+}
+
+@ComponentV2
+struct ProxyGroupChainText {
+  @Local private appStyle: AppearanceState = appAppearance;
+  @Param @Require chain: string;
+  @Param retired: boolean = false;
+
+  @Computed
+  get parts(): NodeNameParts {
+    return splitChainTag(this.chain);
+  }
+
+  build() {
+    Row({ space: 6 }) {
+      Text(displayNodeText(this.parts.name))
+        .fontFamily(this.appStyle.fontFamily)
+        .fontSize(12.5)
+        .lineHeight(20)
+        .fontColor(this.retired ? $r('app.color.warning') : $r('sys.color.font_secondary'))
+        .maxLines(1)
+        .wordBreak(WordBreak.BREAK_ALL)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .flexShrink(1)
+      if (this.parts.tag !== '') {
+        NodeTagChip({ tag: this.parts.tag, multiplier: this.parts.multiplier })
+      }
+    }
+    .width('100%')
+    .alignItems(VerticalAlign.Center)
   }
 }

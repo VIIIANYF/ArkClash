@@ -1,6 +1,7 @@
 import { curves } from '@kit.ArkUI';
 import { AppearanceState, appAppearance } from './AppearanceState';
 import { AppGlyph } from './AppGlyph';
+import { INTERACTIVE_FRAME_RATE } from './Motion';
 import { DestinationSearchState, destinationSearch } from './ScrollDestination';
 import { uiResourceText } from './ResourceText';
 import { HEADER_ACTION_SIZE, HEADER_ICON_SIZE } from './Theme';
@@ -92,8 +93,14 @@ export struct HeaderSearch {
   private fieldAnimation(): AnimateParam {
     if (!this.motionEnabled) { return { duration: 0 }; }
     return this.open ?
-      { duration: FIELD_OPEN_DURATION, delay: FIELD_DELAY, curve: FIELD_OPEN_CURVE } :
-      { duration: FIELD_CLOSE_DURATION, delay: FIELD_DELAY, curve: FIELD_CLOSE_CURVE };
+      {
+        duration: FIELD_OPEN_DURATION, delay: FIELD_DELAY, curve: FIELD_OPEN_CURVE,
+        expectedFrameRateRange: INTERACTIVE_FRAME_RATE
+      } :
+      {
+        duration: FIELD_CLOSE_DURATION, delay: FIELD_DELAY, curve: FIELD_CLOSE_CURVE,
+        expectedFrameRateRange: INTERACTIVE_FRAME_RATE
+      };
   }
 
   private fieldWidth(): number {
@@ -192,7 +199,10 @@ export struct HeaderSearch {
                 // 挂载后的下一拍再要焦点，输入框此时才在焦点树里。
                 setTimeout((): void => { this.focusInput(); }, 0);
                 if (this.inputBlur > 0) {
-                  this.getUIContext().animateTo({ duration: INPUT_FADE_IN, delay: INPUT_FADE_DELAY, curve: Curve.Linear }, (): void => {
+                  this.getUIContext().animateTo({
+                    duration: INPUT_FADE_IN, delay: INPUT_FADE_DELAY, curve: Curve.Linear,
+                    expectedFrameRateRange: INTERACTIVE_FRAME_RATE
+                  }, (): void => {
                     this.inputBlur = 0;
                   });
                 }

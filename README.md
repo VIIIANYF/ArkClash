@@ -58,7 +58,7 @@
 | :--- | :--- |
 | **Connections & Nodes** | Select nodes and run latency tests once the core is ready, before starting the VPN · Independent node selection saved per profile · Tailscale outbound, MagicDNS, and exit nodes (long-press a Tailscale node under *Proxies* to sign in via browser) · Automatic reconnect after system process reclamation, connect-on-launch, and background keep-alive (Live View on phone/tablet; compute task preferred on PC / 2-in-1) |
 | **Profiles & Rules** | Import via subscription URL, QR scan, album QR, `age`-encrypted subscription, node share links, or local Clash / mihomo YAML · Edit YAML inline or assemble custom profiles · Append rules, JavaScript overrides, local node library, rulesets, filter presets, and proxy group icons |
-| **Observability** | Live upload/download rates, connection counters, exit IP lookup, connectivity checks, and app update checks on the Dashboard · Real-time connections, recent requests, DNS queries, and kernel logs under *Tools* |
+| **Observability** | Live upload/download rates, connection counters, exit IP lookup, connectivity checks, and app update checks on the Dashboard · Real-time connections, recent requests, DNS queries, and kernel logs under *Tools* · Enable *Proxy alerts* under *Tools → Run* to get notified when the proxy on Home fails a mihomo health check (off by default) |
 | **System & Appearance** | Built-in MMDB and GEOSITE with custom download sources and auto-updates · VPN network settings and per-app allow/blocklists via the system app picker · Light, dark, pure black OLED, color styles, and custom accent colors · Local ZIP and WebDAV backup &amp; restore · Home-screen service cards for VPN control, LAN proxy, and cumulative traffic |
 
 ## Installation
@@ -68,8 +68,8 @@
 
 | Package | Target | Notes |
 | :--- | :--- | :--- |
-| `ArkClash-<version>-unsigned.hap` | Phone / Universal | Sign with a matching bundle ID, certificate, and device debug profile (including `USE_FRAUD_APP_PICKER`). |
-| `ArkClash-<version>-tablet-pc-unsigned.hap` | Tablet / PC (`2in1`) | Omits the `phone` declaration and restricted ACL so it can be self-signed without restricted permissions. |
+| `ArkClash-<version>-ohos-arm64-unsigned.hap` | Phone / Universal | Sign with a matching bundle ID, certificate, and device debug profile (including `USE_FRAUD_APP_PICKER` and `KEEP_BACKGROUND_RUNNING_SYSTEM`). |
+| `ArkClash-<version>-ohos-tablet-2in1-arm64-unsigned.hap` | Tablet / `2in1` | Omits the `phone` declaration and restricted ACL so it can be self-signed without restricted permissions. |
 
 Verify downloads against the matching `SHA256SUMS` file in each release. See [Signing & Installation](docs/usage.md#安装发布包) for step-by-step instructions.
 

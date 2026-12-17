@@ -99,13 +99,18 @@ export struct DashboardTab {
   @Builder
   Nodes() {
     NodeSheet({ visible: this.visible && this.nodeShown, profileId: this.activeProfile?.id ?? '',
-      profileReady: this.store.ready, summary: this.store.summary, initialGroup: this.nodeGroup,
-      onClose: (): void => { this.nodeShown = false; } })
+      profileReady: this.store.ready, summary: this.store.summary, initialGroup: this.nodeGroup })
   }
 
   @Computed
   get activeProfile(): ProfileItem | undefined {
     return this.store.active();
+  }
+
+  // 按 summary 缓存组名数组引用，切页签刷新 DashboardTab 时不把新数组传给 DashboardGroups 触发空重算。
+  @Computed
+  get summaryGroupNames(): string[] {
+    return this.store.summary?.groups.map((group: SummaryGroup): string => group.name) ?? [];
   }
 
   @Builder
@@ -154,7 +159,7 @@ export struct DashboardTab {
               (this.activeProfile?.state.usage?.download ?? 0),
             totalBytes: this.activeProfile?.state.usage?.total ?? 0,
             expireAt: this.activeProfile?.state.usage?.expire ?? 0,
-            summaryGroups: this.store.summary?.groups.map((group: SummaryGroup): string => group.name) ?? [],
+            summaryGroups: this.summaryGroupNames,
             onAddProfile: (): void => { this.addShown = true; },
             onOpenProfiles: (): void => this.onOpenProfiles(),
             onOpenNodes: (group: string): void => {

@@ -25,8 +25,8 @@ CI 和本机都只经 `Makefile` 进入 `scripts/`。脚本按领域组织：一
 
 | workflow | 什么时候跑 | 做什么 |
 |---|---|---|
-| `ci.yml`（`CI`） | PR（`opened` / `reopened` / `synchronize`，不监听 `edited`）、合并到 `main`、机器人手动触发 | 细粒度分层检查、内核宿主测试、同机免 artifact 倒手的内核与未签名 HAP 构建及官网 PR 预检，最后由「CI 通过」汇总 |
-| `release.yml`（`Release`） | 默认手动触发（`workflow_dispatch`）；合并发版 PR 改动 `.release-please-manifest.json` 时自动触发构建；点击 Publish release 公开 `v*` 版本后触发 Telegram 通知 | `action=prepare` 手动开/更新发版 PR 并触发其 CI；合并发版 PR 后复用校验过的 NDK/CLT 缓存、干净重编未签名 HAP，生成双层更新说明、校验和、来源证明与 **Draft Release**；公开后通过 `notify-telegram.py` 向 Telegram 群组/频道推送更新摘要 |
+| `ci.yml`（`CI`） | PR（`opened` / `reopened` / `synchronize`，不监听 `edited`）、推送到 `main` / `release/**`、机器人手动触发 | 细粒度分层检查、内核宿主测试、同机免 artifact 倒手的内核与未签名 HAP 构建及官网预检，最后由「CI 通过」汇总 |
+| `release.yml`（`Release`） | 默认手动触发（`workflow_dispatch`）；合并发版 PR 改动 `.release-please-manifest.json` 时自动触发构建；点击 Publish release 公开 `v*` 版本后触发 Telegram 通知 | `action=prepare` 维护正式发版 PR 并触发 CI，`action=prerelease` 从候选分支生成预发布草稿；两条路径共用干净构建、双层更新说明、校验和及来源证明，公开后可推送 Telegram 通知 |
 | `pages.yml`（`Pages`） | 合并到 `main`（命中官网/文档路径）、手动触发 | 缓存 Bun 依赖，同步文档、执行 `astro check`、构建并部署到 GitHub Pages |
 | `maintenance.yml`（`Maintenance`） | 每周一 10:00（北京时间），可手动 | 镜像 Geo 数据开 PR、CodeQL 扫描 Go、依赖漏洞报告（`continue-on-error`）、全无缓存（`fresh-tools` + `fresh-build`）完整构建；核心任务失败时开 issue |
 
@@ -48,7 +48,7 @@ CI 和本机都只经 `Makefile` 进入 `scripts/`。脚本按领域组织：一
 | 内核宿主测试 | `make test TESTS=core`（全量宿主回归、mihomo 白盒回归与 Linux TUN fd 回归）与 `CORE_RACE=1` 竞态回归 | `core=false`（纯 UI、文档或发版提交） |
 | 构建与检查 HAP | 单机连续执行 `build-core`（缓存 `.so`、`.toolchain` 补丁 Go/QuickJS 与 `~/.cache/go-build`）+ `build-hap`（缓存 Geo、`ohpm` 精确命中跳过联网、`script-editor` 产物、`hvigor`/`entry/.cxx`；`codelinter`；`ui=true` 跑 14 个宿主单测；打包 `default` 与 `tablet-pc` **未签名** HAP 并校验体积），省去 73 MB artifact 倒手 | `build=false`、未配置工具链仓库，或 PR 来自外部 fork |
 | 内核（无 CLT） | 仅使用公开 OpenHarmony NDK 执行 `build-core` 并上传 `libclash` artifact，不接触私有 secret | `build=false`，或已由「构建与检查 HAP」覆盖 |
-| 官网校验 | 缓存 `~/.bun/install/cache`，执行 `bun install --frozen-lockfile`、`bun run check`、`bun run build` | `push` 事件（由 `pages.yml` 部署）或 `website=false` |
+| 官网校验 | 缓存 `~/.bun/install/cache`，执行 `bun install --frozen-lockfile`、`bun run check`、`bun run build` | `main` 上的 `push` 事件（由 `pages.yml` 部署）或 `website=false` |
 | 依赖漏洞 | `govulncheck`（`continue-on-error: true`），只报告代码真正调用到的漏洞 | 非 PR 或 `deps=false` |
 | CI 通过 | 汇总以上（依赖漏洞除外）：有失败或取消就失败，跳过不算失败 | — |
 
@@ -159,7 +159,7 @@ gh run download <运行编号> -R VOD-Studio/ArkClash -n hap-debug
 3. （可选）合入发版 PR 前，在 `docs/releases/v<版本>.md` 写入面向用户的纯文本商店级更新说明（见 `docs/releases/README.md`，不使用表情）。
 4. 审核并合并发版 PR。该提交改动了 `.release-please-manifest.json`，自动触发 `release.yml`：
    - 构建任务以 `fetch-depth: 0` 拉取完整历史并执行 `node scripts/tools/gen-about-data.mjs --strict` 刷新贡献者与开源组件清单，再复用经 SHA-256 校验的 NDK / CLT 工具链下载缓存（`fresh-tools: false`），但**不复用任何编译产物缓存**（`fresh-build: true`），同机干净构建一次 release 模式的未签名包；
-   - 生成 **Draft Release**（`draft: true`），上传 `ArkClash-<版本>-unsigned.hap`、`ArkClash-<版本>-tablet-pc-unsigned.hap`、`SHA256SUMS` 与来源证明；
+   - 生成 **Draft Release**（`draft: true`），上传 `ArkClash-<版本>-ohos-arm64-unsigned.hap`、`ArkClash-<版本>-ohos-tablet-2in1-arm64-unsigned.hap`、`SHA256SUMS` 与来源证明；
    - 发布说明由 `scripts/ci/format-release-notes.py` 自动排版为双层结构：顶部为纯文本「新增功能 / 体验优化 / 问题修复」（优先采用 `docs/releases/v<版本>.md`，否则自动去除英文 scope、commit SHA 链接与内部项），底部以 `<details>` 折叠保留原始技术变更与校验命令；
    - 维护者在 GitHub Releases 页面预览草稿确认无误后，点击 **Publish release** 正式公开并创建 `v<版本>` tag。
 5. 补传或演练：
@@ -167,7 +167,25 @@ gh run download <运行编号> -R VOD-Studio/ArkClash -n hap-debug
    - 草稿上传中途失败：直接在该次 `Release` 运行上点击 **Re-run failed jobs**。
    - 流程演练：任意分支选择 `action = dry-run` 并填 `tag`，只构建和生成校验和，不上传。
 
-`versionCode` 在构建时由 `versionName` 算出（见 `hvigorfile.ts`），不用手动改。
+### GitHub 预发布
+
+1. 在 Actions → `Release` 选择候选分支，例如 `0.7.3`，填写 `action=prerelease`、`tag=v0.7.3-beta.1`。同一组参数使用 `action=dry-run` 可以先构建并生成校验和。可在候选分支通过 `docs/releases/v0.7.3-beta.1.md` 补充测试重点、已知问题和反馈入口。
+2. CI 以该次运行的提交 SHA 构建通用包与平板/PC 包，创建 **Pre-release** 草稿并附上 `SHA256SUMS` 和来源证明。从同次运行重试会核对已上传文件的 SHA-256，再补传缺失文件。预览草稿和完成覆盖安装验收后点击 **Publish release**。若测试只在小群组织，可设置 `TELEGRAM_NOTIFY_PRERELEASE=false` 关闭预发布通知。
+3. GitHub 侧载用户可以在「关于 → 更新通道 → 预发布」加入。若候选包需要修复，从修复后的提交发 `beta.2` 等后续编号。遇到安装失败、配置丢失、崩溃或 VPN 回归时暂停转正，修复后重测。
+4. 验收通过后合入已测试的功能与修复，在 `main` 走前面的正式发布流程。预发布只写 GitHub Release，正式发版 PR 会统一更新 manifest 和 `CHANGELOG.md`。公开前用正式草稿的包验证上一正式版和最新 beta 都能覆盖升级。
+
+覆盖安装沿用同一包名和签名。用通用包和平板/PC 包分别验证安装、订阅和节点选择保留、VPN 重连及代理连接。也要确认正式通道在测试期间仍指向上一正式版，转正后两条通道都能发现新正式版。
+
+从 `0.7.3` 起，`versionCode` 由 `hvigorfile.ts` 按 `major × 10000000 + minor × 100000 + patch × 100 + slot` 计算，beta 使用 `01–98`，正式版使用 `99`。平台包内的 `versionName` 使用数字形式。构建参数、HAP 文件名和 GitHub tag 使用 SemVer。旧版本 `0.7.2` 及以前沿用原有编号。
+
+| GitHub tag | 包内 `versionName` | 包内 `versionCode` |
+|---|---|---:|
+| `v0.7.2` | `0.7.2` | `7002` |
+| `v0.7.3-beta.1` | `0.7.3.1` | `700301` |
+| `v0.7.3-beta.2` | `0.7.3.2` | `700302` |
+| `v0.7.3` | `0.7.3` | `700399` |
+
+本机可用 `ARKCLASH_RELEASE_VERSION=0.7.3-beta.1 make hap MODE=release` 演练打包。有本机签名时，用相同参数运行 `make run` 安装。应用市场版沿用 AppGallery 的更新服务，可通过 AppGallery 公开测试分发，上传前确认包的 `versionCode` 大于在架版本。
 
 ## 排错
 

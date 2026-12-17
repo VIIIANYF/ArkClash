@@ -1,4 +1,4 @@
-import { appUpdateState, AppUpdateState } from '../../client/AppUpdate';
+import { appUpdateState, AppUpdateState, formatDisplayVersion } from '../../client/AppUpdate';
 import { BackgroundKeep, backgroundKeep } from '../../client/BackgroundKeep';
 import { Connection, connection } from '../../client/Connection';
 import { DiagnosticStats, diagnosticStats } from '../../client/Diagnostics';
@@ -176,7 +176,7 @@ export function toolEntryValue(route: ToolRoute, conn: Connection, keep: Backgro
       if (hasAppUpdate(updates)) {
         return $r('app.string.tools_about_update_available');
       }
-      return summary.appVersion !== '' ? `v${summary.appVersion}` : '';
+      return summary.appVersion !== '' ? `v${formatDisplayVersion(summary.appVersion)}` : '';
     default:
       return '';
   }

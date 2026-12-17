@@ -257,6 +257,10 @@
       "value": "%1$s of %2$s used"
     },
     {
+      "name": "usage_used_amount",
+      "value": "%s used"
+    },
+    {
       "name": "usage_expire",
       "value": "Expires %s"
     },
@@ -1087,6 +1091,10 @@
     {
       "name": "dash_vpn_authorization_denied",
       "value": "VPN permission was denied. Tap Connect to request it again."
+    },
+    {
+      "name": "dash_vpn_already_exists",
+      "value": "Another VPN is active. Disconnect it first, then try again."
     },
     {
       "name": "dash_vpn_create_failed",
@@ -5633,6 +5641,30 @@
       "value": "Connect on launch"
     },
     {
+      "name": "run_proxy_alert",
+      "value": "Proxy alerts"
+    },
+    {
+      "name": "run_proxy_alert_hint",
+      "value": "Notify me when the proxy on Home fails a health check"
+    },
+    {
+      "name": "run_proxy_alert_permission",
+      "value": "Allow notifications to turn on proxy alerts"
+    },
+    {
+      "name": "run_settings_load_failed",
+      "value": "Couldn’t load run settings"
+    },
+    {
+      "name": "proxy_alert_title",
+      "value": "Current proxy may be unavailable"
+    },
+    {
+      "name": "proxy_alert_text",
+      "value": "The health check failed. Tap to view proxies."
+    },
+    {
       "name": "run_keep_alive",
       "value": "Background keep-alive"
     },
@@ -5655,6 +5687,18 @@
     {
       "name": "run_keep_mode_pip",
       "value": "PiP"
+    },
+    {
+      "name": "run_keep_notice_type",
+      "value": "Notice type"
+    },
+    {
+      "name": "run_keep_notice_computing",
+      "value": "Computing"
+    },
+    {
+      "name": "run_keep_notice_download",
+      "value": "Download"
     },
     {
       "name": "run_keep_preview_audio_sub",
@@ -5758,7 +5802,7 @@
     },
     {
       "name": "run_permission_notification_hint",
-      "value": "Required for progress notification"
+      "value": "For proxy alerts and progress notifications"
     },
     {
       "name": "run_permission_location",
@@ -6205,6 +6249,26 @@
       "value": "Failed to close the tunnel"
     },
     {
+      "name": "event_vpn_tunnel_visible",
+      "value": "System VPN interface detected"
+    },
+    {
+      "name": "event_vpn_tunnel_unobserved",
+      "value": "System VPN monitoring unavailable"
+    },
+    {
+      "name": "event_vpn_forward_stalled",
+      "value": "Local VPN forwarding stalled"
+    },
+    {
+      "name": "event_vpn_read_watch_unavailable",
+      "value": "VPN read queue monitoring unavailable"
+    },
+    {
+      "name": "event_vpn_tunnel_lost",
+      "value": "System VPN tunnel lost"
+    },
+    {
       "name": "event_vpn_tun_failed",
       "value": "Tunnel step failed"
     },
@@ -6243,6 +6307,14 @@
     {
       "name": "event_tun_attach_failed",
       "value": "TUN attach failed"
+    },
+    {
+      "name": "event_dns_listen_skipped",
+      "value": "Profile DNS listener skipped"
+    },
+    {
+      "name": "event_mixed_port_skipped",
+      "value": "Mixed proxy port in use"
     },
     {
       "name": "event_tun_detach",
@@ -7237,6 +7309,30 @@
       "value": "By domain"
     },
     {
+      "name": "traffic_domain_owner",
+      "value": "Service or organization"
+    },
+    {
+      "name": "traffic_domain_owner_unknown",
+      "value": "Unknown"
+    },
+    {
+      "name": "traffic_domain_cdn",
+      "value": "CDN provider"
+    },
+    {
+      "name": "traffic_domain_apps",
+      "value": "Visiting apps"
+    },
+    {
+      "name": "traffic_domain_app_unknown",
+      "value": "Unknown app"
+    },
+    {
+      "name": "traffic_domain_app_permission_denied",
+      "value": "System permission required to identify apps"
+    },
+    {
       "name": "traffic_total_note",
       "value": "Total %s"
     },
@@ -7355,6 +7451,26 @@
     {
       "name": "lan_sharing_port_conflict",
       "value": "Conflicts with another configured port"
+    },
+    {
+      "name": "lan_sharing_mixed_busy",
+      "value": "Port %d is already in use"
+    },
+    {
+      "name": "lan_sharing_mixed_busy_hint",
+      "value": "VPN on · No LAN proxy"
+    },
+    {
+      "name": "lan_sharing_mixed_busy_off",
+      "value": "VPN on · Sharing off"
+    },
+    {
+      "name": "lan_sharing_mixed_busy_http",
+      "value": "HTTP available · %s"
+    },
+    {
+      "name": "lan_sharing_change_port",
+      "value": "Change port"
     },
     {
       "name": "lan_sharing_auth",
@@ -7675,6 +7791,26 @@
     {
       "name": "kernel_controller_secret",
       "value": "Secret"
+    },
+    {
+      "name": "kernel_controller_from_profile",
+      "value": "Read from profile"
+    },
+    {
+      "name": "kernel_controller_from_profile_hint",
+      "value": "Prefer the address and secret in the profile"
+    },
+    {
+      "name": "kernel_controller_source_profile",
+      "value": "From profile"
+    },
+    {
+      "name": "kernel_controller_read_on_connect",
+      "value": "Read after connecting"
+    },
+    {
+      "name": "kernel_controller_secret_in_profile",
+      "value": "The secret comes from the current profile. Change it there."
     },
     {
       "name": "kernel_secret_regenerate",

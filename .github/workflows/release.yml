@@ -10,6 +10,7 @@ name: Release
 #   4. 点击「Publish release」公开 v* 版本后，触发 Telegram 群组/频道通知（未配凭证自动跳过）。
 #   5. 补传已有 tag：Use workflow from 选该 tag，Run workflow（action=publish，填 tag）。
 #   6. 演练构建：任意分支 Run workflow（action=dry-run，填 tag），只构建不上传。
+#   7. 预发布：候选分支 Run workflow（action=prerelease，填 vX.Y.Z-beta.N），在草稿确认后公开。
 on:
   push:
     branches: [main]
@@ -20,15 +21,16 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: prepare=创建/更新发版 PR，publish=补传已有 tag，dry-run=仅演练构建
+        description: prepare=正式发版 PR，prerelease=创建预发布草稿，publish=补传正式版，dry-run=演练构建
         type: choice
         default: prepare
         options:
           - prepare
+          - prerelease
           - publish
           - dry-run
       tag:
-        description: 仅 publish / dry-run 需要填写，如 v0.7.0
+        description: prerelease / publish / dry-run 必填，如 v0.7.3-beta.1 或 v0.7.3
         required: false
         type: string
         default: ""
@@ -66,8 +68,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          REF_NAME: ${{ github.ref_name }}
           TARGET_VERSION: ${{ inputs.version }}
         run: |
+          if [[ "$GITHUB_REF" != "refs/heads/${DEFAULT_BRANCH}" ]]; then
+            echo "::error::请在 ${DEFAULT_BRANCH} 分支上运行 prepare（当前为 ${REF_NAME}）"
+            exit 1
+          fi
           version="$(gh api -X GET -H "Accept: application/vnd.github.raw+json" "repos/${REPO}/contents/.release-please-manifest.json" -f "ref=${DEFAULT_BRANCH}" | jq -r '."." // empty')"
           if [[ -z "$version" ]]; then
             echo "::error::无法从 ${DEFAULT_BRANCH} 分支的 .release-please-manifest.json 读取当前版本号"
@@ -80,8 +87,8 @@ jobs:
           fi
           if [[ -n "$TARGET_VERSION" ]]; then
             target="${TARGET_VERSION#v}"
-            if [[ ! "$target" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
-              echo "::error::目标版本号 ${TARGET_VERSION} 不合法，请填写 SemVer（如 0.7.1 或 0.7.1-rc.1）"
+            if [[ ! "$target" =~ ^(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]{0,2})$ ]]; then
+              echo "::error::prepare 的目标版本号须为正式版（如 0.7.3），beta 请使用 prerelease"
               exit 1
             fi
             if [[ "$target" == "$version" ]]; then
@@ -171,17 +178,46 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
+    outputs:
+      build_version: ${{ steps.params.outputs.build_version }}
+      previous_tag: ${{ steps.params.outputs.previous_tag }}
     steps:
-      - env:
+      - id: params
+        env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           ACTION: ${{ inputs.action }}
           REF: ${{ github.ref }}
           TAG: ${{ inputs.tag }}
         run: |
-          if [[ -z "$TAG" ]]; then
-            echo "::error::action=${ACTION} 时必须填写 tag（例如 v0.7.0）"
+          stable_pattern='(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]{0,2})'
+          beta_pattern="^v${stable_pattern}-beta\.([1-9]|[1-8][0-9]|9[0-8])$"
+          if [[ "$TAG" =~ $beta_pattern && "$ACTION" != 'publish' ]]; then
+            printf 'build_version=%s\n' "${TAG#v}" >> "$GITHUB_OUTPUT"
+          elif [[ "$ACTION" != 'prerelease' && "$TAG" =~ ^v${stable_pattern}$ ]]; then
+            # 演练正式 tag 时可能从尚未改写 app.json5 的分支运行，显式传递构建版本以匹配打包与校验文件名。
+            if [[ "$ACTION" == 'dry-run' ]]; then
+              printf 'build_version=%s\n' "${TAG#v}" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            echo "::error::请填写与当前操作匹配的 tag（正式版 v0.7.3，预发布 v0.7.3-beta.1，beta 编号 1–98）"
             exit 1
+          fi
+          if [[ "$ACTION" == 'prerelease' ]]; then
+            if [[ "$REF" != refs/heads/* ]]; then
+              echo '::error::请从候选分支运行 prerelease'
+              exit 1
+            fi
+            stable="$(gh api -X GET -H 'Accept: application/vnd.github.raw+json' "repos/${REPO}/contents/.release-please-manifest.json" -f "ref=${DEFAULT_BRANCH}" | jq -er '."."')"
+            candidate="${TAG#v}"
+            candidate="${candidate%-beta.*}"
+            if [[ ! "$stable" =~ ^${stable_pattern}$ || "$candidate" == "$stable" || "$(printf '%s\n' "$stable" "$candidate" | sort -V | tail -1)" != "$candidate" ]]; then
+              echo "::error::预发布的目标 ${candidate} 必须高于正式发版基线 ${stable}"
+              exit 1
+            fi
+            gh api "repos/${REPO}/git/ref/tags/v${stable}" >/dev/null
+            printf 'previous_tag=v%s\n' "$stable" >> "$GITHUB_OUTPUT"
           fi
           if [[ "$ACTION" == "publish" && "$REF" != "refs/tags/$TAG" ]]; then
             manifest_ver="$(gh api -X GET -H "Accept: application/vnd.github.raw+json" "repos/${REPO}/contents/.release-please-manifest.json" -f "ref=main" | jq -r '."." // empty')"
@@ -209,6 +245,8 @@ jobs:
     permissions:
       contents: read
       issues: read
+    env:
+      ARKCLASH_RELEASE_VERSION: ${{ needs.check.outputs.build_version }}
     steps:
       # Draft Release 尚未在仓库创建 refs/tags/vX.Y.Z，直接检出触发提交 github.sha（即发版合并提交或选中的 tag）。
       # fetch-depth: 0 保留完整提交历史，供刷新贡献者与首次参与日期。
@@ -241,7 +279,7 @@ jobs:
 
   publish:
     name: 上传到 Release
-    needs: [release-please, build]
+    needs: [release-please, check, build]
     if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -253,10 +291,14 @@ jobs:
     env:
       TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.action != 'prepare' && inputs.tag || needs.release-please.outputs.tag_name }}
       DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.action == 'dry-run' }}
+      PRERELEASE: ${{ github.event_name == 'workflow_dispatch' && inputs.action == 'prerelease' }}
+      PREVIOUS_TAG: ${{ needs.check.outputs.previous_tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
+          # 预发布补全非 PR 提交记录时需要对比上个正式版 tag。
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -270,7 +312,12 @@ jobs:
       - if: env.DRY_RUN != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: scripts/ci/publish-release.sh upload "$TAG"
+        run: |
+          if [[ "$PRERELEASE" == 'true' ]]; then
+            scripts/ci/publish-release.sh prerelease "$TAG" "$PREVIOUS_TAG"
+          else
+            scripts/ci/publish-release.sh upload "$TAG"
+          fi
 
   # 维护者在 Release 页面点击 Publish release 公开 v* 版本后，推送更新摘要到 Telegram 群组/频道。
   notify-telegram:

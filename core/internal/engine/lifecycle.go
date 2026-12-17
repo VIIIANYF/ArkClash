@@ -123,12 +123,8 @@ func (e *Engine) start(opts corecfg.StartOptions, mark func(string)) error {
 			return errors.Join(err, e.cleanupFailure)
 		}
 		e.geo.Store(manager)
-		e.usage.Start(opts.HomeDir)
-		if opts.General.ControllerSecret != "" {
-			if err := e.setPanelControllerLocked(opts.General.ControllerSecret); err != nil {
-				log.Warnln("[ArkClash] external controller port unavailable")
-			}
-		}
+		e.usage.Start(opts.HomeDir, opts.TrafficAppAttribution)
+		e.refreshPanelLocked()
 		mark("providers")
 		e.resetProxyIdentitiesLocked()
 		e.watchRuntimeRoutesLocked(cfg)
@@ -192,7 +188,9 @@ func prepareRawConfig(rawCfg *config.RawConfig, opts corecfg.StartOptions, setti
 	}
 	if settings != nil {
 		baseline.FinalizeDNS(cfg.DNS, opts.Profile != "" && opts.General.AppendSystemDNS)
-		*settings = captureInbound(cfg, mappings)
+		explicitListen := opts.Profile != "" && opts.DNS.IsEnabled() &&
+			opts.DNS.Entries.Listen != nil && *opts.DNS.Entries.Listen != ""
+		*settings = captureInbound(cfg, mappings, explicitListen)
 		settings.baseline = baseline
 		settings.ruleProviderKeys = providerKeys
 	}
@@ -364,8 +362,8 @@ func (e *Engine) attachTun(fd int, network TunNetworkOptions, expected AttachIde
 			e.publishRuntimeLocked()
 			return errors.Join(err, e.cleanupFailure)
 		}
-		if err := e.restoreBusinessInboundsLocked(); err != nil {
-			e.cleanupFailure = errors.Join(e.cleanupFailure, closeBusinessInbounds(), e.stopTunLocked())
+		if err := e.restoreBusinessInboundsLocked(false); err != nil {
+			e.cleanupFailure = errors.Join(e.cleanupFailure, e.closeBusinessInboundsLocked(), e.stopTunLocked())
 			_ = e.syncTunFakeIPv6Locked()
 			e.publishRuntimeLocked()
 			return errors.Join(err, e.cleanupFailure)
@@ -377,7 +375,7 @@ func (e *Engine) attachTun(fd int, network TunNetworkOptions, expected AttachIde
 
 func (e *Engine) detachTun() error {
 	return e.withLifecycle(func(tx *stateTx) error {
-		err := errors.Join(closeBusinessInbounds(), e.stopTunLocked())
+		err := errors.Join(e.closeBusinessInboundsLocked(), e.stopTunLocked())
 		e.cleanupFailure = errors.Join(e.cleanupFailure, err)
 		_ = e.syncTunFakeIPv6Locked()
 		// URLTest 直接拨指定节点，不登记到转发 tracker，断开不能取消其上下文。
@@ -390,7 +388,7 @@ func (e *Engine) detachTun() error {
 }
 
 func (e *Engine) closeCoreListenersLocked() {
-	e.cleanupFailure = errors.Join(e.cleanupFailure, closeBusinessInbounds())
+	e.cleanupFailure = errors.Join(e.cleanupFailure, e.closeBusinessInboundsLocked())
 	ntp.ReCreateNTPService("", 0, "", nil, false)
 }
 
@@ -403,7 +401,7 @@ func (e *Engine) Stop() error {
 
 func (e *Engine) stop() error {
 	return e.withLifecycle(func(tx *stateTx) error {
-		_ = e.setPanelControllerLocked("")
+		_ = e.applyPanelLocked(corecfg.PanelEndpoint{})
 		e.closeCoreListenersLocked()
 		if !e.running && e.tun == nil && !businessListenersOpen() {
 			_ = e.updateVpnStateLocked("stopped", "stopped", e.vpnCreated)

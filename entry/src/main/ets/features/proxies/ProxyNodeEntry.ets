@@ -1,5 +1,7 @@
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
-import { displayNodeText, nodeRegionName, NodeNameParts, splitNodeTag } from '../../components/NodeRegion';
+import {
+  displayNodeText, EMPTY_NODE_PARTS, nodeRegionName, NodeNameParts, splitNodeTag
+} from '../../components/NodeRegion';
 import { NodeTagChip } from '../../components/NodeTagChip';
 import { LeafBadge } from '../../components/LeafBadge';
 import { uiResourceText } from '../../components/ResourceText';
@@ -89,11 +91,17 @@ export struct ProxyNodeEntry {
     return this.cardType === 'compact' ? ENTRY_COMPACT_RADIUS : ENTRY_RADIUS;
   }
 
-  private nameParts(): NodeNameParts {
-    return this.node.nested ? { name: this.node.name, tag: '', multiplier: 0 } : splitNodeTag(this.node.name);
+  @Computed
+  get nameParts(): NodeNameParts {
+    if (this.node.nested) {
+      return this.node.leafName !== '' && this.node.leafName !== this.node.name ?
+        splitNodeTag(this.node.leafName) : EMPTY_NODE_PARTS;
+    }
+    return splitNodeTag(this.node.name);
   }
 
-  private subtitlePrefix(): string {
+  @Computed
+  get subtitlePrefix(): string {
     if (this.node.nested) {
       return '';
     }
@@ -180,7 +188,7 @@ export struct ProxyNodeEntry {
               if (this.node.nested && this.node.leafName !== '' && this.node.leafName !== this.node.name) {
                 Text() {
                   Span(proxyNodeProtocol(this.node))
-                  Span(` · ${displayNodeText(this.node.leafName)}`)
+                  Span(` · ${displayNodeText(this.nameParts.name)}`)
                 }
                 .fontFamily(this.appStyle.fontFamily)
                 .fontSize(this.subSize())
@@ -190,9 +198,9 @@ export struct ProxyNodeEntry {
                 .wordBreak(WordBreak.BREAK_ALL)
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
                 .flexShrink(1)
-              } else if (this.subtitlePrefix() !== '') {
+              } else if (this.subtitlePrefix !== '') {
                 Text() {
-                  Span(`${this.subtitlePrefix()} · `)
+                  Span(`${this.subtitlePrefix} · `)
                   Span(proxyNodeProtocol(this.node))
                 }
                 .fontFamily(this.appStyle.fontFamily)
@@ -215,8 +223,8 @@ export struct ProxyNodeEntry {
                   .flexShrink(1)
               }
 
-              if (this.nameParts().tag !== '') {
-                NodeTagChip({ tag: this.nameParts().tag, multiplier: this.nameParts().multiplier })
+              if (this.nameParts.tag !== '') {
+                NodeTagChip({ tag: this.nameParts.tag, multiplier: this.nameParts.multiplier })
               }
             }
             .layoutWeight(1)

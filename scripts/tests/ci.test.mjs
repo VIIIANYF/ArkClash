@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -12,6 +13,88 @@ const FORMAT_NOTES_PY = path.join(ROOT, 'scripts/ci/format-release-notes.py');
 const NOTIFY_TG_PY = path.join(ROOT, 'scripts/ci/notify-telegram.py');
 const OVERRIDE_VER_PY = path.join(ROOT, 'scripts/ci/override-release-version.py');
 const GEN_ABOUT_DATA_MJS = path.join(ROOT, 'scripts/tools/gen-about-data.mjs');
+
+test('预发布草稿绑定构建提交，只续传缺失文件并拒绝重用已公开 tag', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'arkclash-beta-release-'));
+  const scripts = path.join(dir, 'scripts', 'ci');
+  const dist = path.join(dir, 'dist');
+  const bin = path.join(dir, 'bin');
+  const sha = 'a'.repeat(40);
+  const tag = 'v0.7.3-beta.1';
+  const version = tag.slice(1);
+  const hap = `ArkClash-${version}-ohos-arm64-unsigned.hap`;
+  const tablet = `ArkClash-${version}-ohos-tablet-2in1-arm64-unsigned.hap`;
+  const script = path.join(scripts, 'publish-release.sh');
+  const state = path.join(dir, 'state.json');
+  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, GITHUB_SHA: sha, BETA_STATE: state, GITHUB_STEP_SUMMARY: '' };
+  const run = (args, options = {}) => spawnSync('bash', [script, ...args], { cwd: dir, env: { ...env, ...options }, encoding: 'utf8' });
+  const load = () => JSON.parse(readFileSync(state, 'utf8'));
+  const save = value => writeFileSync(state, JSON.stringify(value));
+  try {
+    mkdirSync(scripts, { recursive: true });
+    mkdirSync(dist);
+    mkdirSync(bin);
+    writeFileSync(script, readFileSync(path.join(ROOT, 'scripts/ci/publish-release.sh')));
+    writeFileSync(path.join(dist, `ArkClash-${version}-release-unsigned.hap`), 'default');
+    writeFileSync(path.join(dist, `ArkClash-${version}-release-tablet-pc-unsigned.hap`), 'tablet-pc');
+    writeFileSync(path.join(bin, 'git'), '#!/bin/sh\nexit "${BETA_TAG_STATUS:-2}"\n', { mode: 0o755 });
+    writeFileSync(path.join(bin, 'gh'), `#!/usr/bin/env node
+const fs = require('node:fs');
+const args = process.argv.slice(2);
+const file = process.env.BETA_STATE;
+const state = JSON.parse(fs.readFileSync(file, 'utf8'));
+const save = () => fs.writeFileSync(file, JSON.stringify(state));
+const print = value => process.stdout.write(JSON.stringify(value));
+if (args[0] === 'api') {
+  print(state.assets);
+} else if (args[1] === 'create') {
+  state.create = args;
+  state.release = { databaseId: 1, isDraft: true, isPrerelease: true, targetCommitish: args[args.indexOf('--target') + 1] };
+  save();
+} else if (args[1] === 'view' && args.includes('.body')) {
+  process.stdout.write('<!-- arkclash-release-notes -->');
+} else if (args[1] === 'view' && state.release) {
+  print(state.release);
+} else if (args[1] === 'upload') {
+  state.uploads.push(args.slice(3));
+  save();
+} else {
+  process.exitCode = 1;
+}
+`, { mode: 0o755 });
+    save({ assets: [], uploads: [] });
+    assert.equal(run(['prepare', tag]).status, 0);
+
+    const shaLines = readFileSync(path.join(dir, 'dist', 'release', 'SHA256SUMS'), 'utf8').trim().split('\n');
+    assert.equal(shaLines.length, 2);
+    assert.ok(shaLines[0].endsWith(`  ${hap}`), 'SHA256SUMS 应将通用主包排在第一位');
+    assert.ok(shaLines[1].endsWith(`  ${tablet}`), 'SHA256SUMS 应将平板/2in1 专用包排在第二位');
+    assert.ok(hap.toLowerCase() < tablet.toLowerCase(), '主包文件名按字母序须排在平板/2in1 专用包之前');
+
+    const publish = ['prerelease', tag, 'v0.7.2'];
+    const first = run(publish);
+    assert.equal(first.status, 0, first.stderr);
+    const draft = load();
+    assert.ok(draft.create.includes('--draft') && draft.create.includes('--prerelease') && draft.create.includes('--latest=false'));
+    assert.equal(draft.release.targetCommitish, sha);
+    assert.equal(draft.create.at(-1), 'v0.7.2');
+    assert.deepEqual(draft.uploads, [[hap, tablet, 'SHA256SUMS']]);
+
+    draft.assets = [{ name: hap, digest: `sha256:${createHash('sha256').update('default').digest('hex')}` }];
+    save(draft);
+    assert.equal(run(publish).status, 0);
+    assert.deepEqual(load().uploads.at(-1), [tablet, 'SHA256SUMS']);
+
+    draft.assets[0].digest = 'sha256:mismatch';
+    save(draft);
+    assert.match(run(publish).stderr, /校验和与本次产物不同/);
+    assert.match(run(publish, { GITHUB_SHA: 'b'.repeat(40) }).stderr, /必须是指向/);
+    assert.match(run(publish, { BETA_TAG_STATUS: '0' }).stderr, /已打 tag/);
+    assert.equal(load().uploads.length, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 function runChanges(files) {
   const stdout = execFileSync('python3', [CHANGES_PY, '--files', ...files], {
@@ -152,8 +235,8 @@ test('format-release-notes.py 自动清洗 scope、SHA 链接、内部项与重�
   // 底部折叠保留完整技术变更与两个未签名包校验命令。
   assert.match(out, /<summary>完整技术变更与校验方式<\/summary>/);
   assert.match(out, /toolchain/);
-  assert.match(out, /ArkClash-0\.7\.0-unsigned\.hap/);
-  assert.match(out, /ArkClash-0\.7\.0-tablet-pc-unsigned\.hap/);
+  assert.match(out, /ArkClash-0\.7\.0-ohos-arm64-unsigned\.hap/);
+  assert.match(out, /ArkClash-0\.7\.0-ohos-tablet-2in1-arm64-unsigned\.hap/);
   assert.doesNotMatch(out, /debug-signed/);
 
   // 幂等：重复执行不二次嵌套。
@@ -179,6 +262,50 @@ test('format-release-notes.py 优先采用手写版本说明文件，全内部�
       '### 修复\n\n* **toolchain:** 内部修复 ([1234567](https://example.com/1234567))\n'
     );
     assert.match(fallback.split('<details>')[0], /常规稳定性优化与问题修复/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('format-release-notes.py 支持预发布 What\'s Changed 与直推提交归类并去重', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'arkclash-pre-notes-'));
+  try {
+    const commitsPath = path.join(dir, 'commits.tsv');
+    writeFileSync(
+      commitsPath,
+      [
+        '7707327\tfeat(ui): 支持手机计算任务保活并默认开启',
+        '90b4f82\tfeat(ui): 在流量统计中显示域名归属',
+        'b01a593\tci(release): 规范鸿蒙跨平台发布包命名',
+        '5e803a0\tchore(geodata): 更新内置 Geo 数据',
+        'f2c29df\tfix(ui): 在局域网共享中提示混合端口占用',
+        'aafb0a5\tperf(core): 降低连接建立观测开销',
+        '1111111\tfix(toolchain): 仅内部工具链修复',
+      ].join('\n') + '\n',
+      'utf8'
+    );
+    const raw = [
+      "## What's Changed",
+      '* feat(ui): 在流量统计中显示域名归属 by @xfy in https://github.com/VOD-Studio/ArkClash/pull/185',
+      '* fix(vpn): 冷启动不再凭历史意图自动连接 by @mizuki in https://github.com/VOD-Studio/ArkClash/pull/186',
+      '* docs(site): 同步使用指南 by @xfy in https://github.com/VOD-Studio/ArkClash/pull/187',
+      '',
+      '**Full Changelog**: https://github.com/VOD-Studio/ArkClash/compare/v0.7.2...v0.7.3-beta.1',
+    ].join('\n');
+
+    const out = runFormatNotes(
+      ['--tag', 'v0.7.3-beta.1', '--repo', 'VOD-Studio/ArkClash', '--commits-file', commitsPath],
+      raw
+    );
+    const top = out.split('<details>')[0];
+
+    assert.match(top, /### 新增功能\n\n- 在流量统计中显示域名归属\n- 支持手机计算任务保活并默认开启/);
+    assert.match(top, /### 体验优化\n\n- 降低连接建立观测开销/);
+    assert.match(top, /### 问题修复\n\n- 冷启动不再凭历史意图自动连接\n- 在局域网共享中提示混合端口占用/);
+    assert.equal(top.match(/在流量统计中显示域名归属/g)?.length, 1);
+    assert.doesNotMatch(top, /by @|pull\/185|同步使用指南|规范鸿蒙跨平台发布包命名|更新内置 Geo 数据|仅内部工具链修复/);
+    assert.match(out, /### 提交记录\n\n- `7707327` feat\(ui\): 支持手机计算任务保活并默认开启/);
+    assert.match(out, /ArkClash-0\.7\.3-beta\.1-ohos-arm64-unsigned\.hap/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

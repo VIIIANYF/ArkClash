@@ -100,6 +100,11 @@ export function appEventLabel(code: string, fallback: string): ResourceStr {
     case 'vpn_disconnect_done': return $r('app.string.event_vpn_disconnect_done');
     case 'vpn_disconnect_failed': return $r('app.string.event_vpn_disconnect_failed');
     case 'vpn_tun_failed': return $r('app.string.event_vpn_tun_failed');
+    case 'vpn_tunnel_visible': return $r('app.string.event_vpn_tunnel_visible');
+    case 'vpn_tunnel_unobserved': return $r('app.string.event_vpn_tunnel_unobserved');
+    case 'vpn_tunnel_lost': return $r('app.string.event_vpn_tunnel_lost');
+    case 'vpn_forward_stalled': return $r('app.string.event_vpn_forward_stalled');
+    case 'vpn_read_watch_unavailable': return $r('app.string.event_vpn_read_watch_unavailable');
     case 'core_start_begin': return $r('app.string.event_core_start_begin');
     case 'core_stage': return $r('app.string.event_core_stage');
     case 'core_started': return $r('app.string.event_core_started');
@@ -109,6 +114,8 @@ export function appEventLabel(code: string, fallback: string): ResourceStr {
     case 'core_reload_failed': return $r('app.string.event_core_reload_failed');
     case 'tun_attach': return $r('app.string.event_tun_attach');
     case 'tun_attach_failed': return $r('app.string.event_tun_attach_failed');
+    case 'dns_listen_skipped': return $r('app.string.event_dns_listen_skipped');
+    case 'mixed_port_skipped': return $r('app.string.event_mixed_port_skipped');
     case 'tun_detach': return $r('app.string.event_tun_detach');
     case 'tun_detach_failed': return $r('app.string.event_tun_detach_failed');
     case 'core_stop': return $r('app.string.event_core_stop');

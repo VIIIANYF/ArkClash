@@ -25,7 +25,11 @@ export struct ObjectActionSheet {
   @Param header: SheetObjectHeader | undefined = undefined;
   @Param actions: SheetActionItem[] = [];
   @Param dangerActions: SheetActionItem[] = [];
+  @BuilderParam details: () => void = this.EmptyDetails;
   @Event onAction: (key: string) => void = () => {};
+
+  @Builder
+  private EmptyDetails() {}
 
   private badgeBg(tint: string | undefined): ResourceColor {
     if (tint === 'error') {
@@ -144,6 +148,8 @@ export struct ObjectActionSheet {
         .alignItems(VerticalAlign.Center)
       }
 
+      this.details()
+
       if (this.actions.length > 0) {
         this.ActionGroup(this.actions)
       }
@@ -153,5 +159,29 @@ export struct ObjectActionSheet {
     }
     .width('100%')
     .padding({ left: PAGE_GUTTER, right: PAGE_GUTTER, top: 16, bottom: 28 })
+  }
+}
+
+/** 诊断导出方式选择抽屉：内核页与日志页共用同一套版式与文案。 */
+@ComponentV2
+export struct DiagnosticExportSheet {
+  @Event onSelect: (redact: boolean) => void = (): void => {};
+
+  build() {
+    ObjectActionSheet({
+      header: {
+        badgeIcon: $r('sys.symbol.doc_plaintext'),
+        badgeTint: 'brand',
+        title: $r('app.string.logs_export_diagnostics'),
+        subtitle: $r('app.string.kernel_diag_hint')
+      } as SheetObjectHeader,
+      actions: [
+        { key: 'redacted', label: $r('app.string.logs_export_redacted'), icon: $r('sys.symbol.checkmark_shield') },
+        { key: 'raw', label: $r('app.string.logs_export_raw'), icon: $r('sys.symbol.doc_plaintext') }
+      ] as SheetActionItem[],
+      onAction: (key: string): void => {
+        this.onSelect(key !== 'raw');
+      }
+    })
   }
 }

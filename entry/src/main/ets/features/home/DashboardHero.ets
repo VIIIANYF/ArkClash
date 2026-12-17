@@ -17,7 +17,9 @@ import { MaskPower } from './DashboardHeroColors';
 import { connectionPower, dashboardLink, DashboardLink } from './DashboardLink';
 import { PulseDots } from '../../components/PulseDots';
 import { DashboardMask } from './DashboardMask';
-import { displayNodeText, NodeNameParts, nodeRegionCode, nodeRegionName, splitNodeTag } from '../../components/NodeRegion';
+import {
+  displayNodeText, EMPTY_NODE_PARTS, NodeNameParts, nodeRegionCode, nodeRegionName, splitNodeTag
+} from '../../components/NodeRegion';
 import { MASK_VIEW_HEIGHT, MASK_VIEW_WIDTH } from './DashboardMaskPaths';
 import { NODE_BADGE, NODE_BADGE_VIEW } from '../../components/LeafShape';
 import { HeroScrollState, PARALLAX_SHRINK, parallaxProgress, parallaxShift } from './DashboardParallax';
@@ -57,6 +59,159 @@ function heroUptime(milliseconds: number): string {
   return `${pad(hours)}:${pad(Math.floor(seconds / 60) % 60)}:${pad(seconds % 60)}`;
 }
 
+/** 独立订阅已连接时长：仅在首页可见且已连接时每秒刷新单个 Text，避免每秒重建整块首屏与眼罩。 */
+@ComponentV2
+struct HeroStatusDetail {
+  @Local private appStyle: AppearanceState = appAppearance;
+  @Local private conn: Connection = connection;
+  @Param visible: boolean = false;
+  @Param idleDetail: string = '';
+  @Local private clock: number = Date.now();
+  private timer: number = -1;
+
+  aboutToAppear(): void {
+    this.syncTimer();
+  }
+
+  aboutToDisappear(): void {
+    this.stopTimer();
+  }
+
+  private stopTimer(): void {
+    if (this.timer !== -1) {
+      clearInterval(this.timer);
+      this.timer = -1;
+    }
+  }
+
+  @Monitor('visible', 'conn.connected', 'conn.connectedAt')
+  syncTimer(): void {
+    const running = this.visible && this.conn.connected && this.conn.connectedAt > 0;
+    if (running) {
+      if (this.timer === -1) {
+        this.clock = Date.now();
+        this.timer = setInterval((): void => { this.clock = Date.now(); }, 1000);
+      }
+    } else {
+      this.stopTimer();
+    }
+  }
+
+  private detail(): string {
+    if (this.conn.connected && this.conn.connectedAt > 0) {
+      return heroUptime(this.clock - this.conn.connectedAt);
+    }
+    return this.idleDetail;
+  }
+
+  build() {
+    // 已连接时是时长：给固定最小宽度，秒数变化不会推着后面的倍率标签左右抖。
+    Text(this.detail())
+      .fontFamily(this.appStyle.fontFamily)
+      .fontSize(13)
+      .lineHeight(18)
+      .height(18)
+      .fontColor($r('sys.color.font_secondary'))
+      .fontFeature('"tnum" on')
+      .maxLines(1)
+      .textOverflow({ overflow: TextOverflow.Ellipsis })
+      .constraintSize({ minWidth: this.conn.connected ? UPTIME_MIN_WIDTH : 0 })
+      .flexShrink(1)
+  }
+}
+
+/** 独立订阅实时速率与累计流量：每秒推送只重绘速率列本身，不触发 DashboardHero 与眼罩重建。 */
+@ComponentV2
+struct HeroRateColumn {
+  @Local private appStyle: AppearanceState = appAppearance;
+  @Local private conn: Connection = connection;
+  @Local private stats: Traffic = traffic;
+  @Param upload: boolean = false;
+  @Param motionEnabled: boolean = false;
+
+  // 速率数字：连上是主色；未连接是冷灰蓝，不发灰；数据过期（连着但没数）才用中性三级色。
+  private rateColor(): ResourceColor {
+    if (this.conn.connected) {
+      return this.stats.stale ? $r('sys.color.font_tertiary') : $r('sys.color.font_primary');
+    }
+    return this.appStyle.isDark ? '#66FFFFFF' : '#FF8E9BB5';
+  }
+
+  private rateValue(): DashboardTrafficValue {
+    return dashboardRateValue(this.conn.connected ? (this.upload ? this.stats.up : this.stats.down) : 0);
+  }
+
+  private rateAmount(): string {
+    return this.conn.connected && this.stats.stale ? '—' : this.rateValue().amount;
+  }
+
+  private rateUnit(): string {
+    return this.conn.connected && this.stats.stale ? '' : ` ${this.rateValue().unit}`;
+  }
+
+  build() {
+    Column({ space: 3 }) {
+      Row({ space: 4 }) {
+        AppGlyph({ name: this.upload ? 'arrowUp' : 'arrowDown', iconSize: 12,
+          iconColor: !this.upload && this.conn.connected ? this.appStyle.palette.brand : $r('sys.color.font_secondary') })
+        Text(this.upload ? $r('app.string.traffic_upload') : $r('app.string.traffic_download'))
+          .fontFamily(this.appStyle.fontFamily)
+          .fontSize(12)
+          .lineHeight(16)
+          .height(16)
+          .letterSpacing(0.4)
+          .fontColor($r('sys.color.font_secondary'))
+          .maxLines(1)
+        Row({ space: 4 }) {
+          Text('·')
+            .fontFamily(this.appStyle.fontFamily)
+            .fontSize(12)
+            .lineHeight(16)
+            .height(16)
+            .fontColor($r('sys.color.font_tertiary'))
+          Text($r('app.string.traffic_total',
+            dashboardTraffic(this.conn.connected ? (this.upload ? this.stats.upTotal : this.stats.downTotal) : 0)))
+            .fontFamily(this.appStyle.fontFamily)
+            .fontSize(12)
+            .lineHeight(16)
+            .height(16)
+            .fontColor($r('sys.color.font_tertiary'))
+            .fontFeature('"tnum" on')
+            .textAlign(TextAlign.Start)
+            .constraintSize({ minWidth: TOTAL_TRAFFIC_MIN_WIDTH })
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .flexShrink(1)
+        }
+        .opacity(this.conn.connected ? 1 : 0.65)
+        .animation({ duration: this.motionEnabled ? 200 : 0, curve: Curve.EaseOut })
+      }
+      .height(16)
+      .justifyContent(FlexAlign.Center)
+      Text() {
+        Span(this.rateAmount())
+          .fontFamily(this.appStyle.fontFamily)
+          .fontSize(30)
+          .fontWeight(600)
+          .letterSpacing(-0.5)
+          .fontColor(this.rateColor())
+        Span(this.rateUnit())
+          .fontFamily(this.appStyle.fontFamily)
+          .fontSize(12.5)
+          .fontWeight(500)
+          .fontColor($r('sys.color.font_secondary'))
+      }
+      .lineHeight(34)
+      .height(34)
+      .fontFeature('"tnum" on')
+      .maxLines(1)
+    }
+    .layoutWeight(1)
+    .alignItems(HorizontalAlign.Center)
+    .accessibilityGroup(true)
+  }
+}
+
 /**
  * 首页首屏：节点行、眼罩开关、实时速率和出站模式。下方卡片面板从它后面盖上来，
  * 首屏随滚动带视差淡出。只在页面可见时订阅流量和刷新计时。
@@ -67,6 +222,7 @@ export struct DashboardHero {
   @Param visible: boolean = false;
   @Param interactive: boolean = true;
   @Param motionEnabled: boolean = false;
+  @Param ambientActive: boolean = false;
   @Param profileLoaded: boolean = true;
   @Param profileReady: boolean = false;
   @Param profileId: string = '';
@@ -84,10 +240,8 @@ export struct DashboardHero {
   @Local stats: Traffic = traffic;
   @Local probe: ExitIpProbe = exitIpProbe;
   @Local group: GroupSummary | undefined = lastGroup;
-  @Local clock: number = Date.now();
   @Local heroWidth: number = 0;
   @Local private shown: boolean = true;
-  private timer: number = -1;
   private appeared: boolean = false;
   private groupGeneration: number = 0;
   private context: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
@@ -117,7 +271,6 @@ export struct DashboardHero {
     this.groupGeneration++;
     this.probe.cancel();
     this.stats.stop('dashboard-hero');
-    this.stopTimer();
   }
 
   @Monitor('visible', 'profileId', 'conn.routeRevision', 'conn.forward', 'conn.mode', 'conn.sessionMode', 'conn.state',
@@ -137,12 +290,6 @@ export struct DashboardHero {
     }
     if (this.conn.forward === 'stopped' && this.conn.intent === 'stopped') {
       this.stats.reset();
-    }
-    if (this.visible && this.timer === -1) {
-      this.clock = Date.now();
-      this.timer = setInterval((): void => { this.clock = Date.now(); }, 1000);
-    } else if (!this.visible) {
-      this.stopTimer();
     }
   }
 
@@ -187,13 +334,6 @@ export struct DashboardHero {
         this.group = merged;
       }
     }).catch((): void => {});
-  }
-
-  private stopTimer(): void {
-    if (this.timer !== -1) {
-      clearInterval(this.timer);
-      this.timer = -1;
-    }
   }
 
   private power(): MaskPower {
@@ -307,11 +447,8 @@ export struct DashboardHero {
     return this.conn.mode === 'direct' ? DIRECT_OPACITY : 1;
   }
 
-  // 已连接显示时长；未连接和切换中显示节点的地区和协议。
-  private statusDetail(): string {
-    if (this.conn.connected && this.conn.connectedAt > 0) {
-      return heroUptime(this.clock - this.conn.connectedAt);
-    }
+  // 未连接和切换中显示节点的地区和协议；已连接时长由 HeroStatusDetail 独立定时更新。
+  private idleDetail(): string {
     if (this.group === undefined) {
       return '';
     }
@@ -384,10 +521,10 @@ export struct DashboardHero {
     .accessibilityLevel('no')
   }
 
-  // 名称拆出倍率前缀；占位文案（Resource）不拆。
+  // 名称拆出倍率/标签；占位文案（Resource）不拆。
   private nodeParts(): NodeNameParts {
     const name = this.nodeName();
-    return typeof name === 'string' ? splitNodeTag(name) : { name: '', tag: '', multiplier: 0 };
+    return typeof name === 'string' ? splitNodeTag(name) : EMPTY_NODE_PARTS;
   }
 
   private nodeTitle(): ResourceStr {
@@ -408,7 +545,7 @@ export struct DashboardHero {
           (this.conn.connected ? $r('app.color.status_connected') : $r('sys.color.font_tertiary')))
         .animation({ duration: this.motionEnabled ? 250 : 0, curve: Curve.EaseOut })
       if (this.latencyTesting) {
-        PulseDots({ motionEnabled: this.motionEnabled })
+        PulseDots({ motionEnabled: this.ambientActive })
       } else {
         Text() {
           Span(this.latency())
@@ -504,18 +641,7 @@ export struct DashboardHero {
             .alignItems(VerticalAlign.Center)
             .onClick((): void => { this.statusTap(); })
             .accessibilityGroup(true)
-            // 已连接时是时长：给固定最小宽度，秒数变化不会推着后面的倍率标签左右抖。
-            Text(this.statusDetail())
-              .fontFamily(this.appStyle.fontFamily)
-              .fontSize(13)
-              .lineHeight(18)
-              .height(18)
-              .fontColor($r('sys.color.font_secondary'))
-              .fontFeature('"tnum" on')
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-              .constraintSize({ minWidth: this.conn.connected ? UPTIME_MIN_WIDTH : 0 })
-              .flexShrink(1)
+            HeroStatusDetail({ visible: this.visible, idleDetail: this.idleDetail() })
             if (this.nodeParts().tag !== '') {
               NodeTagChip({ tag: this.nodeParts().tag, multiplier: this.nodeParts().multiplier, vertical: 2 })
             }
@@ -538,89 +664,6 @@ export struct DashboardHero {
     .padding({ left: 4, right: 4 })
   }
 
-  // 速率数字：连上是主色；未连接是冷灰蓝，不发灰；数据过期（连着但没数）才用中性三级色。
-  private rateColor(): ResourceColor {
-    if (this.conn.connected) {
-      return this.stats.stale ? $r('sys.color.font_tertiary') : $r('sys.color.font_primary');
-    }
-    return this.appStyle.isDark ? '#66FFFFFF' : '#FF8E9BB5';
-  }
-
-  @Builder
-  Rate(upload: boolean) {
-    Column({ space: 3 }) {
-      Row({ space: 4 }) {
-        AppGlyph({ name: upload ? 'arrowUp' : 'arrowDown', iconSize: 12,
-          iconColor: !upload && this.conn.connected ? this.appStyle.palette.brand : $r('sys.color.font_secondary') })
-        Text(upload ? $r('app.string.traffic_upload') : $r('app.string.traffic_download'))
-          .fontFamily(this.appStyle.fontFamily)
-          .fontSize(12)
-          .lineHeight(16)
-          .height(16)
-          .letterSpacing(0.4)
-          .fontColor($r('sys.color.font_secondary'))
-          .maxLines(1)
-        Row({ space: 4 }) {
-          Text('·')
-            .fontFamily(this.appStyle.fontFamily)
-            .fontSize(12)
-            .lineHeight(16)
-            .height(16)
-            .fontColor($r('sys.color.font_tertiary'))
-          Text($r('app.string.traffic_total',
-            dashboardTraffic(this.conn.connected ? (upload ? this.stats.upTotal : this.stats.downTotal) : 0)))
-            .fontFamily(this.appStyle.fontFamily)
-            .fontSize(12)
-            .lineHeight(16)
-            .height(16)
-            .fontColor($r('sys.color.font_tertiary'))
-            .fontFeature('"tnum" on')
-            .textAlign(TextAlign.Start)
-            .constraintSize({ minWidth: TOTAL_TRAFFIC_MIN_WIDTH })
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .flexShrink(1)
-        }
-        .opacity(this.conn.connected ? 1 : 0.65)
-        .animation({ duration: this.motionEnabled ? 200 : 0, curve: Curve.EaseOut })
-      }
-      .height(16)
-      .justifyContent(FlexAlign.Center)
-      Text() {
-        Span(this.rateAmount(upload))
-          .fontFamily(this.appStyle.fontFamily)
-          .fontSize(30)
-          .fontWeight(600)
-          .letterSpacing(-0.5)
-          .fontColor(this.rateColor())
-        Span(this.rateUnit(upload))
-          .fontFamily(this.appStyle.fontFamily)
-          .fontSize(12.5)
-          .fontWeight(500)
-          .fontColor($r('sys.color.font_secondary'))
-      }
-      .lineHeight(34)
-      .height(34)
-      .fontFeature('"tnum" on')
-      .maxLines(1)
-    }
-    .layoutWeight(1)
-    .alignItems(HorizontalAlign.Center)
-    .accessibilityGroup(true)
-  }
-
-  private rateValue(upload: boolean): DashboardTrafficValue {
-    return dashboardRateValue(this.conn.connected ? (upload ? this.stats.up : this.stats.down) : 0);
-  }
-
-  private rateAmount(upload: boolean): string {
-    return this.conn.connected && this.stats.stale ? '—' : this.rateValue(upload).amount;
-  }
-
-  private rateUnit(upload: boolean): string {
-    return this.conn.connected && this.stats.stale ? '' : ` ${this.rateValue(upload).unit}`;
-  }
-
   private enterMotion(duration: number, delay: number, curve: ICurve = ENTER_CURVE): AnimateParam {
     return this.entering ? { duration: duration, delay: delay, curve: curve } : { duration: 0 };
   }
@@ -640,6 +683,7 @@ export struct DashboardHero {
           stale: this.conn.connected && this.stats.stale,
           failedTrigger: this.conn.connectFailureId,
           motionEnabled: this.motionEnabled,
+          ambientActive: this.ambientActive,
           interactive: this.canToggle(),
           maskWidth: this.maskWidth(),
           label: homeRunActionLabel(this.conn.intent, this.conn.forward, this.conn.listenersOpen, this.conn.tunAttached,
@@ -656,8 +700,8 @@ export struct DashboardHero {
       .scale({ x: this.shown ? 1 : ENTER_MASK_SCALE, y: this.shown ? 1 : ENTER_MASK_SCALE })
       .animation(this.enterMotion(700, 120, ENTER_MASK_CURVE))
       Row() {
-        this.Rate(false)
-        this.Rate(true)
+        HeroRateColumn({ upload: false, motionEnabled: this.motionEnabled })
+        HeroRateColumn({ upload: true, motionEnabled: this.motionEnabled })
       }
       .width('100%')
       .padding({ left: MASK_SIDE, right: MASK_SIDE })

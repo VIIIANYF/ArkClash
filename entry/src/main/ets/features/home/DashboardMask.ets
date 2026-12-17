@@ -12,8 +12,9 @@ const SHAKE_DELAY = 150;
 // 失败描边闪红时长，略长于延迟加晃动总耗时，结束后回到常态描边。
 const FAILED_RIM_MS = 750;
 // 液体容器高 152（设计坐标），未连接沉到眼罩下方，连接中半满，已连接把波浪推出上沿。
-const LIQUID_HEIGHT = 152;
+const LIQUID_HEIGHT = MASK_WAVE_HEIGHT;
 const LIQUID_BODY_TOP = 15;
+const LIQUID_GRADIENT_START = LIQUID_BODY_TOP / LIQUID_HEIGHT;
 const LIQUID_OFF = 152;
 const LIQUID_BUSY = 64;
 const LIQUID_ON = -19;
@@ -34,34 +35,74 @@ const DRAW_CURVE = curves.cubicBezierCurve(0.3, 0.7, 0.2, 1);
 const ENTER_DRAW_DELAY = 400;
 const ENTER_ETCH_DELAY = 350;
 const ENTER_NOSE_DELAY = 500;
-// 波浪匀速平移，60 帧已经顺滑；不限帧时首页静止着也按 120Hz 一直重画。
+// 波浪只在连接中（液面停在眼罩中部）及注满上升的 1300ms 内运行；注满后液面已推出上沿（LIQUID_ON = -19），
+// 及时停止无限循环让 LTPO 回落，不让首页静止时被锁在 60Hz。
+const WAVE_FILL_SETTLE_MS = 1350;
 const WAVE_FRAME_RATE: ExpectedFrameRateRange = { min: 0, max: 60, expected: 60 };
 
-/** 液面波浪：每个实例只按一种速度循环，速度变化时由父组件换实例，避免改写进行中的无限动画。 */
+/** 液面与液身：单一渐变节点按完整波浪轮廓裁剪，避免半透明时波浪与液身重叠出横线；周期变化时原地启停动画不重建节点。 */
 @ComponentV2
 struct MaskWave {
   @Param duration: number = 0;
   @Param unit: number = 1;
-  @Param commands: string = '';
-  @Param color: ResourceColor = Color.Transparent;
-  @Local private looping: boolean = false;
+  @Param shape: PathShape = new PathShape({ commands: '' });
+  @Param topColor: ResourceColor = Color.Transparent;
+  @Param bottomColor: ResourceColor = Color.Transparent;
+  @Local private shiftX: number = 0;
+  private timer: number = -1;
+  private mounted: boolean = false;
+
+  aboutToAppear(): void {
+    this.mounted = true;
+    this.sync();
+  }
+
+  aboutToDisappear(): void {
+    this.mounted = false;
+    this.clearTimer();
+  }
+
+  private clearTimer(): void {
+    if (this.timer !== -1) {
+      clearTimeout(this.timer);
+      this.timer = -1;
+    }
+  }
+
+  @Monitor('duration', 'unit')
+  sync(): void {
+    this.clearTimer();
+    if (!this.mounted) {
+      return;
+    }
+    const targetDuration = this.duration;
+    const travel = -MASK_VIEW_WIDTH * this.unit;
+    // 监听回调里改的状态不进动画事务，跳出回调再启停；停止时用零时长事务彻底终止旧的无限循环。
+    this.timer = setTimeout((): void => {
+      this.timer = -1;
+      if (!this.mounted) {
+        return;
+      }
+      const ui = this.getUIContext();
+      ui.animateTo({ duration: 0 }, (): void => { this.shiftX = 0; });
+      if (targetDuration > 0) {
+        ui.animateTo({
+          duration: targetDuration, curve: Curve.Linear, iterations: -1, expectedFrameRateRange: WAVE_FRAME_RATE
+        }, (): void => { this.shiftX = travel; });
+      }
+    }, 0);
+  }
 
   build() {
-    Path()
-      .commands(this.commands)
-      .fill(this.color)
-      .strokeWidth(0)
+    Column()
       .width(MASK_WAVE_WIDTH * this.unit)
       .height(MASK_WAVE_HEIGHT * this.unit)
-      .translate({ x: this.looping ? -MASK_VIEW_WIDTH * this.unit : 0 })
-    .animation({
-      duration: this.looping ? this.duration : 0,
-      curve: Curve.Linear,
-      iterations: this.looping ? -1 : 1,
-      expectedFrameRateRange: WAVE_FRAME_RATE
-    })
-    .onAppear((): void => { this.looping = this.duration > 0; })
-    .onDisAppear((): void => { this.looping = false; })
+      .linearGradient({
+        angle: 180,
+        colors: [[this.topColor, 0], [this.topColor, LIQUID_GRADIENT_START], [this.bottomColor, 1]]
+      })
+      .clipShape(this.shape)
+      .translate({ x: this.shiftX })
   }
 }
 
@@ -75,6 +116,7 @@ export struct DashboardMask {
   @Param power: MaskPower = 'off';
   @Param stale: boolean = false;
   @Param motionEnabled: boolean = false;
+  @Param ambientActive: boolean = false;
   @Param interactive: boolean = true;
   // 连接失败递增序号：触发一次短暂红边与左右轻晃，不常驻红框。
   @Param failedTrigger: number = 0;
@@ -86,14 +128,19 @@ export struct DashboardMask {
   @Local private outlinePath: string = '';
   @Local private swooshPath: string = '';
   @Local private nosePath: string = '';
-  @Local private wavePath: string = '';
+  @Local private outlineShape: PathShape = new PathShape({ commands: '' });
+  @Local private swooshShape: PathShape = new PathShape({ commands: '' });
+  @Local private waveShape: PathShape = new PathShape({ commands: '' });
   // 一个设计单位对应的物理像素数，描边宽度跟着路径一起缩放。
   @Local private pixels: number = 1;
   @Local private drawn: boolean = true;
   @Local private shift: number = 0;
   @Local private rimAlert: boolean = false;
+  @Local private waveSettled: boolean = true;
   private mounted: boolean = false;
   private rimTimer: number = -1;
+  private waveTimer: number = -1;
+  private lastPower: MaskPower = 'off';
 
   private clearRimTimer(): void {
     if (this.rimTimer !== -1) {
@@ -102,11 +149,41 @@ export struct DashboardMask {
     }
   }
 
-  @Monitor('power')
-  onPowerChange(): void {
+  private clearWaveTimer(): void {
+    if (this.waveTimer !== -1) {
+      clearTimeout(this.waveTimer);
+      this.waveTimer = -1;
+    }
+  }
+
+  @Monitor('power', 'ambientActive', 'stale')
+  syncPowerAndWave(): void {
+    const previous = this.lastPower;
+    this.lastPower = this.power;
     if (this.power !== 'off') {
       this.clearRimTimer();
       this.rimAlert = false;
+    }
+    this.clearWaveTimer();
+    if (!this.ambientActive || this.stale || this.power === 'off') {
+      this.waveSettled = true;
+      return;
+    }
+    if (this.power === 'busy') {
+      this.waveSettled = false;
+      return;
+    }
+    // 仅在由断开/连接中升入已连接的注满过渡期间运行波浪；注满后波浪位于裁剪上沿外，停止动画释放 LTPO。
+    if (previous !== 'on') {
+      this.waveSettled = false;
+      this.waveTimer = setTimeout((): void => {
+        this.waveTimer = -1;
+        if (this.mounted && this.power === 'on') {
+          this.waveSettled = true;
+        }
+      }, WAVE_FILL_SETTLE_MS);
+    } else {
+      this.waveSettled = true;
     }
   }
 
@@ -135,12 +212,15 @@ export struct DashboardMask {
   aboutToAppear(): void {
     this.mounted = true;
     this.drawn = !this.entering;
+    this.lastPower = this.power;
+    this.waveSettled = !this.ambientActive || this.stale || this.power !== 'busy';
     this.updatePaths();
   }
 
   aboutToDisappear(): void {
     this.mounted = false;
     this.clearRimTimer();
+    this.clearWaveTimer();
   }
 
   private swooshShown(): boolean {
@@ -155,7 +235,10 @@ export struct DashboardMask {
     this.outlinePath = scalePath(MASK_OUTLINE, this.pixels);
     this.swooshPath = scalePath(MASK_SWOOSH, this.pixels);
     this.nosePath = scalePath(MASK_NOSE, this.pixels);
-    this.wavePath = scalePath(MASK_WAVE, this.pixels);
+    const scaledWave = scalePath(MASK_WAVE, this.pixels);
+    this.outlineShape = new PathShape({ commands: this.outlinePath });
+    this.swooshShape = new PathShape({ commands: this.swooshPath });
+    this.waveShape = new PathShape({ commands: scaledWave });
   }
 
   private unit(): number {
@@ -163,7 +246,7 @@ export struct DashboardMask {
   }
 
   // 与连接状态无关的配色单独缓存：连接切换时，只读这些颜色的节点（凹槽底、外沿、刻痕、液体、笔触）不重算，
-  // 其中凹槽和笔触各带一个 PathShape 裁剪，重算一次就要重建一遍裁剪路径。
+  // 其中凹槽、液体和笔触各带一个 PathShape 裁剪，重算一次就要重建一遍裁剪路径。
   @Computed
   get base(): MaskColors {
     return maskColors(this.appStyle.palette.brand, this.appStyle.isDark);
@@ -183,7 +266,7 @@ export struct DashboardMask {
   }
 
   private waveDuration(): number {
-    if (!this.motionEnabled || this.stale || this.power === 'off') {
+    if (!this.ambientActive || this.stale || this.power === 'off' || this.waveSettled) {
       return 0;
     }
     return this.power === 'busy' ? 1400 : 2400;
@@ -191,37 +274,31 @@ export struct DashboardMask {
 
   @Builder
   Wave() {
-    if (this.waveDuration() === 1400) {
-      MaskWave({ duration: 1400, unit: this.unit(), commands: this.wavePath, color: this.base.liquidTop })
-    } else if (this.waveDuration() === 2400) {
-      MaskWave({ duration: 2400, unit: this.unit(), commands: this.wavePath, color: this.base.liquidTop })
-    } else {
-      MaskWave({ duration: 0, unit: this.unit(), commands: this.wavePath, color: this.base.liquidTop })
-    }
+    MaskWave({
+      duration: this.waveDuration(),
+      unit: this.unit(),
+      shape: this.waveShape,
+      topColor: this.base.liquidTop,
+      bottomColor: this.base.liquidBottom
+    })
   }
 
   @Builder
   Liquid() {
     Stack({ alignContent: Alignment.TopStart }) {
       this.Wave()
-      Stack() {
-        // 液体中下部一团柔光，让液面有厚度
-        Column()
-          .width(this.maskWidth * 0.84)
-          .height(this.maskWidth * 0.84)
-          .radialGradient({
-            center: ['50%', '50%'],
-            radius: this.maskWidth * 0.42,
-            colors: [[this.base.liquidGlow, 0], [clearColor(this.base.liquidGlow), 0.7]]
-          })
-          .scale({ y: (LIQUID_HEIGHT - LIQUID_BODY_TOP) * this.unit() * 0.49 / (this.maskWidth * 0.42) })
-          .position({ x: this.maskWidth * 0.08,
-            y: (LIQUID_HEIGHT - LIQUID_BODY_TOP) * this.unit() * 0.75 - this.maskWidth * 0.42 })
-      }
-      .width('100%')
-      .height((LIQUID_HEIGHT - LIQUID_BODY_TOP) * this.unit())
-      .margin({ top: LIQUID_BODY_TOP * this.unit() })
-      .linearGradient({ angle: 180, colors: [[this.base.liquidTop, 0], [this.base.liquidBottom, 1]] })
+      // 液体中下部一团柔光，让液面有厚度；区域在液身下段，不触碰波浪沿。
+      Column()
+        .width(this.maskWidth * 0.84)
+        .height(this.maskWidth * 0.84)
+        .radialGradient({
+          center: ['50%', '50%'],
+          radius: this.maskWidth * 0.42,
+          colors: [[this.base.liquidGlow, 0], [clearColor(this.base.liquidGlow), 0.7]]
+        })
+        .scale({ y: (LIQUID_HEIGHT - LIQUID_BODY_TOP) * this.unit() * 0.49 / (this.maskWidth * 0.42) })
+        .position({ x: this.maskWidth * 0.08,
+          y: LIQUID_BODY_TOP * this.unit() + (LIQUID_HEIGHT - LIQUID_BODY_TOP) * this.unit() * 0.75 - this.maskWidth * 0.42 })
     }
     .width(this.maskWidth)
     .height(LIQUID_HEIGHT * this.unit())
@@ -279,7 +356,7 @@ export struct DashboardMask {
             .height(MASK_VIEW_HEIGHT * this.unit())
             .linearGradient({ angle: 90, colors: [[this.base.swooshEdge, 0], ['#FFFFFFFF', 0.4], ['#FFFFFFFF', 0.7],
               [this.base.swooshEdge, 1]] })
-            .clipShape(new PathShape({ commands: this.swooshPath }))
+            .clipShape(this.swooshShape)
         }
         .width(this.maskWidth)
         .height(MASK_VIEW_HEIGHT * this.unit())
@@ -321,6 +398,7 @@ export struct DashboardMask {
           .fillOpacity(0)
           .stroke(shade ? this.tints.cavityInk : this.tints.cavityLight)
           .strokeWidth(`${layer[0] * 2 * this.pixels}px`)
+          .strokeMiterLimit(4)
           .opacity(layer[1])
           .width(this.maskWidth)
           .height(MASK_VIEW_HEIGHT * this.unit())
@@ -352,12 +430,14 @@ export struct DashboardMask {
       .height(MASK_VIEW_HEIGHT * this.unit())
       .linearGradient({ angle: 180, colors: [[this.base.cavityTop, 0], [this.base.cavityMid, 0.55],
         [this.base.cavityBottom, 1]] })
-      .clipShape(new PathShape({ commands: this.outlinePath }))
+      .clip(true)
+      .clipShape(this.outlineShape)
       Path()
         .commands(this.outlinePath)
         .fillOpacity(0)
         .stroke(this.rimAlert ? $r('app.color.mask_rim_failed') : this.base.rim)
         .strokeWidth(`${this.pixels}px`)
+        .strokeMiterLimit(4)
         .width(this.maskWidth)
         .height(MASK_VIEW_HEIGHT * this.unit())
       // 外层只管入场透明度，内层只管换色，两段动画的时机不同。

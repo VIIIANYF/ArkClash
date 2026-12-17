@@ -126,25 +126,27 @@ export interface CoreStart {
   resumeVpn: boolean;
 }
 
-/** 只在配置存储锁内、改写 runtime.json 之前调用。 */
-async function interruptedWhileConnected(filesDir: string): Promise<boolean> {
+/** 最近一个宿主在持有连接意图时退出且没有留下停止回执：它被系统回收或崩溃，而不是被用户、系统设置或其他 VPN 正常停止。 */
+export async function hostInterrupted(filesDir: string): Promise<boolean> {
   try {
-    const previous = await readRuntime(filesDir);
-    // 用户断开会先写 stopped；扩展正常销毁会留下停止回执。两者都没有，宿主只能是被杀或崩溃。
-    return previous?.vpnIntent === 'started' && !await wasRuntimeStopped(filesDir, previous.secret);
+    const runtime = await readRuntime(filesDir);
+    return runtime?.vpnIntent === 'started' && !await wasRuntimeStopped(filesDir, runtime.secret);
   } catch (_error) {
     return false;
   }
 }
 
-/** 最近一个宿主没有留下停止回执：它被系统回收或崩溃，而不是被用户、系统设置或其他 VPN 正常停止。 */
-export async function hostInterrupted(filesDir: string): Promise<boolean> {
-  try {
+/** 宿主已退出或失联时由 UI 断开路径调用，防止磁盘残留 started 意图被误判为异常中断。 */
+export async function clearRuntimeIntent(filesDir: string): Promise<void> {
+  await withProfileStorage<void>(filesDir, async (): Promise<void> => {
     const runtime = await readRuntime(filesDir);
-    return runtime !== undefined && !await wasRuntimeStopped(filesDir, runtime.secret);
-  } catch (_error) {
-    return false;
-  }
+    if (runtime === undefined || runtime.vpnIntent === 'stopped') {
+      return;
+    }
+    runtime.vpnIntent = 'stopped';
+    runtime.vpnOperation = randomSecret();
+    await writeRuntime(filesDir, runtime);
+  });
 }
 
 export class CoreStartError extends Error {
@@ -237,7 +239,7 @@ async function performStartCore(context: common.UIAbilityContext, mode: string,
       if (!isCurrent()) {
         throw new Error('启动已取消');
       }
-      resumeVpn = await interruptedWhileConnected(filesDir);
+      resumeVpn = await hostInterrupted(filesDir);
       await takeCoreError(filesDir);
       await clearCoreStartupStage(filesDir);
       await writeRuntime(filesDir, { secret: secret, stack: 'gvisor', mode: mode, allowLan: allowLan,

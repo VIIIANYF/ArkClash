@@ -2,7 +2,9 @@ import { AppearanceState, appAppearance } from '../../components/AppearanceState
 import { LeafBadge } from '../../components/LeafBadge';
 import { PressRipple, PressRippleState, rippleAllowed } from '../../components/PressRipple';
 import { nameMonogram } from '../../components/NameMonogram';
-import { displayNodeText, nodeRegionCode, splitNodeTag } from '../../components/NodeRegion';
+import {
+  displayNodeText, EMPTY_NODE_PARTS, NodeNameParts, nodeRegionCode, splitNodeTag
+} from '../../components/NodeRegion';
 import { NodeTagChip } from '../../components/NodeTagChip';
 
 // 延迟分档与代理页保持一致：150ms 以内绿、300ms 以内黄、其余及超时/失败红。
@@ -50,6 +52,11 @@ export struct DashboardGroupRow {
     this.press.reset();
   }
 
+  @Computed
+  get nodeParts(): NodeNameParts {
+    return this.item.node !== '' ? splitNodeTag(this.item.node) : EMPTY_NODE_PARTS;
+  }
+
   private leafCode(): string {
     const region = nodeRegionCode(this.item.node);
     return region !== '' ? region : nameMonogram(this.item.name);
@@ -95,9 +102,9 @@ export struct DashboardGroupRow {
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .wordBreak(WordBreak.BREAK_ALL)
-          // 节点名前缀的倍率提成小标签，名字只留线路和地区。
+          // 节点名里的倍率/标签提成小标签，名字只留线路和地区。
           Row({ space: 6 }) {
-            Text(this.item.node !== '' ? displayNodeText(splitNodeTag(this.item.node).name) : '—')
+            Text(this.item.node !== '' ? displayNodeText(this.nodeParts.name) : '—')
               .fontFamily(this.appStyle.fontFamily)
               .fontSize(12.5)
               .lineHeight(16)
@@ -107,12 +114,13 @@ export struct DashboardGroupRow {
               .textOverflow({ overflow: TextOverflow.Ellipsis })
               .wordBreak(WordBreak.BREAK_ALL)
               .flexShrink(1)
-            if (this.item.node !== '' && splitNodeTag(this.item.node).tag !== '') {
-              NodeTagChip({ tag: splitNodeTag(this.item.node).tag, multiplier: splitNodeTag(this.item.node).multiplier })
+            if (this.nodeParts.tag !== '') {
+              NodeTagChip({ tag: this.nodeParts.tag, multiplier: this.nodeParts.multiplier })
             }
           }
           .width('100%')
           .height(16)
+          .alignItems(VerticalAlign.Center)
         }
         .alignItems(HorizontalAlign.Start)
         .layoutWeight(1)

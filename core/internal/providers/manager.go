@@ -40,19 +40,27 @@ type Identity struct {
 }
 
 type Item struct {
-	Kind            string `json:"kind"`
-	Name            string `json:"name"`
-	VehicleType     string `json:"vehicleType"`
-	Count           int    `json:"count"`
-	UpdatedAt       int64  `json:"updatedAt"`
-	IntervalSeconds int64  `json:"intervalSeconds,omitempty"`
-	Behavior        string `json:"behavior,omitempty"`
-	Format          string `json:"format,omitempty"`
-	Updatable       bool   `json:"updatable"`
-	Replaceable     bool   `json:"replaceable"`
-	Phase           string `json:"phase"`
-	Outcome         string `json:"outcome"`
-	Error           string `json:"error"`
+	Kind             string            `json:"kind"`
+	Name             string            `json:"name"`
+	VehicleType      string            `json:"vehicleType"`
+	Count            int               `json:"count"`
+	UpdatedAt        int64             `json:"updatedAt"`
+	IntervalSeconds  int64             `json:"intervalSeconds,omitempty"`
+	SubscriptionInfo *SubscriptionInfo `json:"subscriptionInfo,omitempty"`
+	Behavior         string            `json:"behavior,omitempty"`
+	Format           string            `json:"format,omitempty"`
+	Updatable        bool              `json:"updatable"`
+	Replaceable      bool              `json:"replaceable"`
+	Phase            string            `json:"phase"`
+	Outcome          string            `json:"outcome"`
+	Error            string            `json:"error"`
+}
+
+type SubscriptionInfo struct {
+	Upload   int64 `json:"upload"`
+	Download int64 `json:"download"`
+	Total    int64 `json:"total"`
+	Expire   int64 `json:"expire"` // Unix 秒，0 表示未提供。
 }
 
 type Snapshot struct {
@@ -100,6 +108,10 @@ type intervalProvider interface {
 	ArkClashInterval() time.Duration
 }
 
+type subscriptionInfoProvider interface {
+	ArkClashSubscriptionInfo() *provider.SubscriptionInfo
+}
+
 type ruleFormatProvider interface {
 	ArkClashFormat() P.RuleFormat
 }
@@ -112,6 +124,7 @@ type manager struct {
 	profile        string
 	homeDir        string
 	revision       uint64
+	published      uint64 // 由 hub.events.mu 保护。
 	closed         bool
 	proxyProviders map[string]P.ProxyProvider
 	ruleProviders  map[string]P.RuleProvider
@@ -145,11 +158,14 @@ func providerKey(kind, name string) string {
 	return kind + "\x00" + name
 }
 
-func (hub *eventHub) publish(snapshot *Snapshot) {
-	if snapshot == nil {
+func (m *manager) publish(snapshot *Snapshot) {
+	hub := &m.hub.events
+	hub.mu.Lock()
+	defer hub.mu.Unlock()
+	if m.hub.active.Load() != m || snapshot.Revision <= m.published {
 		return
 	}
-	hub.mu.Lock()
+	m.published = snapshot.Revision
 	for ch := range hub.subscribers {
 		select {
 		case ch <- snapshot:
@@ -164,7 +180,6 @@ func (hub *eventHub) publish(snapshot *Snapshot) {
 			}
 		}
 	}
-	hub.mu.Unlock()
 }
 
 func (hub *eventHub) closeAll() {
@@ -257,7 +272,7 @@ func (h *Hub) Reset(id Identity, cfg *config.Config) {
 	m.mu.Lock()
 	snap := m.rebuildSnapshotLocked()
 	m.mu.Unlock()
-	h.events.publish(snap)
+	m.publish(snap)
 }
 
 // Close 停止当前管理器并关闭全部事件订阅；返回的等待函数供调用方在释放外层锁后调用。
@@ -283,15 +298,14 @@ func (m *manager) startWatch() {
 		default:
 		}
 	}
+	notifyProxy := func(item P.ProxyProvider) {
+		if m.hub.active.Load() == m && item != nil && m.proxyProviders[item.Name()] == item {
+			notify()
+		}
+	}
 	m.subscriptions = []io.Closer{
-		provider.ProxyUpdateCallback().Register(func(item P.ProxyProvider) {
-			if m.hub.active.Load() != m || item == nil {
-				return
-			}
-			if _, ok := m.proxyProviders[item.Name()]; ok {
-				notify()
-			}
-		}),
+		provider.ProxyUpdateCallback().Register(notifyProxy),
+		provider.ArkClashSubscriptionInfoUpdateCallback().Register(notifyProxy),
 		tunnel.Tunnel.RuleUpdateCallback().Register(func(item P.RuleProvider) {
 			if m.hub.active.Load() != m || item == nil {
 				return
@@ -317,7 +331,7 @@ func (m *manager) startWatch() {
 			}
 			snap := m.rebuildSnapshotLocked()
 			m.mu.Unlock()
-			m.hub.events.publish(snap)
+			m.publish(snap)
 		}
 	}()
 }
@@ -368,6 +382,27 @@ func intervalSeconds(item any) int64 {
 	return 0
 }
 
+func subscriptionInfo(item P.ProxyProvider) *SubscriptionInfo {
+	source, ok := item.(subscriptionInfoProvider)
+	if !ok || item.VehicleType() != P.HTTP {
+		return nil
+	}
+	info := source.ArkClashSubscriptionInfo()
+	if info == nil {
+		return nil
+	}
+	result := SubscriptionInfo{
+		Upload:   max(0, info.Upload),
+		Download: max(0, info.Download),
+		Total:    max(0, info.Total),
+		Expire:   max(0, info.Expire),
+	}
+	if result == (SubscriptionInfo{}) {
+		return nil
+	}
+	return &result
+}
+
 func (m *manager) rebuildSnapshotLocked() *Snapshot {
 	m.revision++
 	items := make([]Item, 0, len(m.proxyProviders)+len(m.ruleProviders))
@@ -383,17 +418,18 @@ func (m *manager) rebuildSnapshotLocked() *Snapshot {
 			outcome = "none"
 		}
 		items = append(items, Item{
-			Kind:            "proxy",
-			Name:            name,
-			VehicleType:     vehicleString(vt),
-			Count:           item.Count(),
-			UpdatedAt:       updatedMillis(item),
-			IntervalSeconds: intervalSeconds(item),
-			Updatable:       vt == P.HTTP,
-			Replaceable:     vt == P.HTTP || vt == P.File,
-			Phase:           phase,
-			Outcome:         outcome,
-			Error:           state.errCode,
+			Kind:             "proxy",
+			Name:             name,
+			VehicleType:      vehicleString(vt),
+			Count:            item.Count(),
+			UpdatedAt:        updatedMillis(item),
+			IntervalSeconds:  intervalSeconds(item),
+			SubscriptionInfo: subscriptionInfo(item),
+			Updatable:        vt == P.HTTP,
+			Replaceable:      vt == P.HTTP || vt == P.File,
+			Phase:            phase,
+			Outcome:          outcome,
+			Error:            state.errCode,
 		})
 	}
 	for name, item := range m.ruleProviders {

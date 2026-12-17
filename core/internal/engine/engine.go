@@ -6,8 +6,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"net"
-	"strconv"
 	"sync"
 	"sync/atomic"
 
@@ -111,6 +109,8 @@ type Engine struct {
 
 	// 2. 平台与入口资源
 	desiredInbound    inboundSettings
+	activeDNSListen   string
+	skippedMixedPort  int
 	cleanupFailure    error
 	tun               TunHandle
 	tunIPv6           bool
@@ -142,6 +142,8 @@ type Engine struct {
 	usage           *usage.Recorder
 	geo             atomic.Pointer[geo.Manager]
 	routes          atomic.Pointer[runtimeRouteWatch]
+	proxyHealth     *proxyHealthWatch
+	proxyHealthSeq  uint64
 	ruleSetMutation chan struct{}
 	delaySlots      chan struct{}
 	backupDAVBusy   atomic.Bool
@@ -151,12 +153,15 @@ type Engine struct {
 }
 
 func defaultTunFactory(options LC.Tun) (TunHandle, error) {
-	l, err := sing_tun.New(options, tunnel.Tunnel)
+	watch := &watchedTun{fd: options.FileDescriptor}
+	watch.progress.writeFault = make(chan struct{}, 1)
+	l, err := sing_tun.NewWithTunWrapper(options, tunnel.Tunnel, watch.wrap)
 	if err != nil {
 		// 显式返回无类型 nil，避免 (*sing_tun.Listener)(nil) 落入 tun != nil 判断。
 		return nil, err
 	}
-	return l, nil
+	watch.TunHandle = l
+	return watch, nil
 }
 
 func New() *Engine {
@@ -192,11 +197,13 @@ func (e *Engine) SetPanelAddr(addr string) {
 	e.panelAddr = addr
 }
 
-func (e *Engine) panelAddressLocked() string {
-	if e.panelAddr != "" {
-		return e.panelAddr
+// panelTargetLocked 按常规设置和配置基线决定外部控制器的监听；SetPanelAddr 只替换默认地址，不替换配置里读到的地址。
+func (e *Engine) panelTargetLocked(s corecfg.GeneralSettings, baseline corecfg.GeneralBaseline) corecfg.PanelEndpoint {
+	target := baseline.Panel(s)
+	if target.Address != "" && !target.AddressFromProfile && e.panelAddr != "" {
+		target.Address = e.panelAddr
 	}
-	return net.JoinHostPort("127.0.0.1", strconv.Itoa(corecfg.PanelPort))
+	return target
 }
 
 // SetUnlockCheck 注册每次 withState 解锁前的不变量校验钩子，仅用于宿主测试。
@@ -326,6 +333,7 @@ type reloadPlan struct {
 	Cfg                  *config.Config
 	Inbound              inboundSettings
 	AllowInboundRollback bool
+	RequireMixedPort     bool
 }
 
 // CommitReload 按固定 8 步顺序执行配置热切换，显式返回 applied 标记是否已应用新配置。
@@ -336,7 +344,7 @@ func (tx *stateTx) CommitReload(plan reloadPlan) (bool, error) {
 	e.providers.Invalidate()
 	attached := e.tun != nil
 	// 始终先屏蔽，避免 executor 接管平台 TUN，也避免失败时暴露部分入口。
-	if err := closeBusinessInbounds(); err != nil {
+	if err := e.closeBusinessInboundsLocked(); err != nil {
 		e.cleanupFailure = errors.Join(e.cleanupFailure, err, e.stopTunLocked())
 		resolver.ResetConnection()
 		e.publishRuntimeLocked()
@@ -361,14 +369,16 @@ func (tx *stateTx) CommitReload(plan reloadPlan) (bool, error) {
 	log.Infoln("[ArkClash] reloaded profile %s", plan.Next.Profile)
 	var inboundErr error
 	if attached {
-		inboundErr = e.restoreBusinessInboundsLocked()
+		inboundErr = e.restoreBusinessInboundsLocked(plan.RequireMixedPort)
 		if inboundErr != nil && plan.AllowInboundRollback {
 			return true, inboundErr
 		}
 		if inboundErr != nil {
-			e.cleanupFailure = errors.Join(e.cleanupFailure, closeBusinessInbounds(), e.stopTunLocked())
+			e.cleanupFailure = errors.Join(e.cleanupFailure, e.closeBusinessInboundsLocked(), e.stopTunLocked())
 		}
 	}
+	// 新配置可能改了 external-controller 或 secret，按它重绑外部控制器。
+	e.refreshPanelLocked()
 	e.publishRuntimeLocked()
 	ctrl.Emit(reloadedEvent{Type: "reloaded", Profile: plan.Next.Profile})
 	return true, errors.Join(inboundErr, e.cleanupFailure)
@@ -389,7 +399,7 @@ func (tx *stateTx) RollbackReload(previous corecfg.StartOptions, fallbackInbound
 		})
 	}
 	if parseErr != nil {
-		e.cleanupFailure = errors.Join(e.cleanupFailure, closeBusinessInbounds(), e.stopTunLocked(), parseErr)
+		e.cleanupFailure = errors.Join(e.cleanupFailure, e.closeBusinessInboundsLocked(), e.stopTunLocked(), parseErr)
 		e.setCurrentLocked(previous)
 		return parseErr
 	}

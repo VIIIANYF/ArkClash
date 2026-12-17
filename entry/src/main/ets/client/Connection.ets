@@ -6,8 +6,8 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { OutboundMode, RuntimeStatus, setAllowLan, setMode } from './Controller';
 import { ControllerSocket } from './ControllerSocket';
 import {
-  CoreHostState, connectVpn, disconnectVpn, hostInterrupted, readCoreHostStatus, startCore, stopCore,
-  updateRuntimeOptions
+  CoreHostState, clearRuntimeIntent, connectVpn, disconnectVpn, hostInterrupted, readCoreHostStatus, startCore,
+  stopCore, updateRuntimeOptions
 } from './CoreClient';
 import { backgroundKeep } from './BackgroundKeep';
 import { trustedWifiState } from './TrustedWifi';
@@ -58,8 +58,12 @@ export class Connection {
   @Trace intent: 'started' | 'stopped' = 'stopped';
   @Trace forward: 'stopped' | 'preparing' | 'running' | 'paused' | 'failed' = 'stopped';
   @Trace panelOpen: boolean = false;
+  @Trace panelAddress: string = '';
+  @Trace panelAddressFromProfile: boolean = false;
+  @Trace panelSecretFromProfile: boolean = false;
   @Trace sessionMode: 'tun' | 'proxyOnly' = 'tun';
   @Trace listenersOpen: boolean = false;
+  @Trace skippedMixedPort: number = 0;
   @Trace tunAttached: boolean = false;
   @Trace vpnCreated: boolean = false;
   @Trace coreReady: boolean = false;
@@ -393,11 +397,18 @@ export class Connection {
       if (generation !== this.coreGeneration || (automatic && !this.foreground)) {
         return;
       }
+      const wantResume = this.wantConnected;
       const start = await startCore(context, this.userMode(), this.allowLan,
         (): boolean => generation === this.coreGeneration && (!automatic || this.foreground), !automatic);
       if (generation === this.coreGeneration) {
+        // 冷启动打开应用时 wantConnected 为 false，自动连接只认 autoConnect 偏好；
+        // 仅当前存活 UI 会话内本就处于连接态、后台扩展被回收时才恢复。
+        const shouldResume = !this.recovering && wantResume && this.wantConnected && start.resumeVpn;
         this.applyStatus(start.status, true);
-        this.resumeVpn = start.resumeVpn;
+        this.resumeVpn = shouldResume;
+        if (shouldResume) {
+          this.setWantConnected(true);
+        }
       }
     } catch (error) {
       if (generation === this.coreGeneration) {
@@ -418,6 +429,7 @@ export class Connection {
   }
   async connect(context: common.UIAbilityContext, silent: boolean = false): Promise<void> {
     this.autoConnectPending = false;
+    this.resumeVpn = false;
     if (this.busy || this.connected) {
       return;
     }
@@ -508,6 +520,7 @@ export class Connection {
 
   async disconnect(context: common.UIAbilityContext): Promise<void> {
     this.autoConnectPending = false;
+    this.resumeVpn = false;
     if (this.state === ConnectionState.Disconnecting) {
       throw new Error('代理正在停止，请稍后重试');
     }
@@ -523,6 +536,9 @@ export class Connection {
     try {
       await this.readyPending?.catch((): void => {});
       const host = await readCoreHostStatus(context);
+      if (generation !== this.generation) {
+        return;
+      }
       if (host.state === 'running' && host.status !== undefined) {
         try {
           const status = await disconnectVpn(context, host.status,
@@ -544,11 +560,15 @@ export class Connection {
           hilog.warn(0x0A11, 'ArkClashBench', 'vpn_disconnect_escalate_stop %{public}s', message);
           logEvent('warning', 'disconnect_escalate_stop', { msg: message });
           ++this.coreGeneration;
+          await clearRuntimeIntent(context.filesDir).catch((): void => {});
           await stopCore(context);
         }
       } else if (host.state === 'unknown') {
         ++this.coreGeneration;
+        await clearRuntimeIntent(context.filesDir).catch((): void => {});
         await stopCore(context);
+      } else {
+        await clearRuntimeIntent(context.filesDir).catch((): void => {});
       }
     } catch (error) {
       failure = error as Error;
@@ -616,6 +636,15 @@ export class Connection {
       if (host.state === 'running' && host.status !== undefined) {
         this.applyStatus(host.status);
       } else {
+        if (this.wantConnected) {
+          const interrupted = await hostInterrupted(context.filesDir);
+          if (generation !== this.generation || this.busy) {
+            throw new Error('代理状态已变化，请重试');
+          }
+          if (!interrupted) {
+            this.setWantConnected(false);
+          }
+        }
         this.applyStopped();
       }
       return this.hostState === 'running';
@@ -680,6 +709,7 @@ export class Connection {
     this.configRevision = 0;
     this.activeCoreProfile = '';
     this.listenersOpen = false;
+    this.skippedMixedPort = 0;
     this.tunAttached = false;
     this.vpnCreated = false;
     this.error = '';
@@ -719,7 +749,11 @@ export class Connection {
     }
     this.sessionMode = status.sessionMode;
     this.panelOpen = status.panelOpen === true;
+    this.panelAddress = status.panelAddress ?? '';
+    this.panelAddressFromProfile = status.panelAddressFromProfile === true;
+    this.panelSecretFromProfile = status.panelSecretFromProfile === true;
     this.listenersOpen = status.listenersOpen;
+    this.skippedMixedPort = status.skippedMixedPort ?? 0;
     this.tunAttached = status.tunAttached;
     this.connectedAt = status.startedAt;
     if (status.mode === 'rule' || status.mode === 'global' || status.mode === 'direct') {

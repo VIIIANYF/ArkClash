@@ -56,7 +56,7 @@ func (tx *stateTx) CommitSettingsFile(next corecfg.StartOptions, path string, va
 		if err != nil {
 			return corecfg.ErrSettingsInvalid
 		}
-		if e.tun != nil && !e.dnsListenerAvailableLocked(nextInbound.dnsListen, nextInbound.dnsMark) {
+		if e.tun != nil && nextInbound.dnsListenExplicit && !e.dnsListenerAvailableLocked(nextInbound.dnsListen, nextInbound.dnsMark) {
 			return corecfg.ErrSettingsListen
 		}
 	}
@@ -110,7 +110,10 @@ func parseProfileSettingsConfig(options *corecfg.StartOptions, inbounds *inbound
 }
 
 func (e *Engine) dnsListenerAvailableLocked(address string, mark int) bool {
-	if address == "" || address == e.desiredInbound.dnsListen {
+	if address == "" {
+		return true
+	}
+	if tcp, udp := dns.ArkClashServerSnapshot(); tcp != "" && udp != "" && address == e.activeDNSListen {
 		return true
 	}
 	lc := inbound.NewListenConfig()
@@ -456,7 +459,7 @@ func (e *Engine) ApplyProfileScript(ctx context.Context, request corecfg.ScriptA
 			}
 			return corecfg.ErrScriptConfig
 		}
-		if e.tun != nil && !e.dnsListenerAvailableLocked(inbounds.dnsListen, inbounds.dnsMark) {
+		if e.tun != nil && inbounds.dnsListenExplicit && !e.dnsListenerAvailableLocked(inbounds.dnsListen, inbounds.dnsMark) {
 			return corecfg.ErrScriptConfig
 		}
 		if _, err := tx.CommitReload(reloadPlan{Next: next, Cfg: cfg, Inbound: inbounds}); err != nil {
@@ -545,8 +548,11 @@ func (e *Engine) applyLiveDNSLocked(c *config.DNS, generalIPv6 bool, target inbo
 		resolver.ProxyServerHostResolver = nil
 		resolver.DirectHostResolver = nil
 		e.updateDNSRuleCacheResolverLocked(nil)
-		if e.tun != nil && target.dnsListen != "" {
+		if e.tun != nil && target.dnsListen != "" && e.activeDNSListen != "" {
 			dns.ReCreateServer("", nil, nil)
+			if tcp, udp := dns.ArkClashServerSnapshot(); tcp == "" && udp == "" {
+				e.activeDNSListen = ""
+			}
 		}
 		return
 	}
@@ -608,10 +614,10 @@ func (e *Engine) applyLiveDNSLocked(c *config.DNS, generalIPv6 bool, target inbo
 		resolver.DirectHostResolver = r.Resolver
 	}
 
-	if e.tun != nil && target.dnsListen != "" {
+	if e.tun != nil && target.dnsListen != "" && e.activeDNSListen != "" {
 		lc := inbound.NewListenConfig()
 		lc.SetRouteMark(target.dnsMark)
-		dns.ReCreateServer(target.dnsListen, lc, s)
+		dns.ReCreateServer(e.activeDNSListen, lc, s)
 	}
 }
 
@@ -623,10 +629,10 @@ func (e *Engine) restoreDNSRuntimeLocked(snap dnsRuntimeSnapshot, target inbound
 	resolver.ProxyServerHostResolver = snap.proxyHostResolver
 	resolver.DirectHostResolver = snap.directHostResolver
 	e.updateDNSRuleCacheResolverLocked(snap.defaultResolver)
-	if e.tun != nil && target.dnsListen != "" {
+	if e.tun != nil && target.dnsListen != "" && e.activeDNSListen != "" {
 		lc := inbound.NewListenConfig()
 		lc.SetRouteMark(target.dnsMark)
-		dns.ReCreateServer(target.dnsListen, lc, snap.defaultService)
+		dns.ReCreateServer(e.activeDNSListen, lc, snap.defaultService)
 	}
 }
 
@@ -740,7 +746,7 @@ func (e *Engine) UpdateGeneralSettings(request corecfg.SettingsRequest[corecfg.G
 				}
 			}
 		}
-		if err := e.preflightGeneralPortsLocked(targetInbound, s.ControllerSecret != ""); err != nil {
+		if err := e.preflightGeneralPortsLocked(targetInbound, e.panelTargetLocked(s, baseline).Port()); err != nil {
 			return err
 		}
 		path := corecfg.GeneralSettingsPath(old.HomeDir)
@@ -749,7 +755,7 @@ func (e *Engine) UpdateGeneralSettings(request corecfg.SettingsRequest[corecfg.G
 			return corecfg.ErrGeneralIO
 		}
 		defer os.Remove(staged)
-		if err := e.setPanelControllerLocked(s.ControllerSecret); err != nil {
+		if err := e.applyPanelLocked(e.panelTargetLocked(s, baseline)); err != nil {
 			e.publishRuntimeLocked()
 			return corecfg.ErrGeneralPanel
 		}
@@ -771,6 +777,7 @@ func (e *Engine) UpdateGeneralSettings(request corecfg.SettingsRequest[corecfg.G
 				Cfg:                  cfg,
 				Inbound:              targetInbound,
 				AllowInboundRollback: true,
+				RequireMixedPort:     targetInbound.inbound.MixedPort != previousInbound.inbound.MixedPort,
 			})
 		} else {
 			err = e.applyGeneralListenersLocked(targetInbound, s.Authentication)
@@ -801,6 +808,9 @@ func (e *Engine) UpdateGeneralSettings(request corecfg.SettingsRequest[corecfg.G
 		}
 		if err == nil {
 			if os.Rename(staged, path) == nil {
+				if !rebuild && targetInbound.inbound.MixedPort != e.skippedMixedPort {
+					e.skippedMixedPort = 0
+				}
 				if nextDNS != nil {
 					if oldDNS.defaultResolver != nil {
 						oldDNS.defaultResolver.ResetConnection()
@@ -838,10 +848,10 @@ func (e *Engine) UpdateGeneralSettings(request corecfg.SettingsRequest[corecfg.G
 			authStore.Default.SetAuthenticator(oldAuth)
 			inbound.SetSkipAuthPrefixes(previousInbound.inbound.SkipAuthPrefixes)
 			if rollbackErr := e.applyGeneralListenersLocked(previousInbound, nil); rollbackErr != nil {
-				e.cleanupFailure = errors.Join(e.cleanupFailure, closeBusinessInbounds(), e.stopTunLocked(), rollbackErr)
+				e.cleanupFailure = errors.Join(e.cleanupFailure, e.closeBusinessInboundsLocked(), e.stopTunLocked(), rollbackErr)
 			}
 		}
-		if e.setPanelControllerLocked(old.General.ControllerSecret) != nil {
+		if e.applyPanelLocked(e.panelTargetLocked(old.General, baseline)) != nil {
 			err = corecfg.ErrGeneralApply
 		}
 		e.setCurrentLocked(old)
@@ -854,7 +864,7 @@ func portsFromInbound(b config.Inbound) corecfg.GeneralPorts {
 	return corecfg.GeneralPorts{Mixed: b.MixedPort, HTTP: b.Port, SOCKS: b.SocksPort, Redir: b.RedirPort, TProxy: b.TProxyPort}
 }
 
-func (e *Engine) preflightGeneralPortsLocked(target inboundSettings, panel bool) error {
+func (e *Engine) preflightGeneralPortsLocked(target inboundSettings, panelPort int) error {
 	b := target.inbound
 	ports := portsFromInbound(b).Values()
 	address := "127.0.0.1"
@@ -868,10 +878,11 @@ func (e *Engine) preflightGeneralPortsLocked(target inboundSettings, panel bool)
 		if port == 0 {
 			continue
 		}
-		if port == 19090 || panel && port == corecfg.PanelPort {
+		if port == 19090 || panelPort != 0 && port == panelPort {
 			return corecfg.ErrGeneralPort
 		}
-		if e.tun == nil || port == active.Port || port == active.SocksPort || port == active.RedirPort ||
+		if (i == 0 && port == e.skippedMixedPort) || e.tun == nil ||
+			port == active.Port || port == active.SocksPort || port == active.RedirPort ||
 			port == active.TProxyPort || port == active.MixedPort {
 			continue
 		}
@@ -908,23 +919,36 @@ func (e *Engine) applyGeneralListenersLocked(target inboundSettings, a *corecfg.
 		return nil
 	}
 	old := listener.GetPorts()
-	prior := corecfg.GeneralPorts{Mixed: old.MixedPort, HTTP: old.Port, SOCKS: old.SocksPort, Redir: old.RedirPort, TProxy: old.TProxyPort}.Values()
-	next := portsFromInbound(target.inbound).Values()
+	want := portsFromInbound(target.inbound)
+	want.Mixed = e.effectiveMixedPort(want.Mixed)
+	next := want.Values()
+	prior := [...]int{old.Port, old.SocksPort, old.RedirPort, old.TProxyPort}
 	rebind := [...]func(int, C.Tunnel){
-		listener.ReCreateMixed, listener.ReCreateHTTP, listener.ReCreateSocks, listener.ReCreateRedir, listener.ReCreateTProxy,
+		listener.ReCreateHTTP, listener.ReCreateSocks, listener.ReCreateRedir, listener.ReCreateTProxy,
 	}
-	for i, bind := range rebind {
-		if prior[i] != next[i] && prior[i] != 0 {
-			bind(0, tunnel.Tunnel)
+	mixedChanged := old.MixedPort != want.Mixed
+	if mixedChanged && old.MixedPort != 0 {
+		if _, err := listener.ArkClashReCreateMixed(0, tunnel.Tunnel); err != nil {
+			return err
 		}
 	}
-	for i, bind := range rebind {
-		if prior[i] != next[i] && next[i] != 0 {
-			bind(next[i], tunnel.Tunnel)
+	for index, port := range next[1:] {
+		if prior[index] != port && prior[index] != 0 {
+			rebind[index](0, tunnel.Tunnel)
+		}
+	}
+	if mixedChanged && want.Mixed != 0 {
+		if bindErr, cleanupErr := listener.ArkClashReCreateMixed(want.Mixed, tunnel.Tunnel); bindErr != nil || cleanupErr != nil {
+			return errors.Join(bindErr, cleanupErr)
+		}
+	}
+	for index, port := range next[1:] {
+		if prior[index] != port && port != 0 {
+			rebind[index](port, tunnel.Tunnel)
 		}
 	}
 	active := listener.GetPorts()
-	if (corecfg.GeneralPorts{Mixed: active.MixedPort, HTTP: active.Port, SOCKS: active.SocksPort, Redir: active.RedirPort, TProxy: active.TProxyPort}) != portsFromInbound(target.inbound) {
+	if (corecfg.GeneralPorts{Mixed: active.MixedPort, HTTP: active.Port, SOCKS: active.SocksPort, Redir: active.RedirPort, TProxy: active.TProxyPort}) != want {
 		return corecfg.ErrGeneralPort
 	}
 	return nil

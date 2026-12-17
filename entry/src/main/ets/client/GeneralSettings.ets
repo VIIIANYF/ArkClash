@@ -1,7 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
 import {
-  checkedGeneralSettings, defaultGeneralSettings, GeneralSettings, GENERAL_SETTINGS_FILE
+  checkedGeneralSettings, compactGeneralCoreOverrides, defaultGeneralSettings, GeneralSettings, GENERAL_SETTINGS_FILE
 } from '../shared/GeneralSettings';
 import { newId } from '../shared/profiles/Store';
 import { ProfileSettingsFile, readProfileSettings, saveProfileSettings } from './ProfileSettingsFile';
@@ -13,6 +13,27 @@ const generalFile: ProfileSettingsFile<GeneralSettings> = {
   defaults: defaultGeneralSettings,
   checked: checkedGeneralSettings
 };
+
+export function cloneGeneralSettings(saved: GeneralSettings): GeneralSettings {
+  return {
+    revision: saved.revision,
+    ports: saved.ports,
+    authentication: saved.authentication,
+    controllerSecret: saved.controllerSecret,
+    controllerFromProfile: saved.controllerFromProfile,
+    userAgent: saved.userAgent,
+    userAgents: saved.userAgents?.slice(),
+    appendSystemDns: saved.appendSystemDns,
+    hosts: saved.hosts,
+    delayTimeout: saved.delayTimeout,
+    closeConnections: saved.closeConnections,
+    logLevel: saved.logLevel,
+    captureLogs: saved.captureLogs,
+    notifyProxyDown: saved.notifyProxyDown,
+    redactLogs: saved.redactLogs,
+    coreOverrides: compactGeneralCoreOverrides(saved.coreOverrides)
+  };
+}
 
 @ObservedV2
 export class GeneralSettingsState {

@@ -2,11 +2,9 @@ package config
 
 import (
 	"errors"
-	"net"
 	"net/netip"
 	"net/url"
 	"os"
-	"strconv"
 	"strings"
 
 	"github.com/VOD-Studio/ArkClash/core/internal/backup"
@@ -167,9 +165,7 @@ func (s DNSOverrideSettings) Validate() error {
 		return ErrDNSInvalid
 	}
 	if e.Listen != nil && *e.Listen != "" {
-		_, port, err := net.SplitHostPort(*e.Listen)
-		value, parseErr := strconv.ParseUint(port, 10, 16)
-		if err != nil || parseErr != nil || value == 0 || len(*e.Listen) > 320 {
+		if len(*e.Listen) > 320 || !validUnprivilegedListen(*e.Listen) {
 			return ErrDNSInvalid
 		}
 	}

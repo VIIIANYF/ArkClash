@@ -1,24 +1,24 @@
 import { AppearanceState, appAppearance } from './AppearanceState';
 
-/** 节点名前缀标签（如「【1.5x】」里的 1.5x）：倍率大于 1 偏暖，小于 1 偏绿，其余是中性底。 */
+/** 节点倍率或前缀标签：倍率大于 1 偏暖，小于 1（含 0x）偏绿，其余（1x 或非倍率）是中性底。 */
 @ComponentV2
 export struct NodeTagChip {
   @Local private appStyle: AppearanceState = appAppearance;
   @Param @Require tag: string;
-  // 标签是倍率时的数值；不是倍率传 0。
-  @Param multiplier: number = 0;
+  // 标签是倍率时的数值（含 0x 的 0）；非倍率传 -1。
+  @Param multiplier: number = -1;
   // 上下内边距，节点行 2，抽屉和代理组行 1。
   @Param vertical: number = 1;
 
   private tagInk(): ResourceColor {
     if (this.multiplier > 1) { return this.appStyle.isDark ? '#FFB566' : '#B4630A'; }
-    if (this.multiplier > 0 && this.multiplier < 1) { return this.appStyle.isDark ? '#5FD79A' : '#12804A'; }
+    if (this.multiplier >= 0 && this.multiplier < 1) { return this.appStyle.isDark ? '#5FD79A' : '#12804A'; }
     return $r('sys.color.font_secondary');
   }
 
   private tagFill(): ResourceColor {
     if (this.multiplier > 1) { return this.appStyle.isDark ? '#2EFFAA3C' : '#26FF9E28'; }
-    if (this.multiplier > 0 && this.multiplier < 1) { return this.appStyle.isDark ? '#293CC882' : '#1F12A150'; }
+    if (this.multiplier >= 0 && this.multiplier < 1) { return this.appStyle.isDark ? '#293CC882' : '#1F12A150'; }
     return this.appStyle.palette.track;
   }
 

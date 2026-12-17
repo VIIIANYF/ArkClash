@@ -1,6 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
-import { GeneralSettingsState, generalSettingsState } from '../../client/GeneralSettings';
+import { cloneGeneralSettings, GeneralSettingsState, generalSettingsState } from '../../client/GeneralSettings';
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
 import { CapsuleSeg, CapsuleSegOption } from '../../components/CapsuleSeg';
 import { DestinationTitle } from '../../components/DestinationTitle';
@@ -49,34 +49,6 @@ const TEST_URL_PRESETS: SpeedTestUrlPreset[] = [
 ];
 
 type SpeedSheetKind = 'none' | 'testUrl' | 'userAgent';
-
-function cloneGeneralForSpeed(source: GeneralSettings): GeneralSettings {
-  let overrides: GeneralCoreOverrides | undefined = undefined;
-  if (source.coreOverrides !== undefined) {
-    overrides = {};
-    if (source.coreOverrides.testUrl !== undefined) { overrides.testUrl = source.coreOverrides.testUrl; }
-    if (source.coreOverrides.unifiedDelay !== undefined) { overrides.unifiedDelay = source.coreOverrides.unifiedDelay; }
-    if (source.coreOverrides.tcpConcurrent !== undefined) { overrides.tcpConcurrent = source.coreOverrides.tcpConcurrent; }
-    if (source.coreOverrides.ipv6 !== undefined) { overrides.ipv6 = source.coreOverrides.ipv6; }
-    if (source.coreOverrides.geodataLoader !== undefined) { overrides.geodataLoader = source.coreOverrides.geodataLoader; }
-  }
-  return {
-    revision: source.revision,
-    ports: source.ports,
-    authentication: source.authentication,
-    controllerSecret: source.controllerSecret,
-    userAgent: source.userAgent,
-    userAgents: source.userAgents !== undefined ? source.userAgents.slice() : undefined,
-    appendSystemDns: source.appendSystemDns,
-    hosts: source.hosts,
-    delayTimeout: source.delayTimeout,
-    closeConnections: source.closeConnections,
-    logLevel: source.logLevel,
-    captureLogs: source.captureLogs,
-    redactLogs: source.redactLogs,
-    coreOverrides: overrides
-  };
-}
 
 // 测速与订阅设置页：集中管理测速链接、超时、统一延迟、切换断连以及订阅 UA、TLS 校验与默认更新频率。
 @ComponentV2
@@ -141,7 +113,7 @@ export struct SpeedSubscriptionPage {
     }
     this.saving = true;
     try {
-      const draft = cloneGeneralForSpeed(this.general.saved);
+      const draft = cloneGeneralSettings(this.general.saved);
       update(draft);
       draft.coreOverrides = compactGeneralCoreOverrides(draft.coreOverrides);
       await this.general.save(this.context(), draft);

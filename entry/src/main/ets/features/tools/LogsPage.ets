@@ -2,12 +2,14 @@ import { common } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { Connection, connection } from '../../client/Connection';
 import { ControllerSocket, ControllerSocketState } from '../../client/ControllerSocket';
-import { GeneralSettingsState, generalSettingsState } from '../../client/GeneralSettings';
+import { cloneGeneralSettings, GeneralSettingsState, generalSettingsState } from '../../client/GeneralSettings';
 import {
-  clearDiagnosticLogs, diagnosticHeader, DiagnosticState, exportDiagnostics, LogFrame, LogRecord, logStream, LOG_LIMIT,
-  redactLogRecord
+  clearDiagnosticLogs, diagnosticHeader, DiagnosticState, exportDiagnostics, fetchDiagnosticLogSnapshot, LogFrame,
+  LogRecord, logStream, LOG_LIMIT, redactLogRecord
 } from '../../client/Logs';
-import { ObjectActionSheet, SheetActionItem, SheetObjectHeader } from '../../components/ActionSheet';
+import {
+  DiagnosticExportSheet, ObjectActionSheet, SheetActionItem, SheetObjectHeader
+} from '../../components/ActionSheet';
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
 import { CapsuleSeg, CapsuleSegOption } from '../../components/CapsuleSeg';
 import { DestinationTitle } from '../../components/DestinationTitle';
@@ -26,7 +28,7 @@ import {
   AppEvent, clearEventLog, CoreCrashReport, EVENT_READ_LIMIT, flushEventLog, readCoreCrashes, readEventLog,
   redactAppEvent, redactDiagnosticLines, sanitizeDiagnosticText
 } from '../../shared/EventLog';
-import { GeneralSettings, GENERAL_LEVELS } from '../../shared/GeneralSettings';
+import { GENERAL_LEVELS } from '../../shared/GeneralSettings';
 import { LatestPill } from './LatestPill';
 import { appEventRecords } from './LogEvents';
 import { LogHistory, LogListRow } from './LogHistory';
@@ -54,25 +56,6 @@ let cachedLogsState: CachedLogsState | undefined = undefined;
 // 本进程内记住用户上次手动选的视图；没选过时按内核是否就绪决定。
 let chosenLogView: LogView | undefined = undefined;
 
-function cloneGeneralSettings(saved: GeneralSettings): GeneralSettings {
-  return {
-    revision: saved.revision,
-    ports: saved.ports,
-    authentication: saved.authentication,
-    controllerSecret: saved.controllerSecret,
-    userAgent: saved.userAgent,
-    userAgents: saved.userAgents,
-    appendSystemDns: saved.appendSystemDns,
-    hosts: saved.hosts,
-    delayTimeout: saved.delayTimeout,
-    closeConnections: saved.closeConnections,
-    logLevel: saved.logLevel,
-    captureLogs: saved.captureLogs,
-    redactLogs: saved.redactLogs,
-    coreOverrides: saved.coreOverrides
-  };
-}
-
 @ComponentV2
 export struct LogsPage {
   @Param foreground: boolean = false;
@@ -97,6 +80,7 @@ export struct LogsPage {
   @Local private selected?: LogListRow;
   @Local private actionsShown: boolean = false;
   @Local private actionRow?: LogListRow;
+  @Local private exportShown: boolean = false;
   @Local private shownCount: number = 0;
   @Local private recordCount: number = 0;
   @Local private logView: LogView = 'core';
@@ -123,6 +107,8 @@ export struct LogsPage {
   private readonly emptyTransition: TransitionEffect = recordListTransition();
   private detailOpen: boolean = false;
   private actionOpen: boolean = false;
+  private exportOpen: boolean = false;
+  private pendingExportRedact: boolean | undefined = undefined;
   private followingBeforeDetail: boolean = false;
   private readonly rows: KeyedListSource<LogListRow> = new KeyedListSource<LogListRow>();
 
@@ -325,7 +311,7 @@ export struct LogsPage {
 
   private openViewMenu(): void {
     if (!this.active || this.detailsShown || this.detailOpen || this.actionsShown ||
-      this.actionOpen || this.menuState.shown) {
+      this.actionOpen || this.exportShown || this.exportOpen || this.menuState.shown) {
       return;
     }
     const choices: RecordMenuOption[] = [
@@ -358,6 +344,8 @@ export struct LogsPage {
     this.selected = undefined;
     this.actionsShown = false;
     this.actionRow = undefined;
+    this.exportShown = false;
+    this.pendingExportRedact = undefined;
   }
 
   private stop(): void {
@@ -505,7 +493,8 @@ export struct LogsPage {
   }
 
   private openRowActions(row: LogListRow): void {
-    if (!this.active || this.detailsShown || this.detailOpen || this.actionsShown || this.actionOpen) {
+    if (!this.active || this.detailsShown || this.detailOpen || this.actionsShown || this.actionOpen ||
+      this.exportShown || this.exportOpen) {
       return;
     }
     this.actionRow = row;
@@ -555,7 +544,7 @@ export struct LogsPage {
   }
 
   private openDetails(row: LogListRow): void {
-    if (!this.active || this.detailsShown || this.detailOpen) {
+    if (!this.active || this.detailsShown || this.detailOpen || this.exportShown || this.exportOpen) {
       return;
     }
     this.followingBeforeDetail = !this.paused;
@@ -608,23 +597,27 @@ export struct LogsPage {
 
   // 导出会离开应用沙箱，每次由用户明确选择是否脱敏，不跟随屏幕显示的开关（ADR-0047）。
   private openExportMenu(): void {
-    if (!this.active || this.isExporting || this.menuState.shown || this.detailsShown || this.actionsShown) { return; }
-    const choices: RecordMenuOption[] = [
-      { key: 'redacted', title: $r('app.string.logs_export_redacted') },
-      { key: 'raw', title: $r('app.string.logs_export_raw') }
-    ];
-    this.menuState.open($r('app.string.logs_export_diagnostics'), choices, (choice: string): void => {
-      if (choice === 'redacted' || choice === 'raw') {
-        this.saveFile(choice === 'redacted');
-      }
-    });
+    if (!this.active || this.isExporting || this.menuState.shown || this.detailsShown || this.detailOpen ||
+      this.actionsShown || this.actionOpen || this.exportShown || this.exportOpen) {
+      return;
+    }
+    this.pendingExportRedact = undefined;
+    this.exportShown = true;
+  }
+
+  private finishExportSheet(): void {
+    this.exportOpen = false;
+    const redact = this.pendingExportRedact;
+    this.pendingExportRedact = undefined;
+    if (redact !== undefined) {
+      this.saveFile(redact);
+    }
   }
 
   private async saveFile(redact: boolean): Promise<void> {
     if (this.isExporting) { return; }
     this.isExporting = true;
-    // 导出未过滤的完整快照：内核日志取当前已收到的，运行事件重新从文件读。
-    const snapshot = this.history.window.latest().map((row: LogListRow): LogRecord => row.record);
+    // 导出未过滤的完整快照：优先取当前页面已收到的内核日志，为空时按需向运行中的核心拉取缓冲快照。
     const state: DiagnosticState = {
       hostState: this.conn.hostState, coreReady: this.conn.coreReady, forward: this.conn.forward,
       vpnCreated: this.conn.vpnCreated, tunAttached: this.conn.tunAttached, coreVersion: this.conn.coreVersion,
@@ -639,6 +632,10 @@ export struct LogsPage {
       const crashes = (await readCoreCrashes(context.filesDir)).map((crash: CoreCrashReport): CoreCrashReport =>
         redact ? { t: crash.t, name: crash.name, message: sanitizeDiagnosticText(crash.message, '', Number.MAX_SAFE_INTEGER),
           frame: crash.frame, text: redactDiagnosticLines(crash.text) } : crash);
+      let snapshot = this.history.window.latest().map((row: LogListRow): LogRecord => row.record);
+      if (snapshot.length === 0 && this.conn.coreReady && this.settings.saved.captureLogs) {
+        snapshot = await fetchDiagnosticLogSnapshot(context.filesDir, this.conn.bootId);
+      }
       const coreLogs = redact ? snapshot.map(redactLogRecord) : snapshot;
       if (await exportDiagnostics(context, header, redact ? events.map(redactAppEvent) : events, coreLogs, crashes)) {
         this.toast($r('app.string.logs_exported'));
@@ -896,6 +893,16 @@ export struct LogsPage {
   }
 
   @Builder
+  ExportSheetContent() {
+    DiagnosticExportSheet({
+      onSelect: (redact: boolean): void => {
+        this.pendingExportRedact = redact;
+        this.exportShown = false;
+      }
+    })
+  }
+
+  @Builder
   LogControls() {
     Column({ space: 6 }) {
       Row() {
@@ -1015,6 +1022,16 @@ export struct LogsPage {
         .width('100%')
 
         RecordActionMenu({ menuState: this.menuState })
+        Column().bindSheet($$this.exportShown, this.ExportSheetContent, {
+          scrollSizeMode: ScrollSizeMode.CONTINUOUS,
+          height: SheetSize.FIT_CONTENT,
+          preferType: SheetType.BOTTOM,
+          showClose: false,
+          systemMaterial: this.appStyle.sheetMaterial(),
+          backgroundColor: this.appStyle.palette.pageBackground,
+          onWillAppear: (): void => { this.exportOpen = true; },
+          onDisappear: (): void => { this.finishExportSheet(); }
+        })
         Column().bindSheet($$this.actionsShown, this.ActionSheetContent, {
           scrollSizeMode: ScrollSizeMode.CONTINUOUS,
           height: SheetSize.FIT_CONTENT,

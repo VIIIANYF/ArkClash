@@ -60,9 +60,10 @@ type Hour struct {
 
 // NamedUsage 是按出口或按域名聚合后的单条累计流量。
 type NamedUsage struct {
-	Name     string `json:"name"`
-	Upload   int64  `json:"upload"`
-	Download int64  `json:"download"`
+	Name     string     `json:"name"`
+	Upload   int64      `json:"upload"`
+	Download int64      `json:"download"`
+	Apps     []AppUsage `json:"apps,omitempty"`
 }
 
 // HourBreakdown 是单个 UTC 小时（Unix 时间除以 3600）内的出口与域名 Top-N 分布。
@@ -114,6 +115,7 @@ type trackerState struct {
 	download     int64
 	closed       bool
 	missingSince int64
+	app          *trackerApp
 }
 
 const (
@@ -124,6 +126,7 @@ const (
 type breakdownAccumulator struct {
 	outbounds map[string]trafficPair
 	domains   map[string]trafficPair
+	apps      map[string]*domainAppUsage
 }
 
 // Options 的零值字段取默认实现，宿主测试按需替换。
@@ -160,6 +163,7 @@ type session struct {
 	flush          chan struct{}
 	stop           chan struct{}
 	done           chan struct{}
+	attribution    *appAttribution
 }
 
 // New 创建未启动的记录器。
@@ -192,7 +196,7 @@ func New(options Options) *Recorder {
 }
 
 // Start 载入已有用量并开始记录；mihomo 的累计值跨内核启停不清零，以当前值为起点。
-func (r *Recorder) Start(home string) {
+func (r *Recorder) Start(home string, appAttribution bool) {
 	stored, sanitized := loadDocument(filepath.Join(home, FileName))
 	hourBreakdowns := hourBreakdownsFromDocument(stored.HourBreakdowns)
 	legacyDays := daysFromDocument(stored.Days)
@@ -215,6 +219,9 @@ func (r *Recorder) Start(home string) {
 		done:           make(chan struct{}),
 	}
 	s.upload, s.download = r.options.Total()
+	if appAttribution && s.useCloseHook && ctrl.Commands.HasDispatcher() {
+		s.startAppAttribution()
+	}
 	r.mu.Lock()
 	previous := r.current
 	r.current = s
@@ -224,6 +231,11 @@ func (r *Recorder) Start(home string) {
 		close(previous.stop)
 	}
 	if s.useCloseHook {
+		var onOpen func(statistic.Tracker)
+		if s.attribution != nil {
+			onOpen = s.recordOpened
+		}
+		statistic.SetUsageOpenObserver(onOpen)
 		statistic.SetUsageCloseObserver(s.recordClosed)
 	}
 	go s.run()
@@ -256,6 +268,7 @@ func (r *Recorder) Stop() func() {
 		return func() {}
 	}
 	if s.useCloseHook {
+		statistic.SetUsageOpenObserver(nil)
 		statistic.SetUsageCloseObserver(nil)
 	}
 	s.markStopped()
@@ -272,6 +285,9 @@ func (r *Recorder) session() *session {
 func (s *session) markStopped() {
 	s.mu.Lock()
 	s.stopped = true
+	if s.attribution != nil {
+		s.attribution.cancel()
+	}
 	s.mu.Unlock()
 }
 
@@ -299,6 +315,9 @@ func (s *session) run() {
 		case <-s.flush:
 			s.save()
 		case <-s.stop:
+			if s.attribution != nil {
+				<-s.attribution.done
+			}
 			s.save()
 			return
 		}
@@ -395,6 +414,7 @@ func (s *session) recordTrackerLocked(hour int64, id string, info *statistic.Tra
 			download:     max(curDown, prev.download),
 			closed:       true,
 			missingSince: s.options.Now().Unix(),
+			app:          prev.app,
 		}
 	} else {
 		s.seenTrackers[id] = trackerState{
@@ -402,6 +422,7 @@ func (s *session) recordTrackerLocked(hour int64, id string, info *statistic.Tra
 			download:     max(curDown, prev.download),
 			closed:       false,
 			missingSince: 0,
+			app:          prev.app,
 		}
 	}
 	if deltaUp == 0 && deltaDown == 0 {
@@ -426,6 +447,14 @@ func (s *session) recordTrackerLocked(hour int64, id string, info *statistic.Tra
 		acc.domains[domain] = trafficPair{upload: existing.upload + deltaUp, download: existing.download + deltaDown}
 		if len(acc.domains) > maxMemDomains {
 			trimTrafficMap(acc.domains, maxHourDomains*2)
+			for name := range acc.apps {
+				if _, kept := acc.domains[name]; !kept {
+					delete(acc.apps, name)
+				}
+			}
+		}
+		if _, kept := acc.domains[domain]; kept && prev.app != nil {
+			acc.recordApp(domain, prev.app, trafficPair{upload: deltaUp, download: deltaDown})
 		}
 	}
 	s.breakdownRev++
@@ -476,6 +505,9 @@ func (s *session) exportHourBreakdownsLocked() []HourBreakdown {
 		acc := s.hourBreakdowns[hour]
 		outbounds := topNamedUsage(acc.outbounds, maxHourOutbounds)
 		domains := topNamedUsage(acc.domains, maxHourDomains)
+		for i := range domains {
+			domains[i].Apps = acc.apps[domains[i].Name].top()
+		}
 		if len(outbounds) == 0 && len(domains) == 0 {
 			continue
 		}
@@ -579,6 +611,7 @@ func (s *session) breakdown(startHour, endHour int64, outboundLimit, domainLimit
 		outList = []NamedUsage{}
 	}
 	domList := topNamedUsage(domains, domainLimit)
+	s.populateDomainAppsLocked(domList, startHour, endHour)
 	if domList == nil {
 		domList = []NamedUsage{}
 	}
@@ -726,6 +759,7 @@ func hourBreakdownsFromDocument(entries []HourBreakdown) map[int64]*breakdownAcc
 		}
 		addNamedUsage(acc.outbounds, entry.Outbounds)
 		addNamedUsage(acc.domains, entry.Domains)
+		acc.loadApps(entry.Domains)
 	}
 	return result
 }

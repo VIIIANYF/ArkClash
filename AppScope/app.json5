@@ -2,7 +2,7 @@
   "app": {
     "bundleName": "com.vodstudio.arkclash",
     "vendor": "VOD-Studio",
-    // 构建时由 hvigorfile.ts 按 versionName 重算，这里的值不生效。
+    // hvigorfile.ts 根据构建版本重算 versionCode。
     "versionCode": 1000,
     "versionName": "0.7.2", // x-release-please-version
     "icon": "$media:layered_image",

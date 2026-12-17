@@ -291,7 +291,28 @@ try {
     'ArkClash-0.6.5-tablet-pc-unsigned.hap',
     'ArkClash-0.6.5-tablet-pc-debug-signed.hap'
   ]);
+  // 0.7.3 起跨平台命名（ohos-arm64-unsigned / ohos-tablet-2in1-arm64-unsigned）在两类安装包上均正确匹配。
+  const modernTabletCheck = updates.check(updateContext);
+  await flush();
+  respond(requests.at(-1), { tag_name: 'v0.7.3', assets: [
+    { name: 'ArkClash-0.7.3-ohos-arm64-unsigned.hap', digest: `sha256:${digest}`, size: packageBytes.length },
+    { name: 'ArkClash-0.7.3-ohos-tablet-2in1-arm64-unsigned.hap', digest: `sha256:${digest}`, size: packageBytes.length }
+  ] });
+  await modernTabletCheck;
+  assert.deepEqual(plain(updates.release.assets.map((item) => item.name)), [
+    'ArkClash-0.7.3-ohos-tablet-2in1-arm64-unsigned.hap'
+  ]);
   updateDeviceTypes = ['phone', 'tablet', '2in1'];
+  const modernPhoneCheck = updates.check(updateContext);
+  await flush();
+  respond(requests.at(-1), { tag_name: 'v0.7.3', assets: [
+    { name: 'ArkClash-0.7.3-ohos-arm64-unsigned.hap', digest: `sha256:${digest}`, size: packageBytes.length },
+    { name: 'ArkClash-0.7.3-ohos-tablet-2in1-arm64-unsigned.hap', digest: `sha256:${digest}`, size: packageBytes.length }
+  ] });
+  await modernPhoneCheck;
+  assert.deepEqual(plain(updates.release.assets.map((item) => item.name)), [
+    'ArkClash-0.7.3-ohos-arm64-unsigned.hap'
+  ]);
   requests.length = 0;
   timers.clear();
   const runControls = load(path.join(homeSource, 'HomeRunControls.ets'));
@@ -326,6 +347,10 @@ try {
   assert.equal(runControls.homeRunFailureMessage('vpn_no_profile', false, fallback), 'app.string.dash_vpn_no_profile');
   assert.equal(runControls.homeRunFailureMessage('vpn_authorization_denied', false, fallback),
     'app.string.dash_vpn_authorization_denied');
+  assert.equal(runControls.homeRunFailureMessage('vpn_already_exists', false, fallback),
+    'app.string.dash_vpn_already_exists');
+  assert.equal(runControls.homeRunFailureMessage('vpn_already_exists', true, fallback),
+    'app.string.dash_cleanup_required');
   assert.equal(runControls.homeRunFailureMessage('vpn_create_failed', false, fallback),
     'app.string.dash_vpn_create_failed');
   assert.equal(runControls.homeRunFailureMessage('vpn_attach_failed', false, fallback),
@@ -996,6 +1021,14 @@ try {
   assert.equal(coreMemory.corePssSwapBytes, 0);
   const memory = new UiMemoryStats(); await memory.refresh();
   assert.equal(memory.pssSwapBytes, 11 * 1024); assert.equal(memory.rssBytes, 17 * 1024);
+
+  const maskPaths = load(path.join(homeSource, 'DashboardMaskPaths.ets'));
+  assert.equal(maskPaths.MASK_WAVE_WIDTH, maskPaths.MASK_VIEW_WIDTH * 2);
+  assert.equal(maskPaths.MASK_WAVE_HEIGHT, 152, '波浪轮廓须覆盖整块液身高度，避免与液身拼接');
+  assert.ok(maskPaths.MASK_WAVE.startsWith(`M0 ${maskPaths.MASK_WAVE_HEIGHT} L0 8.0 `));
+  assert.ok(maskPaths.MASK_WAVE.includes(` L${maskPaths.MASK_VIEW_WIDTH} 8.0 `));
+  assert.ok(maskPaths.MASK_WAVE.endsWith(` L${maskPaths.MASK_WAVE_WIDTH} 8.0 L${maskPaths.MASK_WAVE_WIDTH} ${maskPaths.MASK_WAVE_HEIGHT}Z`));
+  assert.equal(maskPaths.scalePath('M0 152 L656 152Z', 2), 'M0.00 304.00 L1312.00 304.00Z');
   console.log('dashboard host: defaults, lossless migration, atomic failure, conflict recovery, traffic gaps, cancellation and route isolation passed');
 } finally {
   for (const handle of handles.values()) { await handle.close(); }

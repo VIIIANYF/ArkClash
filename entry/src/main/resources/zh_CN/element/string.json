@@ -237,6 +237,10 @@
       "value": "已用 %1$s / %2$s"
     },
     {
+      "name": "usage_used_amount",
+      "value": "已用 %s"
+    },
+    {
       "name": "usage_expire",
       "value": "%s 到期"
     },
@@ -1067,6 +1071,10 @@
     {
       "name": "dash_vpn_authorization_denied",
       "value": "VPN 授权未通过，点击连接可重新授权"
+    },
+    {
+      "name": "dash_vpn_already_exists",
+      "value": "已有其他 VPN 正在运行，请先断开后再连接"
     },
     {
       "name": "dash_vpn_create_failed",
@@ -5613,6 +5621,30 @@
       "value": "打开应用时连接"
     },
     {
+      "name": "run_proxy_alert",
+      "value": "节点异常提醒"
+    },
+    {
+      "name": "run_proxy_alert_hint",
+      "value": "首页节点未通过健康检查时通知"
+    },
+    {
+      "name": "run_proxy_alert_permission",
+      "value": "请先允许通知，再开启节点异常提醒"
+    },
+    {
+      "name": "run_settings_load_failed",
+      "value": "无法读取运行设置"
+    },
+    {
+      "name": "proxy_alert_title",
+      "value": "当前节点可能不可用"
+    },
+    {
+      "name": "proxy_alert_text",
+      "value": "节点未通过健康检查，轻触查看代理。"
+    },
+    {
       "name": "run_keep_alive",
       "value": "后台保活"
     },
@@ -5635,6 +5667,18 @@
     {
       "name": "run_keep_mode_pip",
       "value": "画中画"
+    },
+    {
+      "name": "run_keep_notice_type",
+      "value": "通知类型"
+    },
+    {
+      "name": "run_keep_notice_computing",
+      "value": "计算任务"
+    },
+    {
+      "name": "run_keep_notice_download",
+      "value": "下载"
     },
     {
       "name": "run_keep_preview_audio_sub",
@@ -5738,7 +5782,7 @@
     },
     {
       "name": "run_permission_notification_hint",
-      "value": "用于显示通知栏进度"
+      "value": "用于节点异常提醒和通知栏进度"
     },
     {
       "name": "run_permission_location",
@@ -6185,6 +6229,26 @@
       "value": "关闭隧道失败"
     },
     {
+      "name": "event_vpn_tunnel_visible",
+      "value": "已检测到系统 VPN 隧道"
+    },
+    {
+      "name": "event_vpn_tunnel_unobserved",
+      "value": "无法监测系统 VPN 隧道"
+    },
+    {
+      "name": "event_vpn_forward_stalled",
+      "value": "VPN 本地转发停滞"
+    },
+    {
+      "name": "event_vpn_read_watch_unavailable",
+      "value": "无法监测 VPN 读取队列"
+    },
+    {
+      "name": "event_vpn_tunnel_lost",
+      "value": "系统 VPN 隧道已丢失"
+    },
+    {
       "name": "event_vpn_tun_failed",
       "value": "隧道步骤失败"
     },
@@ -6223,6 +6287,14 @@
     {
       "name": "event_tun_attach_failed",
       "value": "TUN 接入失败"
+    },
+    {
+      "name": "event_dns_listen_skipped",
+      "value": "已跳过配置 DNS 监听"
+    },
+    {
+      "name": "event_mixed_port_skipped",
+      "value": "混合代理端口已被占用"
     },
     {
       "name": "event_tun_detach",
@@ -7217,6 +7289,30 @@
       "value": "按域名"
     },
     {
+      "name": "traffic_domain_owner",
+      "value": "业务归属"
+    },
+    {
+      "name": "traffic_domain_owner_unknown",
+      "value": "未知"
+    },
+    {
+      "name": "traffic_domain_cdn",
+      "value": "CDN 服务商"
+    },
+    {
+      "name": "traffic_domain_apps",
+      "value": "访问应用"
+    },
+    {
+      "name": "traffic_domain_app_unknown",
+      "value": "未知应用"
+    },
+    {
+      "name": "traffic_domain_app_permission_denied",
+      "value": "系统未授权识别访问应用"
+    },
+    {
       "name": "traffic_total_note",
       "value": "共 %s"
     },
@@ -7335,6 +7431,26 @@
     {
       "name": "lan_sharing_port_conflict",
       "value": "与其他代理端口冲突"
+    },
+    {
+      "name": "lan_sharing_mixed_busy",
+      "value": "端口 %d 已被占用"
+    },
+    {
+      "name": "lan_sharing_mixed_busy_hint",
+      "value": "VPN 已连接 · 共享不可用"
+    },
+    {
+      "name": "lan_sharing_mixed_busy_off",
+      "value": "VPN 已连接 · 共享关闭"
+    },
+    {
+      "name": "lan_sharing_mixed_busy_http",
+      "value": "HTTP 可用 · %s"
+    },
+    {
+      "name": "lan_sharing_change_port",
+      "value": "更换端口"
     },
     {
       "name": "lan_sharing_auth",
@@ -7655,6 +7771,26 @@
     {
       "name": "kernel_controller_secret",
       "value": "密钥"
+    },
+    {
+      "name": "kernel_controller_from_profile",
+      "value": "从配置读取"
+    },
+    {
+      "name": "kernel_controller_from_profile_hint",
+      "value": "优先使用配置里的地址和密钥"
+    },
+    {
+      "name": "kernel_controller_source_profile",
+      "value": "来自配置"
+    },
+    {
+      "name": "kernel_controller_read_on_connect",
+      "value": "连接后读取"
+    },
+    {
+      "name": "kernel_controller_secret_in_profile",
+      "value": "密钥来自当前配置，请在配置里修改"
     },
     {
       "name": "kernel_secret_regenerate",

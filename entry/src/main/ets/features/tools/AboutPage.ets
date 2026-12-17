@@ -1,7 +1,9 @@
 import { bundleManager, common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
 import { pasteboard } from '@kit.BasicServicesKit';
-import { appReleaseUrl, AppUpdateChannel, AppUpdateState, appUpdateState } from '../../client/AppUpdate';
+import {
+  appReleaseUrl, AppUpdateChannel, AppUpdateState, appUpdateState, formatDisplayVersion
+} from '../../client/AppUpdate';
 import { Connection, connection } from '../../client/Connection';
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
 import { CapsuleSeg, CapsuleSegOption } from '../../components/CapsuleSeg';
@@ -206,7 +208,7 @@ export struct AboutPage {
         .fontWeight(FontWeight.Bold)
         .fontColor($r('sys.color.font_primary'))
         .margin({ top: 16 })
-      Text(`v${this.version} · arm64`)
+      Text(`v${formatDisplayVersion(this.version)} · arm64`)
         .fontFamily(this.appStyle.fontFamily)
         .fontSize(14)
         .lineHeight(20)

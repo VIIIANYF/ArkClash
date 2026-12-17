@@ -62,6 +62,7 @@ def delta(now: int, before: int | None) -> str:
 
 
 RESTRICTED_APP_PICKER = "ohos.permission.USE_FRAUD_APP_PICKER"
+RESTRICTED_TASK_KEEPING = "ohos.permission.KEEP_BACKGROUND_RUNNING_SYSTEM"
 
 
 def check_manifest(z: zipfile.ZipFile, variant: str) -> list[str]:
@@ -81,13 +82,15 @@ def check_manifest(z: zipfile.ZipFile, variant: str) -> list[str]:
     if variant == "tablet-pc":
         if devices != {"tablet", "2in1"}:
             errors.append(f"`tablet-pc` 包的 `deviceTypes` 应仅为 tablet/2in1，实际为 {sorted(devices)}")
-        if RESTRICTED_APP_PICKER in perms:
-            errors.append(f"`tablet-pc` 包不得声明受限权限 `{RESTRICTED_APP_PICKER}`")
+        for perm in (RESTRICTED_APP_PICKER, RESTRICTED_TASK_KEEPING):
+            if perm in perms:
+                errors.append(f"`tablet-pc` 包不得声明受限权限 `{perm}`")
     else:
         if not {"phone", "tablet", "2in1"}.issubset(devices):
             errors.append(f"`default` 包的 `deviceTypes` 缺少预期设备类型：{sorted(devices)}")
-        if RESTRICTED_APP_PICKER not in perms:
-            errors.append(f"`default` 包缺少预期权限 `{RESTRICTED_APP_PICKER}`")
+        for perm in (RESTRICTED_APP_PICKER, RESTRICTED_TASK_KEEPING):
+            if perm not in perms:
+                errors.append(f"`default` 包缺少预期权限 `{perm}`")
     return errors
 
 

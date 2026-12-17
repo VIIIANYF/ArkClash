@@ -91,6 +91,9 @@ use_variant() {
 # 用法：hap_prefix debug|release，后面再接 -unsigned.hap 或 -signed.hap。
 hap_prefix() {
   local version
-  version="$(sed -nE 's/.*"versionName": *"([^"]+)".*/\1/p' "$_env_root/AppScope/app.json5")"
+  version="${ARKCLASH_RELEASE_VERSION:-}"
+  if [[ -z "$version" ]]; then
+    version="$(sed -nE 's/.*"versionName": *"([^"]+)".*/\1/p' "$_env_root/AppScope/app.json5")"
+  fi
   printf 'dist/ArkClash-%s-%s%s%s\n' "$version" "$1" "${VARIANT_SUFFIX:-}" "$ABI_SUFFIX"
 }

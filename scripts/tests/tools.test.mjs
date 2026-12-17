@@ -1388,6 +1388,34 @@ test('日志中文搜索、详情快照和单条复制独立于完整实时导�
   } finally { h.cleanup(); }
 });
 
+test('诊断导出按需拉取核心日志快照并在收到首帧或失败后立即关闭连接', async () => {
+  const h = createToolsHarness({ '@kit.ArkTS': {}, '@kit.CoreFileKit': {} });
+  try {
+    const { fetchDiagnosticLogSnapshot } = h.load('client/Logs.ets');
+    const pending = fetchDiagnosticLogSnapshot(h.context.filesDir, 'boot-a', 500);
+    await h.flush();
+    const first = h.sockets.at(-1);
+    assert.ok(first.address.includes('/arkclash/diagnostics/logs?expectedBootId=boot-a'));
+    first.open();
+    first.emit(toolFrame('logs', 'snapshot', 1, {
+      logs: [{ id: 'l1', time: 1700000000000, level: 'error', message: 'Start DNS server(UDP) error: address already in use' }]
+    }));
+    const logs = await pending;
+    assert.equal(logs.length, 1);
+    assert.equal(logs[0].message, 'Start DNS server(UDP) error: address already in use');
+    assert.equal(first.closed, true);
+
+    const failing = fetchDiagnosticLogSnapshot(h.context.filesDir, 'boot-a', 500);
+    await h.flush();
+    const second = h.sockets.at(-1);
+    second.error('refused');
+    assert.deepEqual(await failing, []);
+    assert.equal(second.closed, true);
+
+    assert.deepEqual(await fetchDiagnosticLogSnapshot(h.context.filesDir, '', 500), []);
+  } finally { h.cleanup(); }
+});
+
 test('诊断头记录安装包变体、签名类型、分发方式与设备 ABI', async () => {
   let deviceTypes = ['phone', 'tablet'];
   let provisionType = 'debug';
@@ -2472,7 +2500,13 @@ test('AppUpdate 版本比较支持预发布通道与正式版晋级判断', asyn
     '@kit.NetworkKit': {}
   });
   try {
-    const { isNewerRelease } = h.load('client/AppUpdate.ets');
+    const { formatDisplayVersion, isNewerRelease } = h.load('client/AppUpdate.ets');
+    assert.equal(formatDisplayVersion('0.7.2'), '0.7.2');
+    assert.equal(formatDisplayVersion('0.7.3'), '0.7.3');
+    assert.equal(formatDisplayVersion('0.7.3.1'), '0.7.3-beta.1');
+    assert.equal(formatDisplayVersion('0.7.3.98'), '0.7.3-beta.98');
+    assert.equal(formatDisplayVersion('0.7.3.99'), '0.7.3.99');
+    assert.equal(formatDisplayVersion('0.7.3.0'), '0.7.3.0');
     assert.equal(isNewerRelease('0.6.9', 'v0.7.0'), true);
     assert.equal(isNewerRelease('0.6.9', 'v0.7.0-beta.1'), true);
     assert.equal(isNewerRelease('0.7.0-beta.1', 'v0.7.0'), true);
@@ -2486,6 +2520,10 @@ test('AppUpdate 版本比较支持预发布通道与正式版晋级判断', asyn
     assert.equal(isNewerRelease('0.7.0-1', 'v0.7.0-alpha'), true);
     assert.equal(isNewerRelease('0.7.0-alpha.1', 'v0.7.0-alpha.beta'), true);
     assert.equal(isNewerRelease('0.7.0-beta.2', 'v0.7.0-beta.2'), false);
+    assert.equal(isNewerRelease('0.7.3.1', 'v0.7.2'), false);
+    assert.equal(isNewerRelease('0.7.3.1', 'v0.7.3-beta.1'), false);
+    assert.equal(isNewerRelease('0.7.3.1', 'v0.7.3-beta.2'), true);
+    assert.equal(isNewerRelease('0.7.3.2', 'v0.7.3'), true);
   } finally { await h.cleanup(); }
 });
 
@@ -2616,13 +2654,13 @@ test('AppUpdate 预发布通道按 SemVer 选最高非草稿版本，不被较�
     assert.equal(state.release?.available, 'v0.7.0-beta.10');
 
     // 同主版本的正式版发布后，预发布通道用户仍能晋级到正式版。
-    installed = '0.7.0-beta.10';
+    installed = '0.7.3.10';
     payload = [
-      { tag_name: 'v0.7.0-beta.10', draft: false, prerelease: true, assets: [] },
-      { tag_name: 'v0.7.0', draft: false, prerelease: false, assets: [] }
+      { tag_name: 'v0.7.3-beta.10', draft: false, prerelease: true, assets: [] },
+      { tag_name: 'v0.7.3', draft: false, prerelease: false, assets: [] }
     ];
     await state.check(ctx, false);
-    assert.equal(state.release?.available, 'v0.7.0');
+    assert.equal(state.release?.available, 'v0.7.3');
 
     // 全部为草稿或非 SemVer 时视为检查失败。
     payload = [

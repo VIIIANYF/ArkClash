@@ -1,8 +1,10 @@
 import { common } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
+import { i18n } from '@kit.LocalizationKit';
+import { peekAccessAppLabels } from '../../client/AccessAppLabels';
 import { Connection, connection } from '../../client/Connection';
 import {
-  TrafficBarPoint, TrafficNamedUsage, TrafficRange, TrafficRangeReport, TrafficUsage, trafficUsage
+  TrafficAppUsage, TrafficBarPoint, TrafficNamedUsage, TrafficRange, TrafficRangeReport, TrafficUsage, trafficUsage
 } from '../../client/TrafficUsage';
 import { ObjectActionSheet, SheetActionItem, SheetObjectHeader } from '../../components/ActionSheet';
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
@@ -10,11 +12,15 @@ import { CapsuleSeg, CapsuleSegOption } from '../../components/CapsuleSeg';
 import { DestinationTitle } from '../../components/DestinationTitle';
 import { formatBytes } from '../../components/Format';
 import { LeafBadge } from '../../components/LeafBadge';
-import { displayNodeText, nodeRegionCode, splitNodeTag } from '../../components/NodeRegion';
+import { displayNodeText, NodeNameParts, nodeRegionCode, splitNodeTag } from '../../components/NodeRegion';
+import { NodeTagChip } from '../../components/NodeTagChip';
 import { ScrollDestination } from '../../components/ScrollDestination';
 import { PAGE_GUTTER } from '../../components/Theme';
+import { hasTrafficAppPermission } from '../../shared/TrafficAppPermission';
+import { findAccessCatalogEntry } from './AccessControlCatalog';
 import { SettingsSection } from './SettingsSection';
 import { SymbolIcon } from '../../components/SymbolIcon';
+import { TrafficDomainOwner, trafficDomainOwner } from './TrafficDomainOwner';
 
 const TRAFFIC_RANGES: TrafficRange[] = ['today', 'week', 'month'];
 const RANGE_OPTIONS: CapsuleSegOption[] = [
@@ -25,48 +31,16 @@ const RANGE_OPTIONS: CapsuleSegOption[] = [
 const BAR_MAX_HEIGHT = 96;
 const BAR_MIN_HEIGHT = 6;
 
-interface RegionKeywordRule {
-  code: string;
-  pattern: RegExp;
+interface DomainAppRow {
+  bundle: string;
+  label: ResourceStr;
+  bytes: number;
 }
-
-const REGION_KEYWORD_RULES: RegionKeywordRule[] = [
-  { code: 'JP', pattern: /日本|东京|大阪|埼玉|横滨|japan|tokyo|osaka/i },
-  { code: 'HK', pattern: /香港|港线|hong\s*kong/i },
-  { code: 'TW', pattern: /台湾|台北|新北|高雄|彰化|台中|taiwan|taipei/i },
-  { code: 'SG', pattern: /新加坡|狮城|singapore/i },
-  { code: 'US', pattern: /美国|洛杉矶|圣何塞|硅谷|西雅图|纽约|芝加哥|达拉斯|凤凰城|america|united\s*states/i },
-  { code: 'KR', pattern: /韩国|首尔|春川|釜山|korea|seoul/i },
-  { code: 'GB', pattern: /英国|伦敦|united\s*kingdom|london|\buk\b/i },
-  { code: 'DE', pattern: /德国|法兰克福|germany|frankfurt/i },
-  { code: 'FR', pattern: /法国|巴黎|france|paris/i },
-  { code: 'NL', pattern: /荷兰|阿姆斯特丹|netherlands/i },
-  { code: 'CA', pattern: /加拿大|多伦多|温哥华|canada/i },
-  { code: 'AU', pattern: /澳大利亚|澳洲|悉尼|墨尔本|australia|sydney/i },
-  { code: 'IN', pattern: /印度|孟买|india/i },
-  { code: 'RU', pattern: /俄罗斯|莫斯科|russia/i },
-  { code: 'MY', pattern: /马来西亚|吉隆坡|malaysia/i },
-  { code: 'TR', pattern: /土耳其|伊斯坦布尔|turkey/i },
-  { code: 'AR', pattern: /阿根廷|argentina/i },
-  { code: 'VN', pattern: /越南|vietnam/i },
-  { code: 'TH', pattern: /泰国|曼谷|thailand/i },
-  { code: 'PH', pattern: /菲律宾|philippines/i }
-];
 
 const LEADING_FLAG_PREFIX: RegExp = new RegExp('^\\p{Regional_Indicator}{2}\\s*', 'u');
 
-// 优先从国旗表情提取两位地区码，缺失时按地区关键词兜底；识别不出返回空串以显示统一代理图标。
 function outboundRegionCode(name: string): string {
-  const flag = nodeRegionCode(name);
-  if (flag !== '') {
-    return flag;
-  }
-  for (const rule of REGION_KEYWORD_RULES) {
-    if (rule.pattern.test(name)) {
-      return rule.code;
-    }
-  }
-  return '';
+  return nodeRegionCode(name);
 }
 
 function outboundDisplayName(name: string, regionCode: string): string {
@@ -80,8 +54,8 @@ function outboundDisplayName(name: string, regionCode: string): string {
   return withoutFlag !== '' ? withoutFlag : base;
 }
 
-function outboundTagText(name: string): string {
-  return splitNodeTag(name).tag;
+function outboundTagParts(name: string): NodeNameParts {
+  return splitNodeTag(name);
 }
 
 function isDirectOutbound(name: string): boolean {
@@ -106,12 +80,25 @@ export struct TrafficStatsPage {
   @Local private rangeIndex: number = 0;
   @Local private selectedBar: number = -1;
   @Local private actionDomain: string = '';
+  @Local private showDomainDetails: boolean = false;
+  @Local private actionOwner: TrafficDomainOwner = {};
+  @Local private actionApps: DomainAppRow[] = [];
   @Local private actionShown: boolean = false;
+  @Local private trafficAppPermission: boolean | undefined = undefined;
   private shown: boolean = false;
+  private permissionCheck: number = 0;
 
   aboutToDisappear(): void {
     this.shown = false;
     this.usage.stop('traffic-stats');
+  }
+
+  private async refreshTrafficAppPermission(): Promise<void> {
+    const check = ++this.permissionCheck;
+    const granted = await hasTrafficAppPermission();
+    if (this.shown && check === this.permissionCheck) {
+      this.trafficAppPermission = granted;
+    }
   }
 
   @Monitor('foreground', 'conn.coreReady', 'conn.bootId')
@@ -275,19 +262,135 @@ export struct TrafficStatsPage {
     }
   }
 
+  private openDomain(domain: string, showDetails: boolean): void {
+    this.actionDomain = domain;
+    this.showDomainDetails = showDetails;
+    if (showDetails) {
+      this.actionOwner = trafficDomainOwner(domain);
+      this.actionApps = this.domainAppRows(domain);
+    }
+    this.actionShown = true;
+  }
+
+  private domainAppRows(domain: string): DomainAppRow[] {
+    const range = TRAFFIC_RANGES[this.rangeIndex] ?? 'today';
+    const now = Date.now();
+    const selected = this.usage.report(range, now).domains.find((item: TrafficNamedUsage): boolean => item.name === domain);
+    const apps = this.usage.domainApps(domain, range, now);
+    const chinese = i18n.System.getSystemLanguage().startsWith('zh');
+    const labels = peekAccessAppLabels();
+    const rows = apps.map((app: TrafficAppUsage): DomainAppRow => {
+      const known = findAccessCatalogEntry(app.bundle);
+      const fallback = known === undefined ? app.bundle : (chinese ? known.nameZh : known.nameEn);
+      return { bundle: app.bundle, label: labels?.get(app.bundle) ?? fallback, bytes: app.upload + app.download };
+    });
+    const knownBytes = rows.reduce((total: number, row: DomainAppRow): number => total + row.bytes, 0);
+    const unknownBytes = Math.max(0, (selected?.upload ?? 0) + (selected?.download ?? 0) - knownBytes);
+    if (unknownBytes > 0 || rows.length === 0) {
+      rows.push({ bundle: '', label: $r('app.string.traffic_domain_app_unknown'), bytes: unknownBytes });
+    }
+    return rows;
+  }
+
+  @Computed
+  get domainAppPermissionNotice(): ResourceStr | undefined {
+    if (this.actionApps.length !== 1 || this.actionApps[0].bundle !== '' || this.trafficAppPermission === true) {
+      return undefined;
+    }
+    return this.trafficAppPermission === false ? $r('app.string.traffic_domain_app_permission_denied') : '—';
+  }
+
+  @Builder
+  private DomainDetailRow(label: ResourceStr, value: ResourceStr) {
+    Row({ space: 12 }) {
+      Text(label)
+        .fontFamily(this.appStyle.fontFamily)
+        .fontSize(14)
+        .fontColor($r('sys.color.font_secondary'))
+      Text(value)
+        .fontFamily(this.appStyle.fontFamily)
+        .fontSize(15)
+        .fontColor($r('sys.color.font_primary'))
+        .textAlign(TextAlign.End)
+        .maxLines(2)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .layoutWeight(1)
+    }
+    .width('100%')
+    .constraintSize({ minHeight: 48 })
+    .padding({ left: 16, right: 16, top: 10, bottom: 10 })
+  }
+
+  @Builder
+  private DomainDetails() {
+    SettingsSection() {
+      this.DomainDetailRow($r('app.string.traffic_domain_owner'),
+        this.actionOwner.service ?? $r('app.string.traffic_domain_owner_unknown'))
+      if (this.actionOwner.cdn !== undefined) {
+        Divider().margin({ left: 16, right: 16 }).color(this.appStyle.palette.divider)
+        this.DomainDetailRow($r('app.string.traffic_domain_cdn'), this.actionOwner.cdn)
+      }
+    }
+  }
+
+  @Builder
+  private DomainApps() {
+    SettingsSection({ heading: $r('app.string.traffic_domain_apps') }) {
+      ForEach(this.actionApps, (row: DomainAppRow, index: number): void => {
+        if (index > 0) {
+          Divider().margin({ left: 16, right: 16 }).color(this.appStyle.palette.divider)
+        }
+        Row({ space: 12 }) {
+          Text(this.domainAppPermissionNotice ?? row.label)
+            .fontFamily(this.appStyle.fontFamily)
+            .fontSize(15)
+            .fontColor($r('sys.color.font_primary'))
+            .maxLines(2)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .layoutWeight(1)
+          if (this.domainAppPermissionNotice === undefined && row.bytes > 0) {
+            Text(formatBytes(row.bytes))
+              .fontFamily(this.appStyle.fontFamily)
+              .fontSize(14)
+              .fontColor($r('sys.color.font_secondary'))
+              .fontFeature('"tnum" on')
+          }
+        }
+        .width('100%')
+        .constraintSize({ minHeight: 48 })
+        .padding({ left: 16, right: 16, top: 10, bottom: 10 })
+      }, (row: DomainAppRow): string => row.bundle)
+    }
+  }
+
   @Builder
   private PageTitle() {
     DestinationTitle({ titleText: $r('app.string.tools_traffic_stats') })
   }
 
   @Builder
+  private DomainSheetDetails() {
+    if (this.showDomainDetails) {
+      Column({ space: 12 }) {
+        this.DomainDetails()
+        this.DomainApps()
+      }
+      .width('100%')
+    }
+  }
+
+  @Builder
   private ActionSheetContent() {
     if (this.actionDomain !== '') {
-      ObjectActionSheet({
-        header: this.domainActionHeader(),
-        actions: this.domainActionItems(),
-        onAction: (key: string): void => { this.handleDomainAction(key); }
-      })
+      Scroll() {
+        ObjectActionSheet({
+          header: this.domainActionHeader(),
+          actions: this.domainActionItems(),
+          details: (): void => { this.DomainSheetDetails(); },
+          onAction: (key: string): void => { this.handleDomainAction(key); }
+        })
+      }
+      .scrollBar(BarState.Off)
     }
   }
 
@@ -468,16 +571,11 @@ export struct TrafficStatsPage {
                       .textOverflow({ overflow: TextOverflow.Ellipsis })
                       .layoutWeight(1)
                     if (!isDirectOutbound(ri.item.name) && !isRejectOutbound(ri.item.name) &&
-                      outboundTagText(ri.item.name) !== '') {
-                      Text(outboundTagText(ri.item.name))
-                        .fontFamily(this.appStyle.fontFamily)
-                        .fontSize(11)
-                        .fontWeight(FontWeight.Medium)
-                        .fontColor(this.appStyle.palette.brand)
-                        .backgroundColor(this.appStyle.palette.brandSoft)
-                        .borderRadius(6)
-                        .padding({ left: 5, right: 5, top: 1, bottom: 1 })
-                        .maxLines(1)
+                      outboundTagParts(ri.item.name).tag !== '') {
+                      NodeTagChip({
+                        tag: outboundTagParts(ri.item.name).tag,
+                        multiplier: outboundTagParts(ri.item.name).multiplier
+                      })
                     }
                     Text(`${formatBytes(this.outboundBytesByName(ri.item.name, ri.item))} · ${this.outboundShareLabel(this.outboundBytesByName(ri.item.name, ri.item), this.outboundShareBase)}`)
                       .fontFamily(this.appStyle.fontFamily)
@@ -572,14 +670,8 @@ export struct TrafficStatsPage {
             .constraintSize({ minHeight: 58 })
             .padding({ left: 16, right: 16, top: 10, bottom: 10 })
             .alignItems(VerticalAlign.Center)
-            .onClick((): void => {
-              this.actionDomain = ri.item.name;
-              this.actionShown = true;
-            })
-            .gesture(LongPressGesture({ repeat: false }).onAction((): void => {
-              this.actionDomain = ri.item.name;
-              this.actionShown = true;
-            }))
+            .onClick((): void => { this.openDomain(ri.item.name, true); })
+            .gesture(LongPressGesture({ repeat: false }).onAction((): void => { this.openDomain(ri.item.name, false); }))
           }
           .width('100%')
         }).key((item: TrafficNamedUsage): string => item.name)
@@ -593,6 +685,7 @@ export struct TrafficStatsPage {
       pageShown: (): void => {
         this.shown = true;
         this.syncObserver();
+        this.refreshTrafficAppPermission();
       },
       pageHidden: (): void => {
         this.shown = false;
@@ -641,7 +734,10 @@ export struct TrafficStatsPage {
         preferType: SheetType.BOTTOM,
         systemMaterial: this.appStyle.sheetMaterial(),
         showClose: false,
-        onDisappear: (): void => { this.actionDomain = ''; }
+        onDisappear: (): void => {
+          this.actionDomain = '';
+          this.actionApps = [];
+        }
       })
     }
   }

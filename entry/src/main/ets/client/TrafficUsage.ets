@@ -8,6 +8,7 @@ const USAGE_FILE = 'traffic-usage.json';
 const HOUR_MS = 3600000;
 const OUTBOUND_LIMIT = 12;
 const DOMAIN_LIMIT = 16;
+const DOMAIN_APP_LIMIT = 8;
 const BREAKDOWN_CACHE_LIMIT = 6;
 const BREAKDOWN_CONSUMER = 'traffic-stats';
 export const USAGE_DAYS = 7;
@@ -22,6 +23,13 @@ export interface TrafficUsageHour {
 
 export interface TrafficNamedUsage {
   name: string;
+  upload: number;
+  download: number;
+  apps?: TrafficAppUsage[];
+}
+
+export interface TrafficAppUsage {
+  bundle: string;
   upload: number;
   download: number;
 }
@@ -100,6 +108,15 @@ function usageCount(value: number): boolean {
 function validNamedUsage(item: TrafficNamedUsage): boolean {
   return typeof item.name === 'string' && item.name !== '' &&
     usageCount(item.upload) && usageCount(item.download);
+}
+
+function normalizeAppUsage(raw: TrafficAppUsage[] | undefined): TrafficAppUsage[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  return raw.slice(0, DOMAIN_APP_LIMIT).filter((item: TrafficAppUsage): boolean =>
+    item !== null && typeof item === 'object' && typeof item.bundle === 'string' &&
+    item.bundle !== '' && item.bundle.length <= 256 && usageCount(item.upload) && usageCount(item.download));
 }
 
 function normalizeNamedList(raw: TrafficNamedUsage[] | undefined): TrafficNamedUsage[] {
@@ -499,6 +516,33 @@ export class TrafficUsage {
     const window = trafficRangeWindow(range, now);
     const cached = this.breakdownCache.get(`${window.startHour}:${window.endHour}`);
     return trafficRangeReport(this.hours ?? [], this.hourBreakdowns, range, now, this.legacyDays, cached);
+  }
+
+  domainApps(domain: string, range: TrafficRange, now: number): TrafficAppUsage[] {
+    const window = trafficRangeWindow(range, now);
+    const cached = this.breakdownCache.get(`${window.startHour}:${window.endHour}`);
+    const current = cached?.domains.find((item: TrafficNamedUsage): boolean => item.name === domain);
+    if (current !== undefined) {
+      return normalizeAppUsage(current.apps);
+    }
+    const totals = new Map<string, TrafficAppUsage>();
+    for (const hour of this.hourBreakdowns) {
+      if (hour.hour < window.startHour || hour.hour >= window.endHour) {
+        continue;
+      }
+      const entry = hour.domains.find((item: TrafficNamedUsage): boolean => item.name === domain);
+      for (const app of normalizeAppUsage(entry?.apps)) {
+        const existing = totals.get(app.bundle);
+        totals.set(app.bundle, {
+          bundle: app.bundle,
+          upload: (existing?.upload ?? 0) + app.upload,
+          download: (existing?.download ?? 0) + app.download
+        });
+      }
+    }
+    return Array.from(totals.values()).sort((left: TrafficAppUsage, right: TrafficAppUsage): number =>
+      (right.upload + right.download) - (left.upload + left.download) || left.bundle.localeCompare(right.bundle))
+      .slice(0, DOMAIN_APP_LIMIT);
   }
 
   private cancelBreakdowns(): void {

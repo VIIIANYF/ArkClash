@@ -5,7 +5,9 @@ provider-hash.patch
 geo-reader.patch
 observation.patch
 tun-fd.patch
+tun-health.patch
 inbound-lifecycle.patch
+mixed-listener.patch
 forward-lifecycle.patch
 share-link-privacy.patch
 provider-manage.patch
@@ -14,5 +16,8 @@ tailscale-login.patch
 tailscale-mapped-address.patch
 provider-reuse.patch
 provider-async-init.patch
+provider-subscription.patch
 dial-failure.patch
 rule-test-and-usage.patch
+usage-open-observer.patch
+health-result.patch

@@ -11,6 +11,7 @@ const RELEASES = 'https://github.com/VOD-Studio/ArkClash/releases';
 const LATEST_RELEASE = 'https://api.github.com/repos/VOD-Studio/ArkClash/releases/latest';
 const ALL_RELEASES = 'https://api.github.com/repos/VOD-Studio/ArkClash/releases?per_page=10';
 const VERSION = /^v?(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})(?:-([0-9A-Za-z.-]+))?$/;
+const BETA_BUNDLE_VERSION = /^((?:0|[1-9]\d?)\.(?:0|[1-9]\d?)\.(?:0|[1-9]\d{0,2}))\.([1-9]|[1-8]\d|9[0-8])$/;
 const SHA256 = /^sha256:[a-f0-9]{64}$/;
 const MAX_PACKAGE_BYTES = 256 * 1024 * 1024;
 const AUTO_CHECK_DELAY_MS = 1500;
@@ -88,8 +89,14 @@ function comparePrerelease(before: string, after: string): number {
   return afterParts.length - beforeParts.length;
 }
 
+// HarmonyOS 包内版本名只允许纯数字，四段 x.y.z.N 在界面展示和比较时还原为 x.y.z-beta.N。
+export function formatDisplayVersion(versionName: string): string {
+  const beta = BETA_BUNDLE_VERSION.exec(versionName);
+  return beta === null ? versionName : `${beta[1]}-beta.${beta[2]}`;
+}
+
 export function isNewerRelease(installed: string, release: string): boolean {
-  const before = VERSION.exec(installed);
+  const before = VERSION.exec(formatDisplayVersion(installed));
   const after = VERSION.exec(release);
   if (before === null || after === null) { throw new Error('app_update_version'); }
   for (let index = 1; index <= 3; index++) {
@@ -120,12 +127,14 @@ function collectReleaseAssets(release: AppReleaseResponse, variants: string[]): 
 
 function releaseAssets(release: AppReleaseResponse, tabletPc: boolean): AppReleaseAsset[] {
   if (tabletPc) {
-    const dedicated = collectReleaseAssets(release, ['tablet-pc-unsigned', 'tablet-pc-debug-signed']);
+    const dedicated = collectReleaseAssets(release, [
+      'ohos-tablet-2in1-arm64-unsigned', 'tablet-pc-unsigned', 'tablet-pc-debug-signed'
+    ]);
     if (dedicated.length > 0) {
       return dedicated;
     }
   }
-  return collectReleaseAssets(release, ['unsigned', 'debug-signed']);
+  return collectReleaseAssets(release, ['ohos-arm64-unsigned', 'unsigned', 'debug-signed']);
 }
 
 // 预发布通道从所有非草稿发布中按 SemVer 选最高版本：避免旧分支稳定热修晚发布时掩盖更高的预发布版，

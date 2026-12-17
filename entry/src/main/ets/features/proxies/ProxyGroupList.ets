@@ -227,10 +227,21 @@ export struct ProxyGroupList {
     if (!this.listBound) {
       return;
     }
+    const groups = this.browser.groups;
+    let activeCount = 0;
+    for (let index = 0; index < groups.length; index++) {
+      const group = groups[index];
+      if ((group.expanded && !group.reveal.running) || group.floating !== 0 || group.lift !== 0) {
+        activeCount++;
+      }
+    }
+    if (activeCount === 0) {
+      return;
+    }
     const headerHeight = this.headerExtent();
     const noticeOffset = this.notice === '' ? 0 : 1;
-    for (let index = 0; index < this.browser.groups.length; index++) {
-      const group = this.browser.groups[index];
+    for (let index = 0; index < groups.length; index++) {
+      const group = groups[index];
       if (!group.expanded || group.reveal.running) {
         if (group.floating !== 0 || group.lift !== 0) {
           this.resetFloating(group);
@@ -571,9 +582,10 @@ export struct ProxyGroupList {
               .virtualScroll()
           }
         }
-        .backgroundColor(this.appStyle.palette.cardBackground)
-        .borderRadius(PROXY_GROUP_RADIUS)
-        .clip(true)
+        // 折叠态由组标题自身绘制底色与圆角；仅在展开或折叠动画时开启圆角裁剪，避免切页滑动期间每个折叠分组触发 1280×256 离屏渲染通道。
+        .backgroundColor(group.expanded || group.reveal.running ? this.appStyle.palette.cardBackground : Color.Transparent)
+        .borderRadius(group.expanded || group.reveal.running ? PROXY_GROUP_RADIUS : 0)
+        .clip(group.expanded || group.reveal.running)
         .transition(TransitionEffect.IDENTITY)
       }, (group: ProxyGroupView): string => group.key)
     }
@@ -584,7 +596,7 @@ export struct ProxyGroupList {
     .contentStartOffset(0)
     .clipContent(ContentClipMode.BOUNDARY)
     .contentEndOffset((this.appStyle.floating ? FLOATING_BAR_INSET : 16))
-    .cachedCount(2)
+    .cachedCount(3)
     .sticky(StickyStyle.Header)
     .scrollBar(BarState.Auto)
     .edgeEffect(EdgeEffect.Spring)

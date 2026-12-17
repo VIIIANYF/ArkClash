@@ -1,6 +1,6 @@
 # 0029 常规设置、外部控制器与日志采集
 
-- 状态：已采纳（日志采集生命周期与格式部分由 [ADR-0039](0039-boot-scoped-structured-logs.md) 更新；已知模板只显示字面量的做法由 [ADR-0047](0047-persistent-run-events-and-log-redaction-switch.md) 改为保留参数、按开关脱敏）
+- 状态：已采纳（日志采集生命周期与格式部分由 [ADR-0039](0039-boot-scoped-structured-logs.md) 更新；已知模板只显示字面量的做法由 [ADR-0047](0047-persistent-run-events-and-log-redaction-switch.md) 改为保留参数、按开关脱敏；外部控制器可选从配置读取地址与密钥，见 [ADR-0056](0056-panel-controller-from-profile.md)）
 
 ## 决定
 

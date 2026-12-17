@@ -1,5 +1,7 @@
 import { common } from '@kit.AbilityKit';
-import { AppReleaseAsset, appReleaseUrl, AppUpdateState, appUpdateState } from '../../client/AppUpdate';
+import {
+  AppReleaseAsset, appReleaseUrl, AppUpdateState, appUpdateState, formatDisplayVersion
+} from '../../client/AppUpdate';
 import { connection, Connection } from '../../client/Connection';
 import { ControllerSocket, ControllerSocketState } from '../../client/ControllerSocket';
 import { parseGeoEvent } from '../../client/GeoResources';
@@ -169,7 +171,7 @@ export struct DashboardLiveStatus {
       return $r('app.string.live_status_update_available', this.updates.release.available);
     }
     if (this.updates.release !== undefined) {
-      return $r('app.string.live_status_update_current', this.updates.release.installed);
+      return $r('app.string.live_status_update_current', formatDisplayVersion(this.updates.release.installed));
     }
     return $r('app.string.live_status_check');
   }

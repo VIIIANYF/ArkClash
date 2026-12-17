@@ -82,10 +82,12 @@ export struct ProfileImportSheet {
   ImportActions() {
     Button({ type: ButtonType.Circle }) {
       SymbolIcon({ symbol: this.importingMany ? $r('sys.symbol.doc_text') : $r('sys.symbol.sort'), iconSize: HEADER_ICON_SIZE, iconColor: $r('sys.color.font_primary') })
+        .opacity(this.adding ? 0.38 : 1)
     }
     .attributeModifier(HEADER_ACTION)
     .systemMaterial(this.appStyle.headerMaterial())
-    .enabled(!this.adding)
+    .stateEffect(!this.adding)
+    .hitTestBehavior(this.adding ? HitTestMode.None : HitTestMode.Default)
     .accessibilityText(this.importingMany ? $r('app.string.profile_import_single') : $r('app.string.profile_import_batch'))
     .onClick((): void => this.toggleBatch())
   }

@@ -40,13 +40,20 @@ export struct DashboardUsage {
     return this.usage.days.length === 0 ? '—' : dashboardTraffic(this.usage.days[this.usage.days.length - 1]);
   }
 
+  @Computed
+  get peak(): number {
+    let max = 1;
+    for (const value of this.usage.days) {
+      if (value > max) {
+        max = value;
+      }
+    }
+    return max;
+  }
+
   private barHeight(day: number): number {
     const days = this.usage.days;
-    let peak = 1;
-    for (const value of days) {
-      peak = Math.max(peak, value);
-    }
-    return Math.max(BAR_MIN_HEIGHT, BAR_AREA_HEIGHT * (day < days.length ? days[day] : 0) / peak);
+    return Math.max(BAR_MIN_HEIGHT, BAR_AREA_HEIGHT * (day < days.length ? days[day] : 0) / this.peak);
   }
 
   private spoken(): string {

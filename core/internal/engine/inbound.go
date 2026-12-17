@@ -4,8 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"syscall"
 
 	corecfg "github.com/VOD-Studio/ArkClash/core/internal/config"
+	"github.com/VOD-Studio/ArkClash/core/internal/diagnostics"
 	"github.com/metacubex/mihomo/adapter/inbound"
 	"github.com/metacubex/mihomo/component/resolver"
 	"github.com/metacubex/mihomo/config"
@@ -13,24 +15,26 @@ import (
 	"github.com/metacubex/mihomo/dns"
 	"github.com/metacubex/mihomo/listener"
 	LC "github.com/metacubex/mihomo/listener/config"
+	"github.com/metacubex/mihomo/log"
 	"github.com/metacubex/mihomo/tunnel"
 )
 
 // 只保存重开入口与常规设置原地热更新所需的数据，不能延长旧节点、provider 或 resolver 的寿命。
 type inboundSettings struct {
-	inbound   config.Inbound
-	custom    []map[string]any
-	tunnels   []LC.Tunnel
-	dnsListen string
-	dnsMark   int
-	baseline  corecfg.GeneralBaseline
+	inbound           config.Inbound
+	custom            []map[string]any
+	tunnels           []LC.Tunnel
+	dnsListen         string
+	dnsListenExplicit bool
+	dnsMark           int
+	baseline          corecfg.GeneralBaseline
 	// 这份配置的 rule-provider 定义指纹，应用后随实例一起发布，供下一次热切换判断能否复用（ADR-0043）。
 	ruleProviderKeys map[string]string
 }
 
-func captureInbound(cfg *config.Config, mappings []map[string]any) inboundSettings {
+func captureInbound(cfg *config.Config, mappings []map[string]any, dnsListenExplicit bool) inboundSettings {
 	return inboundSettings{inbound: cfg.General.Inbound, custom: mappings, tunnels: cfg.Tunnels,
-		dnsListen: cfg.DNS.Listen, dnsMark: cfg.DNS.ListenRoutingMark}
+		dnsListen: cfg.DNS.Listen, dnsListenExplicit: dnsListenExplicit, dnsMark: cfg.DNS.ListenRoutingMark}
 }
 
 func withoutBusinessInbounds(cfg *config.Config) *config.Config {
@@ -80,7 +84,18 @@ func closeBusinessInbounds() error {
 	return err
 }
 
-func (e *Engine) restoreBusinessInboundsLocked() error {
+func (e *Engine) closeBusinessInboundsLocked() error {
+	err := closeBusinessInbounds()
+	if err == nil {
+		e.skippedMixedPort = 0
+	}
+	if tcp, udp := dns.ArkClashServerSnapshot(); tcp == "" && udp == "" {
+		e.activeDNSListen = ""
+	}
+	return err
+}
+
+func (e *Engine) restoreBusinessInboundsLocked(requireMixedPort bool) error {
 	s := e.desiredInbound
 	custom := make(map[string]C.InboundListener, len(s.custom))
 	for _, mapping := range s.custom {
@@ -101,26 +116,76 @@ func (e *Engine) restoreBusinessInboundsLocked() error {
 	listener.ReCreateSocks(b.SocksPort, tunnel.Tunnel)
 	listener.ReCreateRedir(b.RedirPort, tunnel.Tunnel)
 	listener.ReCreateTProxy(b.TProxyPort, tunnel.Tunnel)
-	listener.ReCreateMixed(b.MixedPort, tunnel.Tunnel)
+	bindErr, cleanupErr := listener.ArkClashReCreateMixed(b.MixedPort, tunnel.Tunnel)
+	if cleanupErr != nil {
+		return errors.Join(bindErr, cleanupErr)
+	}
+	e.skippedMixedPort = 0
+	if bindErr != nil {
+		if requireMixedPort || !errors.Is(bindErr, syscall.EADDRINUSE) {
+			return fmt.Errorf("mixed port binding failed: %w", bindErr)
+		}
+		e.skippedMixedPort = b.MixedPort
+	}
 	listener.ReCreateShadowSocks(b.ShadowSocksConfig, tunnel.Tunnel)
 	listener.ReCreateVmess(b.VmessConfig, tunnel.Tunnel)
 	listener.ReCreateTuic(b.TuicServer, tunnel.Tunnel)
 	listener.PatchInboundListeners(custom, tunnel.Tunnel, true)
 	listener.PatchTunnel(s.tunnels, tunnel.Tunnel)
-	lc := inbound.NewListenConfig()
-	lc.SetRouteMark(s.dnsMark)
-	dns.ReCreateServer(s.dnsListen, lc, resolver.DefaultService)
+	e.activeDNSListen = ""
+	if s.dnsListen != "" {
+		lc := inbound.NewListenConfig()
+		lc.SetRouteMark(s.dnsMark)
+		dns.ReCreateServer(s.dnsListen, lc, resolver.DefaultService)
+		tcp, udp := dns.ArkClashServerSnapshot()
+		if tcp == "" || udp == "" {
+			bindErr := dns.ArkClashLastListenError()
+			if !s.dnsListenExplicit {
+				// TUN 的 DNS 已在内存内经 DNSHijack 交给 resolver.DefaultService，配置自带的
+				// dns.listen 属于辅助监听；绑定失败时清理半开端口并记告警，不阻断系统 VPN 建连。
+				if closeErr := dns.ArkClashCloseServer(); closeErr != nil {
+					return closeErr
+				}
+				msg := "DNS listen unavailable"
+				if bindErr != nil {
+					msg = bindErr.Error()
+				}
+				log.Warnln("[ArkClash] profile dns.listen skipped: %s", msg)
+				e.events.Record("warning", "dns_listen_skipped", diagnostics.EventFields{Message: msg})
+			} else if bindErr != nil {
+				return fmt.Errorf("DNS binding failed: %w", bindErr)
+			} else {
+				return errors.New("DNS binding failed")
+			}
+		} else {
+			e.activeDNSListen = s.dnsListen
+		}
+	} else {
+		dns.ReCreateServer("", nil, nil)
+	}
 	if err := e.verifyBusinessInboundsLocked(custom); err != nil {
 		return err
 	}
 	tunnel.ArkClashResumeForwarding()
+	if e.skippedMixedPort != 0 {
+		message := fmt.Sprintf("mixed-port %d: address already in use", e.skippedMixedPort)
+		log.Warnln("[ArkClash] %s; mixed listener skipped", message)
+		e.events.Record("warning", "mixed_port_skipped", diagnostics.EventFields{Message: message})
+	}
 	return nil
+}
+
+func (e *Engine) effectiveMixedPort(port int) int {
+	if port == e.skippedMixedPort {
+		return 0
+	}
+	return port
 }
 
 func (e *Engine) verifyBusinessInboundsLocked(custom map[string]C.InboundListener) error {
 	b := e.desiredInbound.inbound
 	want := listener.Ports{Port: b.Port, SocksPort: b.SocksPort, RedirPort: b.RedirPort, TProxyPort: b.TProxyPort,
-		MixedPort: b.MixedPort, ShadowSocksConfig: b.ShadowSocksConfig, VmessConfig: b.VmessConfig}
+		MixedPort: e.effectiveMixedPort(b.MixedPort), ShadowSocksConfig: b.ShadowSocksConfig, VmessConfig: b.VmessConfig}
 	if !reflect.DeepEqual(*listener.GetPorts(), want) {
 		return errors.New("business port binding failed")
 	}
@@ -151,10 +216,10 @@ func (e *Engine) verifyBusinessInboundsLocked(custom map[string]C.InboundListene
 		return errors.New("tunnel binding failed")
 	}
 	tcp, udp := dns.ArkClashServerSnapshot()
-	if e.desiredInbound.dnsListen != "" && (tcp == "" || udp == "") {
+	if e.activeDNSListen != "" && (tcp == "" || udp == "") {
 		return errors.New("DNS binding failed")
 	}
-	if e.desiredInbound.dnsListen == "" && (tcp != "" || udp != "") {
+	if e.activeDNSListen == "" && (tcp != "" || udp != "") {
 		return errors.New("unexpected DNS listener")
 	}
 	return nil

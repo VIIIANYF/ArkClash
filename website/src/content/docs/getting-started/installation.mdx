@@ -17,8 +17,8 @@ import { Steps, Aside, Tabs, TabItem } from '@astrojs/starlight/components';
 
 | 文件名 | 适用场景 |
 |---|---|
-| `ArkClash-<版本>-unsigned.hap` | 手机 / 通用：已有匹配包名的调试 Profile（含 `USE_FRAUD_APP_PICKER`）时自行签名安装 |
-| `ArkClash-<版本>-tablet-pc-unsigned.hap` | 平板 / PC（`2in1`）：不含 `phone` 声明与受限 ACL，免受限权限即可自行签名安装 |
+| `ArkClash-<版本>-ohos-arm64-unsigned.hap` | 手机 / 通用：已有匹配包名的调试 Profile（含 `USE_FRAUD_APP_PICKER` 与 `KEEP_BACKGROUND_RUNNING_SYSTEM`）时自行签名安装 |
+| `ArkClash-<版本>-ohos-tablet-2in1-arm64-unsigned.hap` | 平板 / `2in1`：不含 `phone` 声明与受限 ACL，免受限权限即可自行签名安装 |
 | `SHA256SUMS` | 用于核对安装包完整性的校验和文件 |
 
 <Aside type="caution" title="安全提示">
@@ -52,7 +52,7 @@ Release 仅提供未签名包，完成下方签名步骤后使用 `hdc` 安装�
 
 ## 给未签名 HAP 签名
 
-校验 `ArkClash-<版本>-unsigned.hap`（平板或 PC 推荐下载不含 `phone` 声明与受限 ACL 的 `ArkClash-<版本>-tablet-pc-unsigned.hap`）后，准备调试密钥库（`.p12`）、签名证书（`.cer`）和调试 Profile（`.p7b`）。Profile 须匹配原包名 `com.vodstudio.arkclash` 与签名证书，并包含目标设备的 UDID（仅手机通用包需要勾选 `ohos.permission.USE_FRAUD_APP_PICKER`）。[华为调试 Profile 指南](https://developer.huawei.com/consumer/cn/doc/App/agc-help-debug-profile-0000002248181278/)
+校验 `ArkClash-<版本>-ohos-arm64-unsigned.hap`（平板或 `2in1` 推荐下载不含 `phone` 声明与受限 ACL 的 `ArkClash-<版本>-ohos-tablet-2in1-arm64-unsigned.hap`）后，准备调试密钥库（`.p12`）、签名证书（`.cer`）和调试 Profile（`.p7b`）。Profile 须匹配原包名 `com.vodstudio.arkclash` 与签名证书，并包含目标设备的 UDID（仅通用包需要勾选 `ohos.permission.USE_FRAUD_APP_PICKER` 与 `ohos.permission.KEEP_BACKGROUND_RUNNING_SYSTEM`）。[华为调试 Profile 指南](https://developer.huawei.com/consumer/cn/doc/App/agc-help-debug-profile-0000002248181278/)
 
 `hap-sign-tool.jar` 位于 `hdc` 同目录下的 `lib/` 中。将示例路径、版本和密钥别名替换成实际值，在终端执行并按提示输入密码。[华为命令行签名指南](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-Guides/ide-hmos-command-line-building-app/)
 
@@ -61,7 +61,7 @@ java -jar "/path/to/hap-sign-tool.jar" sign-app \
   -mode localSign -signAlg SHA256withECDSA -compatibleVersion 26 -pwdInputMode 1 \
   -keystoreFile "/path/to/debug.p12" -keyAlias "debugKey" \
   -appCertFile "/path/to/debug.cer" -profileFile "/path/to/debug.p7b" \
-  -inFile "/path/to/ArkClash-<版本>-unsigned.hap" \
+  -inFile "/path/to/ArkClash-<版本>-ohos-arm64-unsigned.hap" \
   -outFile "ArkClash-<版本>-signed.hap"
 ```
 
@@ -93,4 +93,4 @@ java -jar "/path/to/hap-sign-tool.jar" sign-app \
 
 ## 应用内检查更新
 
-GitHub 分发版在应用首次进入前台后自动检查一次更新。也可在仪表盘顶部点「运行状态」，手动检查、下载并保存校验通过的 HAP。安装仍按上面的签名和 HDC 步骤进行。可在「工具 → 常规」关闭「自动检查应用更新」。
+GitHub 分发版在应用首次进入前台后自动检查一次更新。也可在仪表盘顶部点「运行状态」，手动检查、下载并保存校验通过的 HAP。安装仍按上面的签名和 HDC 步骤进行。可在「工具 → 关于」关闭「自动检查更新」。

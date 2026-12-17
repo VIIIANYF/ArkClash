@@ -1,6 +1,7 @@
 package ctrl
 
 import (
+	"context"
 	"errors"
 	"io"
 	"strings"
@@ -49,6 +50,10 @@ func (b *CommandBridge) SetDispatcher(fn CommandDispatcher) {
 	b.handler.Store(&fn)
 }
 
+func (b *CommandBridge) HasDispatcher() bool {
+	return b.handler.Load() != nil
+}
+
 func (b *CommandBridge) Reply(id int64, status int, body []byte) {
 	b.pendingMu.Lock()
 	ch, ok := b.pending[id]
@@ -75,6 +80,31 @@ func (b *CommandBridge) Forward(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	name := "profiles/" + chi.URLParam(r, "name")
+	if strings.HasPrefix(r.URL.Path, "/arkclash/vpn/") {
+		name = strings.TrimPrefix(r.URL.Path, "/arkclash/")
+	}
+	reply, ok := b.send(r.Context(), *handler, name, string(body))
+	if ok {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(reply.status)
+		_, _ = w.Write(reply.body)
+	} else if r.Context().Err() == nil {
+		WriteError(w, r, http.StatusGatewayTimeout, errors.New("command timed out"))
+	}
+}
+
+// Invoke 供 VPN 进程内的 Go 调用 ArkTS，无需开放 controller 路由。
+func (b *CommandBridge) Invoke(ctx context.Context, name, body string) (int, []byte) {
+	handler := b.handler.Load()
+	if handler == nil || ctx.Err() != nil {
+		return 0, nil
+	}
+	reply, _ := b.send(ctx, *handler, name, body)
+	return reply.status, reply.body
+}
+
+func (b *CommandBridge) send(ctx context.Context, handler CommandDispatcher, name, body string) (commandReply, bool) {
 	id := b.seq.Add(1)
 	ch := make(chan commandReply, 1)
 	b.pendingMu.Lock()
@@ -85,23 +115,17 @@ func (b *CommandBridge) Forward(w http.ResponseWriter, r *http.Request) {
 		delete(b.pending, id)
 		b.pendingMu.Unlock()
 	}()
-
-	name := "profiles/" + chi.URLParam(r, "name")
-	if strings.HasPrefix(r.URL.Path, "/arkclash/vpn/") {
-		name = strings.TrimPrefix(r.URL.Path, "/arkclash/")
-	}
-	(*handler)(id, name, string(body))
+	handler(id, name, body)
 
 	timer := time.NewTimer(b.timeout)
 	defer timer.Stop()
 	select {
 	case reply := <-ch:
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(reply.status)
-		_, _ = w.Write(reply.body)
+		return reply, true
 	case <-timer.C:
-		WriteError(w, r, http.StatusGatewayTimeout, errors.New("command timed out"))
-	case <-r.Context().Done():
+		return commandReply{}, false
+	case <-ctx.Done():
+		return commandReply{}, false
 	}
 }
 

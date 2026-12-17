@@ -78,34 +78,12 @@ export struct IllustratedEmpty {
     .animation(this.fan(order))
   }
 
-  // 光晕和最前那张卡一起淡入，避免卡片出现前先剩一团色块。
-  @Builder
-  Glow(size: number, shiftY: number) {
-    Column()
-      .width(size)
-      .height(size)
-      .offset({ x: 0, y: shiftY })
-      .opacity(this.entered ? 1 : 0)
-      .animation(this.fan(0))
-      .radialGradient({
-        center: ['50%', '50%'],
-        radius: size / 2,
-        colors: [[this.appStyle.palette.brandSoft, 0], [Color.Transparent, 1]]
-      })
-  }
-
   @Builder
   CardStack() {
-    // 光晕比插画大，压在最前那张卡后面，超出部分不裁剪。
-    Stack() {
-      this.Glow(180, 8)
-      Stack({ alignContent: Alignment.Bottom }) {
-        this.ArtCard(BACK, 2, false)
-        this.ArtCard(MIDDLE, 1, false)
-        this.ArtCard(FRONT, 0, true)
-      }
-      .width(ART_WIDTH)
-      .height(ART_HEIGHT)
+    Stack({ alignContent: Alignment.Bottom }) {
+      this.ArtCard(BACK, 2, false)
+      this.ArtCard(MIDDLE, 1, false)
+      this.ArtCard(FRONT, 0, true)
     }
     .width(ART_WIDTH)
     .height(ART_HEIGHT)
@@ -115,20 +93,15 @@ export struct IllustratedEmpty {
   @Builder
   Badge(icon: Resource, error: boolean) {
     Stack() {
-      this.Glow(200, 0)
-      Stack() {
-        SymbolIcon({ symbol: icon, iconSize: 30, iconColor: error ? $r('app.color.status_error') : this.appStyle.palette.brand })
-      }
-      .width(72)
-      .height(72)
-      .borderRadius(24)
-      .backgroundColor(error ? $r('app.color.error_soft') : this.appStyle.palette.brandSoft)
-      .scale({ x: this.entered ? 1 : 0.86, y: this.entered ? 1 : 0.86 })
-      .opacity(this.entered ? 1 : 0)
-      .animation(this.fan(0))
+      SymbolIcon({ symbol: icon, iconSize: 30, iconColor: error ? $r('app.color.status_error') : this.appStyle.palette.brand })
     }
-    .width(200)
-    .height(132)
+    .width(72)
+    .height(72)
+    .borderRadius(24)
+    .backgroundColor(error ? $r('app.color.error_soft') : this.appStyle.palette.brandSoft)
+    .scale({ x: this.entered ? 1 : 0.86, y: this.entered ? 1 : 0.86 })
+    .opacity(this.entered ? 1 : 0)
+    .animation(this.fan(0))
     .accessibilityLevel('no')
   }
 
@@ -158,7 +131,7 @@ export struct IllustratedEmpty {
             .constraintSize({ maxWidth: 300 })
         }
       }
-      .margin({ top: this.kind === 'empty' ? 28 : 12 })
+      .margin({ top: this.kind === 'empty' ? 28 : 24 })
       .opacity(this.entered ? 1 : 0)
       .translate({ y: this.entered ? 0 : ENTER_OFFSET })
       .animation(enterMotion(this.motion, 3))

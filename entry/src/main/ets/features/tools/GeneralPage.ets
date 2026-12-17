@@ -2,7 +2,7 @@ import { common } from '@kit.AbilityKit';
 import { util } from '@kit.ArkTS';
 import { AppUpdateState, appUpdateState } from '../../client/AppUpdate';
 import { getAllowLan } from '../../client/Controller';
-import { GeneralSettingsState, generalSettingsState } from '../../client/GeneralSettings';
+import { cloneGeneralSettings, GeneralSettingsState, generalSettingsState } from '../../client/GeneralSettings';
 import { Connection, connection } from '../../client/Connection';
 import { appAppearance, AppearanceState } from '../../components/AppearanceState';
 import { DestinationTitle } from '../../components/DestinationTitle';
@@ -14,7 +14,7 @@ import { PAGE_GUTTER } from '../../components/Theme';
 import {
   compactGeneralCoreOverrides, DEFAULT_GENERAL_TEST_URL, defaultGeneralPorts, GeneralCoreOverrides,
   GeneralGeodataLoader, GeneralPorts, GeneralSettings, GENERAL_GEODATA_LOADERS, GENERAL_LEVELS, GENERAL_TIMEOUTS,
-  GENERAL_USER_AGENT_LIMIT, validGeneralTestUrl, validGeneralUserAgent
+  GENERAL_USER_AGENT_LIMIT, validGeneralTestUrl, validGeneralUserAgent, DEFAULT_CONTROLLER_ADDRESS
 } from '../../shared/GeneralSettings';
 import { USER_AGENT } from '../../shared/profiles/Download';
 import { SettingsSection } from './SettingsSection';
@@ -188,15 +188,7 @@ export struct GeneralPage {
   }
 
   private draft(): GeneralSettings {
-    const saved = this.settings.saved;
-    const overrides = compactGeneralCoreOverrides(cloneCoreOverrides(saved.coreOverrides));
-    return {
-      revision: saved.revision, ports: saved.ports, authentication: saved.authentication,
-      controllerSecret: saved.controllerSecret, userAgent: saved.userAgent, userAgents: saved.userAgents,
-      appendSystemDns: saved.appendSystemDns, hosts: saved.hosts,
-      delayTimeout: saved.delayTimeout, closeConnections: saved.closeConnections, logLevel: saved.logLevel,
-      captureLogs: saved.captureLogs, redactLogs: saved.redactLogs, coreOverrides: overrides
-    };
+    return cloneGeneralSettings(this.settings.saved);
   }
 
   private hasCoreOverride(key: CoreOverrideKey): boolean {
@@ -525,6 +517,15 @@ export struct GeneralPage {
     this.save(draft, true, `choice:${ms}`);
   }
 
+  // 外部控制器实际地址：内核在线时取运行快照，离线且从配置读取时还不知道地址。
+  private controllerAddressText(): ResourceStr {
+    if (this.conn.coreReady && this.conn.panelAddress !== '') {
+      return this.conn.panelAddress;
+    }
+    return this.settings.saved.controllerFromProfile === true ?
+      $r('app.string.kernel_controller_read_on_connect') : DEFAULT_CONTROLLER_ADDRESS;
+  }
+
   private hostCount(): string {
     const hosts = this.settings.saved.hosts;
     return hosts === null ? '0' : Object.keys(hosts).length.toString();
@@ -567,7 +568,7 @@ export struct GeneralPage {
     this.Rule()
     ListRow({ title: $r('app.string.general_controller'),
       value: this.settings.saved.controllerSecret === '' ? $r('app.string.general_off') :
-        this.conn.coreReady && !this.conn.panelOpen ? $r('app.string.general_controller_pending') : '127.0.0.1:9090',
+        this.conn.coreReady && !this.conn.panelOpen ? $r('app.string.general_controller_pending') : this.controllerAddressText(),
       onTap: (): void => this.openEditor('controller') })
   }
 
@@ -790,7 +791,7 @@ export struct GeneralPage {
         if (isOn && this.editorText === '') { this.editorText = generatedCredential(32); }
       } })
     if (this.panelEnabled) {
-      Text('127.0.0.1:9090').fontSize(14).fontColor($r('sys.color.font_secondary'))
+      Text(this.controllerAddressText()).fontSize(14).fontColor($r('sys.color.font_secondary'))
       TextInput({ text: this.editorText, placeholder: $r('app.string.general_controller_secret') })
         .type(InputType.Password).maxLength(512).onChange((text: string): void => { this.editorText = text; })
       Button($r('app.string.general_new_secret')).buttonStyle(ButtonStyleMode.TEXTUAL)

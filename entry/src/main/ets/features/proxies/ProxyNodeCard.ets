@@ -1,6 +1,6 @@
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
 import { uiResourceText } from '../../components/ResourceText';
-import { displayNodeText, splitNodeTag } from '../../components/NodeRegion';
+import { displayNodeText, EMPTY_NODE_PARTS, NodeNameParts, splitNodeTag } from '../../components/NodeRegion';
 import { NodeTagChip } from '../../components/NodeTagChip';
 import { ProxyDelay } from './ProxyDelay';
 import { proxyNodeProtocol, proxyNodeRestriction } from './ProxyLabels';
@@ -74,6 +74,15 @@ export struct ProxyNodeCard {
     return this.nestedSurface ? this.appStyle.palette.proxyNodeBackground : this.appStyle.palette.cardBackground;
   }
 
+  @Computed
+  get tagParts(): NodeNameParts {
+    if (this.node.nested) {
+      return this.node.leafName !== '' && this.node.leafName !== this.node.name ?
+        splitNodeTag(this.node.leafName) : EMPTY_NODE_PARTS;
+    }
+    return splitNodeTag(this.node.name);
+  }
+
   build() {
     Stack({ alignContent: this.tight ? Alignment.BottomEnd : Alignment.TopEnd }) {
       Button({ type: ButtonType.Normal }) {
@@ -103,7 +112,7 @@ export struct ProxyNodeCard {
       Column() {
         Row() {
           ProxyNodeName({ node: this.node, textSize: this.tight ? 13 : 14.5, leading: this.tight ? 17 : 19,
-            lines: this.cardType === 'compact' ? 1 : 2, stripTag: !this.tight })
+            lines: this.cardType === 'compact' ? 1 : 2, stripTag: !this.tight && !this.node.nested })
         }
         .width('100%')
         .height((this.cardType === 'compact' ? 19 : 38) * this.env.textScale)
@@ -116,7 +125,7 @@ export struct ProxyNodeCard {
               if (this.node.nested && this.node.leafName !== '' && this.node.leafName !== this.node.name) {
                 Text() {
                   Span(proxyNodeProtocol(this.node))
-                  Span(` · ${displayNodeText(this.node.leafName)}`)
+                  Span(` · ${displayNodeText(this.tagParts.name)}`)
                 }
                 .fontFamily(this.appStyle.fontFamily)
                 .fontSize(11.5)
@@ -137,8 +146,8 @@ export struct ProxyNodeCard {
                   .layoutWeight(1)
                   .hitTestBehavior(HitTestMode.None)
               }
-              if (splitNodeTag(this.node.name).tag !== '') {
-                NodeTagChip({ tag: splitNodeTag(this.node.name).tag, multiplier: splitNodeTag(this.node.name).multiplier })
+              if (this.tagParts.tag !== '') {
+                NodeTagChip({ tag: this.tagParts.tag, multiplier: this.tagParts.multiplier })
               }
             }
             .layoutWeight(1)

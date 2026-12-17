@@ -57,7 +57,7 @@ export struct ProxyDelay {
               .lineHeight(this.textLeading)
               .fontWeight(600)
               .fontFeature('"tnum" on')
-              .fontColor(proxyDelayInk(this.node.delay))
+              .fontColor(this.env.dimDelay ? $r('sys.color.font_tertiary') : proxyDelayInk(this.node.delay))
               .maxLines(1)
           }
         }

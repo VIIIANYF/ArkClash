@@ -2,14 +2,22 @@ package engine
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
 	"testing"
 	"time"
 
+	corecfg "github.com/VOD-Studio/ArkClash/core/internal/config"
 	"github.com/metacubex/mihomo/component/resolver"
+	"github.com/metacubex/mihomo/dns"
+	"github.com/metacubex/mihomo/listener"
 	"github.com/metacubex/mihomo/tunnel/statistic"
 	D "github.com/miekg/dns"
 )
@@ -200,7 +208,7 @@ func TestInboundPartialAttachRollsBack(t *testing.T) {
 	defer busy.Close()
 	free := inboundPort(t)
 	opts.Profile = "partial"
-	opts.ConfigPath = lifecycleWriteProfile(t, opts, opts.Profile, fmt.Sprintf("%s\nport: %d\nmixed-port: %d\n", lifecycleProfile, free, busy.Addr().(*net.TCPAddr).Port))
+	opts.ConfigPath = lifecycleWriteProfile(t, opts, opts.Profile, fmt.Sprintf("%s\nport: %d\nmixed-port: %d\n", lifecycleProfile, busy.Addr().(*net.TCPAddr).Port, free))
 	if err := start(opts); err != nil {
 		t.Fatal(err)
 	}
@@ -220,5 +228,220 @@ func TestInboundPartialAttachRollsBack(t *testing.T) {
 	}
 	if err := detachTun(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestInboundBusyMixedPortKeepsTun(t *testing.T) {
+	for _, scenario := range []struct {
+		name     string
+		network  string
+		override bool
+	}{
+		{name: "profile_tcp", network: "tcp"},
+		{name: "profile_udp", network: "udp"},
+		{name: "override_tcp", network: "tcp", override: true},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			mixedTCP := reserveGeneralPort(t)
+			defer mixedTCP.Close()
+			httpSocket := reserveGeneralPort(t)
+			defer httpSocket.Close()
+			otherBusy := reserveGeneralPort(t)
+			defer otherBusy.Close()
+			mixedPort := mixedTCP.Addr().(*net.TCPAddr).Port
+			mixedAddress := mixedTCP.Addr().String()
+			releaseBusy := mixedTCP.Close
+			if scenario.network == "udp" {
+				socket, err := net.ListenPacket("udp", mixedAddress)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer socket.Close()
+				if err := mixedTCP.Close(); err != nil {
+					t.Fatal(err)
+				}
+				releaseBusy = socket.Close
+			}
+			freeHTTP := httpSocket.Addr().(*net.TCPAddr).Port
+			if err := httpSocket.Close(); err != nil {
+				t.Fatal(err)
+			}
+			opts := lifecycleOptions(t)
+			opts.Profile = "mixed-busy"
+			profile := fmt.Sprintf("%s\nport: %d\n", lifecycleProfile, freeHTTP)
+			if !scenario.override {
+				profile += fmt.Sprintf("mixed-port: %d\n", mixedPort)
+			}
+			opts.ConfigPath = lifecycleWriteProfile(t, opts, opts.Profile, profile)
+			if err := start(opts); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = stop() })
+			if scenario.override {
+				settings := eng.current.General
+				settings.Revision = "mixed-configured"
+				settings.Ports = &corecfg.GeneralPorts{HTTP: freeHTTP, Mixed: mixedPort}
+				if err := saveGeneralTestSettings(settings); err != nil {
+					t.Fatal(err)
+				}
+			}
+			network := tunNetworkOptions{Stack: "gvisor", MTU: 1500, DNSHijacking: true}
+			if err := attachTun(11, network, hostAttachIdentity()); err != nil {
+				t.Fatalf("attach with busy mixed port: %v", err)
+			}
+			originalTun := eng.tun
+			if originalTun == nil || !eng.Status().ListenersOpen || listener.GetPorts().MixedPort != 0 {
+				t.Fatal("expected attached TUN and other listeners with mixed listener skipped")
+			}
+			inboundReachable(t, freeHTTP, true)
+			if scenario.network == "tcp" {
+				complement, err := net.ListenPacket("udp", mixedAddress)
+				if err != nil {
+					t.Fatalf("UDP half of mixed listener stayed open: %v", err)
+				}
+				_ = complement.Close()
+			} else {
+				complement, err := net.Listen("tcp", mixedAddress)
+				if err != nil {
+					t.Fatalf("TCP half of mixed listener stayed open: %v", err)
+				}
+				_ = complement.Close()
+			}
+			events, err := os.ReadFile(filepath.Join(opts.HomeDir, "logs", "core.jsonl"))
+			if err != nil || !strings.Contains(string(events), `"ev":"mixed_port_skipped"`) {
+				t.Fatalf("expected mixed_port_skipped event: %v", err)
+			}
+			if err := reload(opts.ConfigPath, opts.Profile, &opts.Profile); err != nil {
+				t.Fatalf("reload with busy mixed port: %v", err)
+			}
+			if eng.tun != originalTun || listener.GetPorts().MixedPort != 0 {
+				t.Fatal("reload did not preserve the attached TUN with mixed listener skipped")
+			}
+			inboundReachable(t, freeHTTP, true)
+			settings := eng.current.General
+			settings.Revision = "mixed-unrelated-save"
+			settings.LogLevel = "debug"
+			if err := saveGeneralTestSettings(settings); err != nil {
+				t.Fatalf("save unrelated settings with busy mixed port: %v", err)
+			}
+			settings.Revision = "mixed-live-edit"
+			settings.Ports = &corecfg.GeneralPorts{HTTP: freeHTTP, Mixed: otherBusy.Addr().(*net.TCPAddr).Port}
+			if err := saveGeneralTestSettings(settings); !errors.Is(err, corecfg.ErrGeneralPort) {
+				t.Fatalf("live edit to another busy mixed port: %v", err)
+			}
+			if eng.tun != originalTun || eng.current.General.Revision != "mixed-unrelated-save" {
+				t.Fatal("failed live edit replaced the TUN or committed settings")
+			}
+			if err := detachTun(); err != nil {
+				t.Fatal(err)
+			}
+			if err := releaseBusy(); err != nil {
+				t.Fatal(err)
+			}
+			if err := attachTun(11, network, hostAttachIdentity()); err != nil {
+				t.Fatalf("reconnect after releasing mixed port: %v", err)
+			}
+			inboundReachable(t, mixedPort, true)
+			packet, err := net.ListenPacket("udp", mixedAddress)
+			if packet != nil {
+				_ = packet.Close()
+			}
+			if !errors.Is(err, syscall.EADDRINUSE) {
+				t.Fatalf("reconnected mixed listener did not bind UDP: %v", err)
+			}
+		})
+	}
+}
+
+func TestProfileUnbindableDNSListenDegradesGracefullyWithoutBlockingTun(t *testing.T) {
+	opts := lifecycleOptions(t)
+	// 仅占用 UDP 端口，模拟鸿蒙系统 mDNS 占用 5353/udp 而 TCP 空闲的半绑定冲突场景。
+	busyUDP, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer busyUDP.Close()
+	busyAddr := busyUDP.LocalAddr().String()
+	freeMixed := inboundPort(t)
+	opts.Profile = "profile-dns-busy"
+	opts.ConfigPath = lifecycleWriteProfile(t, opts, opts.Profile, fmt.Sprintf(`%s
+mixed-port: %d
+dns:
+  enable: true
+  enhanced-mode: fake-ip
+  listen: %s
+  nameserver: [1.1.1.1]
+`, lifecycleProfile, freeMixed, busyAddr))
+	if err := start(opts); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { stop() })
+	if err := attachTun(11, tunNetworkOptions{Stack: "gvisor", MTU: 1500, DNSHijacking: true}, hostAttachIdentity()); err != nil {
+		t.Fatalf("profile auxiliary dns.listen conflict must not block TUN attach: %v", err)
+	}
+	// 半开 TCP DNS 监听必须已回滚清理，业务代理端口仍正常开放。
+	if tcp, udp := dns.ArkClashServerSnapshot(); tcp != "" || udp != "" {
+		t.Fatalf("half-open DNS listener leaked after fallback: tcp=%q udp=%q", tcp, udp)
+	}
+	inboundReachable(t, freeMixed, true)
+	// 运行事件中应记录跳过的告警事件，便于后续诊断。
+	eventBytes, err := os.ReadFile(filepath.Join(opts.HomeDir, "logs", "core.jsonl"))
+	if err != nil || !strings.Contains(string(eventBytes), `"ev":"dns_listen_skipped"`) {
+		t.Fatalf("expected dns_listen_skipped event in core.jsonl, err=%v content=%s", err, string(eventBytes))
+	}
+	// 在线修改与 listen 无关的 DNS 覆写（如 nameserver）不应因未生效的配置 dns.listen 失败。
+	nextServers := []string{"9.9.9.9"}
+	if err := updateDNSOverrides(corecfg.DNSOverrideRequest{
+		BootID:           eng.Status().BootID,
+		ExpectedRevision: "default",
+		Settings: corecfg.DNSOverrideSettings{
+			Revision: "servers-only",
+			Entries:  corecfg.DNSOverrideEntries{Servers: &nextServers},
+		},
+	}); err != nil {
+		t.Fatalf("updating unrelated DNS override while profile dns.listen skipped failed: %v", err)
+	}
+	if tcp, udp := dns.ArkClashServerSnapshot(); tcp != "" || udp != "" {
+		t.Fatalf("DNS listener unexpectedly opened after unrelated DNS override: tcp=%q udp=%q", tcp, udp)
+	}
+	if err := detachTun(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestExplicitDNSOverrideListenConflictReportsDetailAndRollsBack(t *testing.T) {
+	opts := lifecycleOptions(t)
+	busyTCP, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer busyTCP.Close()
+	busyAddr := busyTCP.Addr().String()
+	opts.Profile = "explicit-dns-busy"
+	opts.ConfigPath = lifecycleWriteProfile(t, opts, opts.Profile, lifecycleProfile+"\ndns:\n  enable: true\n  nameserver: [1.1.1.1]\n")
+	if err := start(opts); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { stop() })
+	// 未连接时显式写入被占用的 dns.listen 覆写，连接时必须回滚并在错误中透传真实绑定失败原因。
+	if err := updateDNSOverrides(corecfg.DNSOverrideRequest{
+		BootID:           eng.Status().BootID,
+		ExpectedRevision: "default",
+		Settings: corecfg.DNSOverrideSettings{
+			Revision: "explicit-busy",
+			Entries:  corecfg.DNSOverrideEntries{Listen: &busyAddr},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	err = attachTun(11, tunNetworkOptions{Stack: "gvisor", MTU: 1500, DNSHijacking: true}, hostAttachIdentity())
+	if err == nil {
+		t.Fatal("explicit DNS override listen conflict must fail attachTun")
+	}
+	if !strings.Contains(err.Error(), "DNS binding failed") || !strings.Contains(err.Error(), "tcp:") {
+		t.Fatalf("expected detailed DNS binding error containing underlying tcp cause, got: %v", err)
+	}
+	if eng.tun != nil || businessListenersOpen() {
+		t.Fatal("explicit DNS binding failure left TUN or listeners open")
 	}
 }

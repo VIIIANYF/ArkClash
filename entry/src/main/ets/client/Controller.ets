@@ -21,6 +21,7 @@ export interface RuntimeStatus {
   forward: 'stopped' | 'preparing' | 'running' | 'paused' | 'failed';
   sessionMode: 'tun' | 'proxyOnly';
   listenersOpen: boolean;
+  skippedMixedPort?: number;
   tunAttached: boolean;
   vpnCreated: boolean;
   startedAt: number;
@@ -28,6 +29,10 @@ export interface RuntimeStatus {
   revision: number;
   configRevision: number;
   panelOpen?: boolean;
+  // 外部控制器监听地址及其地址、密钥是否读自配置；开关关闭时没有地址（ADR-0056）。
+  panelAddress?: string;
+  panelAddressFromProfile?: boolean;
+  panelSecretFromProfile?: boolean;
   profileExtension?: string;
   standardRulesRevision?: string;
   version: string;
@@ -133,11 +138,25 @@ export async function reloadProfile(filesDir: string, profile: string, path: str
   await call(filesDir, http.RequestMethod.POST, '/arkclash/reload', JSON.stringify(body), 60000);
 }
 
-/** 局域网共享所用的 HTTP 代理端口，0 表示未开放；出口与服务探测使用 /arkclash/probe。 */
-export async function getProxyPort(filesDir: string): Promise<number> {
+export interface ProxyListeners {
+  mixed: number;
+  httpProxyPort: number;
+  allowLan: boolean;
+}
+
+export async function getProxyListeners(filesDir: string): Promise<ProxyListeners> {
   const c = await configs(filesDir);
   const mixed = (c['mixed-port'] as number | undefined) ?? 0;
-  return mixed > 0 ? mixed : (c['port'] as number | undefined) ?? 0;
+  return {
+    mixed: mixed,
+    httpProxyPort: mixed > 0 ? mixed : (c['port'] as number | undefined) ?? 0,
+    allowLan: c['allow-lan'] === true
+  };
+}
+
+/** 局域网共享所用的 HTTP 代理端口，0 表示未开放；出口与服务探测使用 /arkclash/probe。 */
+export async function getProxyPort(filesDir: string): Promise<number> {
+  return (await getProxyListeners(filesDir)).httpProxyPort;
 }
 
 /** 代理组及其选中节点的快照：getMainGroup、getGroupRows 共用同一份 /arkclash/proxies 解析。 */

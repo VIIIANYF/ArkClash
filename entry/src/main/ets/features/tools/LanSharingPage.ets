@@ -1,12 +1,12 @@
 import { common } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { Connection, connection } from '../../client/Connection';
-import { getAllowLan, getProxyPort } from '../../client/Controller';
+import { getProxyListeners } from '../../client/Controller';
 import { ControllerSocket } from '../../client/ControllerSocket';
 import {
   DiagnosticConnection, DiagnosticConnectionsFrame, DiagnosticRuntime, createConnectionsStream
 } from '../../client/Diagnostics';
-import { GeneralSettingsState, generalSettingsState } from '../../client/GeneralSettings';
+import { cloneGeneralSettings, GeneralSettingsState, generalSettingsState } from '../../client/GeneralSettings';
 import { lanNetwork } from '../../client/LanAddress';
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
 import { DestinationTitle } from '../../components/DestinationTitle';
@@ -63,22 +63,10 @@ function cloneGeneralForLan(source: GeneralSettings): GeneralSettings {
       password: source.authentication.password
     };
   }
-  return {
-    revision: source.revision,
-    ports: ports,
-    authentication: auth,
-    controllerSecret: source.controllerSecret,
-    userAgent: source.userAgent,
-    userAgents: source.userAgents !== undefined ? source.userAgents.slice() : undefined,
-    appendSystemDns: source.appendSystemDns,
-    hosts: source.hosts,
-    delayTimeout: source.delayTimeout,
-    closeConnections: source.closeConnections,
-    logLevel: source.logLevel,
-    captureLogs: source.captureLogs,
-    redactLogs: source.redactLogs,
-    coreOverrides: source.coreOverrides
-  };
+  const draft = cloneGeneralSettings(source);
+  draft.ports = ports;
+  draft.authentication = auth;
+  return draft;
 }
 
 // 局域网共享页：展示本机局域网代理地址、端口、认证开关及实时接入的其他设备。
@@ -94,6 +82,7 @@ export struct LanSharingPage {
   @Local private lanAddress: string = '';
   @Local private effectiveAllow: boolean = false;
   @Local private activePort: number = 0;
+  @Local private activeMixedPort: number = 0;
   @Local private allowSaving: boolean = false;
   @Local private settingsSaving: boolean = false;
   @Local private authExpanded: boolean = false;
@@ -106,6 +95,7 @@ export struct LanSharingPage {
   @Local private sheetError: ResourceStr = '';
   private shown: boolean = false;
   private refreshSeq: number = 0;
+  private proxySeq: number = 0;
   private socket?: ControllerSocket;
   private tracked: Map<string, LanTrackedConnection> = new Map<string, LanTrackedConnection>();
   private lastSampledAt: number = 0;
@@ -124,11 +114,49 @@ export struct LanSharingPage {
     return this.conn.allowLan ?? this.effectiveAllow;
   }
 
-  private currentPort(): number {
-    if (this.activePort > 0) {
-      return this.activePort;
+  private configuredPort(): number {
+    return this.general.saved.ports?.mixed ?? (this.mixedPortBusy() ? this.conn.skippedMixedPort :
+      this.activeMixedPort > 0 ? this.activeMixedPort : 7890);
+  }
+
+  private mixedPortBusy(): boolean {
+    return this.conn.connected && this.conn.skippedMixedPort > 0;
+  }
+
+  private proxyActive(): boolean {
+    return this.allowEnabled() && this.conn.connected && this.activePort > 0;
+  }
+
+  private proxyAddress(): ResourceStr {
+    if (this.mixedPortBusy()) {
+      return $r('app.string.lan_sharing_mixed_busy', this.conn.skippedMixedPort);
     }
-    return this.general.saved.ports?.mixed ?? 7890;
+    if (!this.allowEnabled()) {
+      return $r('app.string.lan_sharing_off');
+    }
+    if (!this.conn.connected) {
+      return $r('app.string.lan_proxy_pending');
+    }
+    if (this.activePort <= 0) {
+      return $r('app.string.dash_lan_no_port');
+    }
+    return this.lanAddress !== '' ? `${this.lanAddress}:${this.activePort}` : $r('app.string.lan_sharing_no_address');
+  }
+
+  private proxyProtocol(): ResourceStr {
+    if (this.mixedPortBusy()) {
+      if (!this.allowEnabled()) {
+        return $r('app.string.lan_sharing_mixed_busy_off');
+      }
+      if (this.proxyActive() && this.lanAddress !== '') {
+        return $r('app.string.lan_sharing_mixed_busy_http', `${this.lanAddress}:${this.activePort}`);
+      }
+      return $r('app.string.lan_sharing_mixed_busy_hint');
+    }
+    if (!this.proxyActive()) {
+      return $r('app.string.lan_sharing_off_hint');
+    }
+    return this.activeMixedPort > 0 ? $r('app.string.lan_sharing_proto_hint') : 'HTTP';
   }
 
   private currentUsername(): string {
@@ -140,12 +168,19 @@ export struct LanSharingPage {
   }
 
   aboutToDisappear(): void {
+    this.refreshSeq++;
+    this.proxySeq++;
     this.stopDevicesStream();
   }
 
-  @Monitor('foreground', 'conn.state', 'conn.coreReady', 'conn.allowLan', 'conn.bootId', 'conn.configRevision')
+  @Monitor('foreground', 'conn.state', 'conn.forward', 'conn.coreReady', 'conn.allowLan', 'conn.bootId', 'conn.skippedMixedPort',
+    'conn.configRevision')
   onStateChanged(): void {
     if (!this.shown || !this.foreground) {
+      this.refreshSeq++;
+      this.proxySeq++;
+      this.activePort = 0;
+      this.activeMixedPort = 0;
       this.stopDevicesStream();
       return;
     }
@@ -155,6 +190,7 @@ export struct LanSharingPage {
 
   private async refreshState(): Promise<void> {
     const seq = ++this.refreshSeq;
+    const proxy = this.refreshProxy();
     const context = this.context();
     try {
       await this.general.load(context);
@@ -173,20 +209,34 @@ export struct LanSharingPage {
         this.lanAddress = '';
       }
     }
-    if (this.conn.coreReady) {
-      try {
-        const allow = await getAllowLan(context.filesDir);
-        const port = await getProxyPort(context.filesDir);
-        if (seq === this.refreshSeq) {
-          this.effectiveAllow = allow;
-          this.activePort = port;
-        }
-      } catch (_error) {}
-    } else if (seq === this.refreshSeq) {
-      this.activePort = 0;
-    }
+    await proxy;
     if (seq === this.refreshSeq) {
       this.syncDevicesStream();
+    }
+  }
+
+  private async refreshProxy(): Promise<void> {
+    const seq = ++this.proxySeq;
+    if (!this.conn.connected) {
+      this.activePort = 0;
+      this.activeMixedPort = 0;
+    }
+    if (!this.shown || !this.foreground || !this.conn.coreReady) {
+      return;
+    }
+    const filesDir = this.context().filesDir;
+    try {
+      const listeners = await getProxyListeners(filesDir);
+      if (seq === this.proxySeq) {
+        this.effectiveAllow = listeners.allowLan;
+        this.activeMixedPort = this.conn.connected ? listeners.mixed : 0;
+        this.activePort = this.conn.connected ? listeners.httpProxyPort : 0;
+      }
+    } catch (_error) {
+      if (seq === this.proxySeq) {
+        this.activePort = 0;
+        this.activeMixedPort = 0;
+      }
     }
   }
 
@@ -295,10 +345,7 @@ export struct LanSharingPage {
     this.effectiveAllow = isOn;
     try {
       await this.conn.changeAllowLan(isOn);
-      if (this.conn.coreReady) {
-        this.effectiveAllow = await getAllowLan(this.context().filesDir);
-        this.activePort = await getProxyPort(this.context().filesDir);
-      }
+      await this.refreshProxy();
       this.syncDevicesStream();
     } catch (_error) {
       this.effectiveAllow = previous;
@@ -336,12 +383,14 @@ export struct LanSharingPage {
     try {
       await this.general.save(this.context(), draft);
       this.authExpanded = this.general.saved.authentication?.enabled === true;
-      if (draft.ports !== undefined && draft.ports.mixed > 0) {
-        this.activePort = draft.ports.mixed;
-      }
+      await this.refreshProxy();
       return true;
-    } catch (_error) {
-      this.toast($r('app.string.network_save_failed'));
+    } catch (error) {
+      if (this.sheetKind === 'port' && (error as Error).message.includes('general_settings_port_busy')) {
+        this.sheetError = $r('app.string.general_port_busy');
+      } else {
+        this.toast($r('app.string.network_save_failed'));
+      }
       return false;
     } finally {
       this.settingsSaving = false;
@@ -349,7 +398,7 @@ export struct LanSharingPage {
   }
 
   private openPortSheet(): void {
-    this.portDraft = `${this.currentPort()}`;
+    this.portDraft = `${this.configuredPort()}`;
     this.sheetError = '';
     this.sheetKind = 'port';
     this.sheetOpen = true;
@@ -388,6 +437,10 @@ export struct LanSharingPage {
     const port = this.validatePort(this.portDraft);
     if (port === 0) {
       this.sheetError = $r('app.string.lan_sharing_port_invalid');
+      return;
+    }
+    if (this.mixedPortBusy() && port === this.conn.skippedMixedPort) {
+      this.sheetError = $r('app.string.lan_sharing_mixed_busy', port);
       return;
     }
     const draft = cloneGeneralForLan(this.general.saved);
@@ -450,10 +503,10 @@ export struct LanSharingPage {
   }
 
   private async copyAddress(): Promise<void> {
-    if (!this.allowEnabled() || this.lanAddress === '') {
+    if (!this.proxyActive() || this.lanAddress === '') {
       return;
     }
-    const text = `${this.lanAddress}:${this.currentPort()}`;
+    const text = `${this.lanAddress}:${this.activePort}`;
     try {
       const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text);
       await pasteboard.getSystemPasteboard().setData(data);
@@ -485,16 +538,19 @@ export struct LanSharingPage {
   AddressHeroCard() {
     Row({ space: 14 }) {
       Stack() {
-        SymbolIcon({ symbol: $r('sys.symbol.nearby_devices'), iconSize: 26, iconColor: this.allowEnabled() ? this.appStyle.palette.brand : $r('sys.color.icon_secondary') })
+        SymbolIcon({ symbol: this.mixedPortBusy() ? $r('sys.symbol.exclamationmark_triangle') :
+          $r('sys.symbol.nearby_devices'), iconSize: this.mixedPortBusy() ? 23 : 26,
+          iconColor: this.mixedPortBusy() ? $r('app.color.warning') :
+            this.allowEnabled() ? this.appStyle.palette.brand : $r('sys.color.icon_secondary') })
       }
       .width(44)
       .height(44)
+      .borderRadius(15)
+      .backgroundColor(this.mixedPortBusy() ? $r('app.color.warning_soft') : Color.Transparent)
       .flexShrink(0)
 
       Column({ space: 3 }) {
-        Text(this.allowEnabled() ?
-          (this.lanAddress !== '' ? `${this.lanAddress}:${this.currentPort()}` : $r('app.string.lan_sharing_no_address')) :
-          $r('app.string.lan_sharing_off'))
+        Text(this.proxyAddress())
           .fontFamily(this.appStyle.fontFamily)
           .fontSize(17)
           .fontWeight(600)
@@ -502,7 +558,7 @@ export struct LanSharingPage {
           .fontFeature('"tnum" on')
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
-        Text(this.allowEnabled() ? $r('app.string.lan_sharing_proto_hint') : $r('app.string.lan_sharing_off_hint'))
+        Text(this.proxyProtocol())
           .fontFamily(this.appStyle.fontFamily)
           .fontSize(13)
           .fontColor($r('sys.color.font_secondary'))
@@ -512,13 +568,29 @@ export struct LanSharingPage {
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
 
-      if (this.allowEnabled() && this.lanAddress !== '') {
+      if (this.mixedPortBusy() && (!this.proxyActive() || this.lanAddress === '')) {
+        Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL }) {
+          Text($r('app.string.lan_sharing_change_port'))
+            .fontFamily(this.appStyle.fontFamily)
+            .fontSize(13)
+            .fontWeight(600)
+            .fontColor($r('app.color.warning'))
+            .maxLines(1)
+        }
+        .height(40)
+        .padding({ left: 12, right: 12 })
+        .backgroundColor($r('app.color.warning_soft'))
+        .enabled(!this.settingsSaving)
+        .accessibilityText(uiResourceText(this.getUIContext(), $r('app.string.lan_sharing_change_port')))
+        .onClick((): void => { this.openPortSheet(); })
+      } else if (this.allowEnabled() && this.lanAddress !== '') {
         Button({ type: ButtonType.Circle, buttonStyle: ButtonStyleMode.NORMAL }) {
           SymbolIcon({ symbol: $r('sys.symbol.rectangle_on_rectangle'), iconSize: 18, iconColor: this.appStyle.palette.brand })
         }
         .width(40)
         .height(40)
         .backgroundColor(this.appStyle.palette.brandSoft)
+        .visibility(this.proxyActive() ? Visibility.Visible : Visibility.Hidden)
         .accessibilityText(uiResourceText(this.getUIContext(), $r('app.string.lan_sharing_copy')))
         .onClick((): void => { this.copyAddress(); })
       }
@@ -611,11 +683,11 @@ export struct LanSharingPage {
           .fontSize(16)
           .fontColor($r('sys.color.font_primary'))
           .layoutWeight(1)
-        Text(`${this.currentPort()}`)
+        Text(`${this.configuredPort()}`)
           .fontFamily(this.appStyle.fontFamily)
           .fontSize(14)
           .fontFeature('"tnum" on')
-          .fontColor($r('sys.color.font_secondary'))
+          .fontColor(this.mixedPortBusy() ? $r('app.color.warning') : $r('sys.color.font_secondary'))
         SymbolIcon({ symbol: $r('sys.symbol.chevron_right'), iconSize: 14, iconColor: $r('sys.color.icon_secondary') })
       }
       .width('100%')
@@ -906,7 +978,7 @@ export struct LanSharingPage {
       },
       pageHidden: (): void => {
         this.shown = false;
-        this.stopDevicesStream();
+        this.onStateChanged();
       }
     }) {
       Scroll() {

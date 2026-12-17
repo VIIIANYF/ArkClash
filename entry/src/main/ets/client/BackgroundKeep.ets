@@ -1,5 +1,5 @@
-// 后台保活（ADR-0038、ADR-0046、ADR-0051）。用户开启后，连接期间由界面进程按所选方式维持活跃：
-// - notice（默认）：支持 taskKeeping 的设备（如 PC/2in1）优先使用计算任务，其余使用 dataTransfer 与系统实况窗；
+// 后台保活（ADR-0038、ADR-0046、ADR-0051、ADR-0059）。用户开启后，连接期间由界面进程按所选方式维持活跃：
+// - notice（默认）：支持 taskKeeping 的设备可在「计算任务」与「下载实况窗（dataTransfer）」间切换（默认计算任务），其余使用 dataTransfer；
 // - audio：audioPlayback 长时任务 + AVSession + 静音混音 AudioRenderer；
 // - location：location 长时任务 + 低功耗定位订阅（丢弃坐标）；
 // - pip：PiPWindow 画中画小窗（退到后台自动开启，由 pages/ 层注入宿主，避免 client/ 依赖 UI 节点）。
@@ -17,6 +17,7 @@ const DOMAIN = 0x0A11;
 const TAG = 'BackgroundKeep';
 const PREF_KEEP = 'backgroundKeep';
 const PREF_KEEP_MODE = 'backgroundKeepMode';
+const PREF_KEEP_NOTICE_CHANNEL = 'backgroundKeepNoticeChannel';
 const TUN_NAME = 'vpn-tun';
 // 数据传输长时任务必须在 10 分钟内更新实况窗进度，否则系统取消任务。
 const PROGRESS_INTERVAL_MS = 5 * 60 * 1000;
@@ -39,6 +40,7 @@ export type BackgroundKeepMode = 'notice' | 'audio' | 'location' | 'pip';
 export type KeepPipEvent = 'started' | 'restored' | 'closed' | 'error';
 
 export const BACKGROUND_KEEP_MODES: BackgroundKeepMode[] = ['notice', 'audio', 'location', 'pip'];
+export const BACKGROUND_NOTICE_CHANNELS: BackgroundKeepChannel[] = ['taskKeeping', 'dataTransfer'];
 
 export interface KeepPipHost {
   isSupported(): boolean;
@@ -54,6 +56,13 @@ export function parseKeepMode(raw: string): BackgroundKeepMode {
     return raw;
   }
   return 'notice';
+}
+
+export function parseNoticeChannel(raw: string): BackgroundKeepChannel | '' {
+  if (raw === 'taskKeeping' || raw === 'dataTransfer') {
+    return raw;
+  }
+  return '';
 }
 
 function formatBytes(bytes: number): string {
@@ -72,9 +81,11 @@ function formatBytes(bytes: number): string {
 
 @ObservedV2
 export class BackgroundKeep {
-  @Trace enabled: boolean = false;
+  @Trace enabled: boolean = true;
   @Trace mode: BackgroundKeepMode = 'notice';
   @Trace state: BackgroundKeepState = 'off';
+  @Trace taskKeepingSupported: boolean = false;
+  @Trace noticeChannel: BackgroundKeepChannel = 'dataTransfer';
   @Trace channel: BackgroundKeepChannel = 'dataTransfer';
   @Trace notificationAllowed: boolean = false;
   @Trace audioSupported: boolean = true;
@@ -162,13 +173,16 @@ export class BackgroundKeep {
 
   restore(context: common.UIAbilityContext): void {
     this.context = context;
-    this.channel = this.detectChannel();
+    this.taskKeepingSupported = this.detectTaskKeepingSupport();
     this.audioSupported = isAudioKeepSupported();
     this.locationSupported = isLocationKeepSupported();
     this.pipSupported = this.pipHost !== undefined ? this.pipHost.isSupported() : false;
     this.prefs = preferences.getPreferencesSync(context, { name: 'settings' });
-    this.enabled = this.prefs.getSync(PREF_KEEP, false) as boolean;
+    this.enabled = this.prefs.getSync(PREF_KEEP, true) as boolean;
     this.mode = parseKeepMode(this.prefs.getSync(PREF_KEEP_MODE, 'notice') as string);
+    const savedNotice = parseNoticeChannel(this.prefs.getSync(PREF_KEEP_NOTICE_CHANNEL, '') as string);
+    this.noticeChannel = this.resolveNoticeChannel(savedNotice);
+    this.channel = this.noticeChannel;
     this.listen(context);
     this.refreshNotificationStatus().then((): void => { this.reconcile(); }).catch((): void => {});
     if (this.locationSupported) {
@@ -222,6 +236,25 @@ export class BackgroundKeep {
     this.reconcile();
   }
 
+  /** 切换通知保活子方式（计算任务 / 下载实况窗）：仅刷新权限状态，已连接且处于通知模式时无缝切换底层任务。 */
+  async setNoticeChannel(context: common.UIAbilityContext, next: BackgroundKeepChannel): Promise<void> {
+    const resolved = this.resolveNoticeChannel(next);
+    if (resolved === this.noticeChannel && resolved === this.channel) {
+      return;
+    }
+    this.context = context;
+    this.prefs?.putSync(PREF_KEEP_NOTICE_CHANNEL, resolved);
+    await this.prefs?.flush();
+    this.noticeChannel = resolved;
+    this.channel = resolved;
+    this.removedByUser = false;
+    this.suspendReason = 0;
+    if (this.mode === 'notice' && resolved === 'dataTransfer') {
+      await this.refreshNotificationStatus();
+    }
+    this.reconcile();
+  }
+
   /** 用户希望保持连接时持有任务；宿主恢复期间保持不变。 */
   sync(wanted: boolean): void {
     if (wanted && !this.wanted) {
@@ -263,7 +296,7 @@ export class BackgroundKeep {
       } else if (this.mode === 'pip') {
         this.pipSupported = this.pipHost !== undefined ? this.pipHost.isSupported() : false;
       }
-      if (this.hasActiveRuntime && (this.state === 'suspended' || this.activeMode !== this.mode)) {
+      if (this.hasActiveRuntime && (this.state === 'suspended' || this.runtimeMismatch())) {
         await this.stop(context);
       }
       await this.apply();
@@ -389,18 +422,30 @@ export class BackgroundKeep {
     }
   }
 
-  private detectChannel(): BackgroundKeepChannel {
+  private detectTaskKeepingSupport(): boolean {
     try {
       const request = new backgroundTaskManager.ContinuousTaskRequest();
       request.backgroundTaskModes = [backgroundTaskManager.BackgroundTaskMode.MODE_TASK_KEEPING];
       request.backgroundTaskSubmodes = [backgroundTaskManager.BackgroundTaskSubmode.SUBMODE_NORMAL_NOTIFICATION];
-      if (request.isModeSupported()) {
-        return 'taskKeeping';
-      }
-    } catch (_error) {
-      // 非 2in1 设备未具备计算任务 ACL 时回退到 dataTransfer。
+      const supported = request.isModeSupported();
+      hilog.info(DOMAIN, TAG, 'taskKeeping mode supported %{public}s', supported ? 'true' : 'false');
+      return supported;
+    } catch (error) {
+      // 未具备计算任务 ACL 且非 2in1 设备时回退到 dataTransfer。
+      hilog.warn(DOMAIN, TAG, 'taskKeeping probe failed %{public}d', (error as BusinessError).code ?? -1);
+      return false;
     }
-    return 'dataTransfer';
+  }
+
+  private resolveNoticeChannel(preferred: BackgroundKeepChannel | ''): BackgroundKeepChannel {
+    if (!this.taskKeepingSupported) {
+      return 'dataTransfer';
+    }
+    return preferred === 'dataTransfer' ? 'dataTransfer' : 'taskKeeping';
+  }
+
+  private runtimeMismatch(): boolean {
+    return this.activeMode !== this.mode || (this.mode === 'notice' && this.activeChannel !== this.channel);
   }
 
   private async notificationsAllowed(context: common.UIAbilityContext): Promise<boolean> {
@@ -436,7 +481,7 @@ export class BackgroundKeep {
       this.state = 'off';
       return;
     }
-    if (this.hasActiveRuntime && this.activeMode !== this.mode) {
+    if (this.hasActiveRuntime && this.runtimeMismatch()) {
       await this.stop(context);
     }
     if (this.permissionMissing) {
@@ -494,7 +539,12 @@ export class BackgroundKeep {
     const agent = await this.ensureMainAgent(context);
     if (this.channel === 'taskKeeping') {
       try {
-        const task = await backgroundTaskManager.startBackgroundRunning(context, ['taskKeeping'], agent);
+        // API 21+ 手机/平板通过 KEEP_BACKGROUND_RUNNING_SYSTEM 申请计算任务需走 ContinuousTaskRequest 重载。
+        const request = new backgroundTaskManager.ContinuousTaskRequest();
+        request.backgroundTaskModes = [backgroundTaskManager.BackgroundTaskMode.MODE_TASK_KEEPING];
+        request.backgroundTaskSubmodes = [backgroundTaskManager.BackgroundTaskSubmode.SUBMODE_NORMAL_NOTIFICATION];
+        request.wantAgent = agent;
+        const task = await backgroundTaskManager.startBackgroundRunning(context, request);
         this.task = task;
         this.activeChannel = 'taskKeeping';
         this.activeMode = 'notice';
@@ -503,6 +553,8 @@ export class BackgroundKeep {
         return;
       } catch (error) {
         hilog.warn(DOMAIN, TAG, 'taskKeeping refused %{public}d, checking fallback', (error as BusinessError).code ?? -1);
+        this.taskKeepingSupported = false;
+        this.noticeChannel = 'dataTransfer';
         this.channel = 'dataTransfer';
         if (!await this.refreshNotificationStatus()) {
           this.state = 'failed';

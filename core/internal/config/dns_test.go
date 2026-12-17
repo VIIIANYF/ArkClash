@@ -126,3 +126,20 @@ func TestDNSOverrideMasterToggleAndDelayTimeout(t *testing.T) {
 		}
 	}
 }
+
+func TestDNSOverrideValidateListenRejectsPrivilegedAndNonIPHost(t *testing.T) {
+	for _, bad := range []string{"0.0.0.0:53", "127.0.0.1:53", "127.0.0.1:1023", "router.lan:1053", "127.0.0.1:0"} {
+		listen := bad
+		s := DNSOverrideSettings{Revision: "rev-bad", Entries: DNSOverrideEntries{Listen: &listen}}
+		if err := s.Validate(); !errors.Is(err, ErrDNSInvalid) {
+			t.Fatalf("listen %q should be rejected with ErrDNSInvalid, got %v", bad, err)
+		}
+	}
+	for _, good := range []string{"", "127.0.0.1:1053", "0.0.0.0:1053", "localhost:1053", "[::1]:1053", ":1053"} {
+		listen := good
+		s := DNSOverrideSettings{Revision: "rev-good", Entries: DNSOverrideEntries{Listen: &listen}}
+		if err := s.Validate(); err != nil {
+			t.Fatalf("listen %q should be valid, got %v", good, err)
+		}
+	}
+}

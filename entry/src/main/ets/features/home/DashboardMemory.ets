@@ -8,6 +8,8 @@ import { LabeledValue } from '../../components/Labels';
 import { DASHBOARD_CARD, PAGE_GUTTER } from '../../components/Theme';
 import { DashboardCardHeader } from './DashboardCardHeader';
 
+const MEMORY_POLL_MS = 5000;
+
 @ComponentV2
 export struct DashboardMemory {
   @Local private appStyle: AppearanceState = appAppearance;
@@ -17,7 +19,12 @@ export struct DashboardMemory {
   @Local core: MemoryStats = memoryStats;
   @Local ui: UiMemoryStats = uiMemoryStats;
   @Local details: boolean = false;
-  @Local clock: number = Date.now();
+  // 只把格式化后确实发生可见变化的派生值提交到卡片树，避免切页和 5 秒轮询空转重建。
+  @Local private staleState: boolean = false;
+  @Local private appAmount: string = '—';
+  @Local private coreAmount: string = '—';
+  @Local private appPercent: number = 0;
+  @Local private corePercent: number = 0;
   private timer: number = -1;
   private resumedAt: number = 0;
   private context: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
@@ -41,7 +48,6 @@ export struct DashboardMemory {
     if (this.timer === -1) {
       this.resumedAt = now;
     }
-    this.clock = now;
     if (this.conn.coreReady) {
       this.core.start(this.context.filesDir, 'dashboard-memory');
     } else {
@@ -50,13 +56,23 @@ export struct DashboardMemory {
         this.core.reset();
       }
     }
+    this.refreshSnapshot(now);
     if (this.timer === -1) {
-      this.ui.refresh();
-      this.timer = setInterval((): void => {
-        this.clock = Date.now();
+      // 刚切页回来且样本仍在 5 秒有效期内时不重复发起 hidebug IPC，把帧预算留给切页与首屏渲染。
+      if (this.ui.sampledAt === 0 || this.ui.failed || now - this.ui.sampledAt >= MEMORY_POLL_MS) {
         this.ui.refresh();
-      }, 5000);
+      }
+      this.timer = setInterval((): void => {
+        this.refreshSnapshot(Date.now());
+        this.ui.refresh();
+      }, MEMORY_POLL_MS);
     }
+  }
+
+  @Monitor('ui.pssSwapBytes', 'ui.rssBytes', 'ui.sampledAt', 'ui.failed',
+    'core.corePssSwapBytes', 'core.coreBytes', 'core.received', 'core.sampledAt', 'core.failed')
+  onSamplesChanged(): void {
+    this.refreshSnapshot(Date.now());
   }
 
   private stop(): void {
@@ -68,23 +84,8 @@ export struct DashboardMemory {
     }
   }
 
-  private stale(): boolean {
-    const uiAnchor = Math.max(this.ui.sampledAt, this.resumedAt);
-    const coreAnchor = Math.max(this.core.sampledAt, this.resumedAt);
-    return this.ui.failed || this.core.failed || (this.ui.sampledAt > 0 && this.clock - uiAnchor > 10000) ||
-      (this.conn.coreReady && this.core.sampledAt > 0 && this.clock - coreAnchor > 5000);
-  }
-
   private usePss(): boolean {
     return !this.conn.coreReady || !this.core.received || this.core.corePssSwapBytes > 0;
-  }
-
-  private totalRss(): number {
-    return this.ui.rssBytes + (this.conn.coreReady && this.core.received ? this.core.coreBytes : 0);
-  }
-
-  private totalPssSwap(): number {
-    return this.ui.pssSwapBytes + (this.conn.coreReady && this.core.received ? this.core.corePssSwapBytes : 0);
   }
 
   private appMetricBytes(): number {
@@ -98,8 +99,97 @@ export struct DashboardMemory {
     return this.usePss() ? this.core.corePssSwapBytes : this.core.coreBytes;
   }
 
-  private totalMetricBytes(): number {
-    return this.appMetricBytes() + this.coreMetricBytes();
+  private refreshSnapshot(now: number): void {
+    const uiAnchor = Math.max(this.ui.sampledAt, this.resumedAt);
+    const coreAnchor = Math.max(this.core.sampledAt, this.resumedAt);
+    const nextStale = this.ui.failed || this.core.failed ||
+      (this.ui.sampledAt > 0 && now - uiAnchor > 10000) ||
+      (this.conn.coreReady && this.core.sampledAt > 0 && now - coreAnchor > 5000);
+    const appBytes = this.appMetricBytes();
+    const coreBytes = this.coreMetricBytes();
+    const total = appBytes + coreBytes;
+    const nextAppAmount = this.ui.sampledAt > 0 ? dashboardTraffic(appBytes) : '—';
+    const nextCoreAmount = this.conn.coreReady && this.core.received ? dashboardTraffic(coreBytes) : '—';
+    // 进度条按 0.5% 步进量化，忽略不足 1vp 的细微字节波动，静止待机时不触发无意义重绘。
+    const nextAppPercent = this.ui.sampledAt > 0 && total > 0 ? Math.round((appBytes / total) * 200) / 2 : 0;
+    const nextCorePercent = this.conn.coreReady && this.core.received && total > 0 ?
+      Math.round((coreBytes / total) * 200) / 2 : 0;
+
+    if (this.staleState !== nextStale) { this.staleState = nextStale; }
+    if (this.appAmount !== nextAppAmount) { this.appAmount = nextAppAmount; }
+    if (this.coreAmount !== nextCoreAmount) { this.coreAmount = nextCoreAmount; }
+    if (this.appPercent !== nextAppPercent) { this.appPercent = nextAppPercent; }
+    if (this.corePercent !== nextCorePercent) { this.corePercent = nextCorePercent; }
+  }
+
+  @Builder
+  Details() {
+    DashboardMemoryDetails({ conn: this.conn, core: this.core, ui: this.ui, stale: this.staleState })
+  }
+
+  build() {
+    Column({ space: 12 }) {
+      // 过期提示与详情箭头放在标题行右侧占位，不为错误态或编辑态改动布局高度。
+      Row({ space: 8 }) {
+        Row() {
+          DashboardCardHeader({ title: $r('app.string.card_memory'), glyph: 'memory' })
+        }
+        .layoutWeight(1)
+        Text($r('app.string.dash_memory_stale'))
+          .fontFamily(this.appStyle.fontFamily)
+          .fontSize(12)
+          .lineHeight(18)
+          .height(18)
+          .fontColor($r('app.color.warning'))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .constraintSize({ maxWidth: '52%' })
+          .visibility(this.staleState ? Visibility.Visible : Visibility.Hidden)
+        AppGlyph({ name: 'chevronForward', iconSize: 14, iconColor: $r('sys.color.font_tertiary') })
+          .visibility(this.interactive ? Visibility.Visible : Visibility.Hidden)
+      }
+      .width('100%')
+      .height(18)
+      Column({ space: 10 }) {
+        DashboardMemoryMeter({ label: $r('app.string.dash_memory_app'), sharePercent: this.appPercent,
+          amount: this.appAmount, color: this.appStyle.palette.brand })
+        DashboardMemoryMeter({ label: $r('app.string.dash_memory_core'), sharePercent: this.corePercent,
+          amount: this.coreAmount, color: this.appStyle.palette.dashSeriesSecondary })
+      }
+      .alignItems(HorizontalAlign.Start)
+      .width('100%')
+    }
+    .alignItems(HorizontalAlign.Start)
+    .attributeModifier(DASHBOARD_CARD)
+    .backgroundColor(this.appStyle.palette.cardBackground)
+    .onClick((): void => { if (this.interactive) { this.details = true; } })
+    .bindSheet($$this.details, this.Details, {
+      title: { title: $r('app.string.card_memory') },
+      detents: [SheetSize.MEDIUM, SheetSize.LARGE], scrollSizeMode: ScrollSizeMode.CONTINUOUS,
+      systemMaterial: this.appStyle.sheetMaterial(), showClose: true
+    })
+  }
+}
+
+/** 内存详情抽屉独立组件：仅在抽屉打开时订阅原始字节与采样时间，不影响首页卡片常驻开销。 */
+@ComponentV2
+struct DashboardMemoryDetails {
+  @Local private appStyle: AppearanceState = appAppearance;
+  @Param @Require conn: Connection;
+  @Param @Require core: MemoryStats;
+  @Param @Require ui: UiMemoryStats;
+  @Param stale: boolean = false;
+
+  private usePss(): boolean {
+    return !this.conn.coreReady || !this.core.received || this.core.corePssSwapBytes > 0;
+  }
+
+  private totalRss(): number {
+    return this.ui.rssBytes + (this.conn.coreReady && this.core.received ? this.core.coreBytes : 0);
+  }
+
+  private totalPssSwap(): number {
+    return this.ui.pssSwapBytes + (this.conn.coreReady && this.core.received ? this.core.corePssSwapBytes : 0);
   }
 
   private memoryReady(): boolean {
@@ -107,8 +197,7 @@ export struct DashboardMemory {
       this.conn.hostState === 'stopped');
   }
 
-  @Builder
-  Details() {
+  build() {
     Scroll() {
       Column({ space: 16 }) {
         Column({ space: 8 }) {
@@ -182,7 +271,7 @@ export struct DashboardMemory {
           .width('100%')
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .visibility(this.stale() ? Visibility.Visible : Visibility.Hidden)
+          .visibility(this.stale ? Visibility.Visible : Visibility.Hidden)
       }
       .width('100%')
       .alignItems(HorizontalAlign.Start)
@@ -193,62 +282,6 @@ export struct DashboardMemory {
     .align(Alignment.TopStart)
     .scrollBar(BarState.Off)
   }
-
-  private appShare(): number {
-    const total = this.totalMetricBytes();
-    return this.ui.sampledAt > 0 && total > 0 ? this.appMetricBytes() / total : 0;
-  }
-
-  private coreShare(): number {
-    const total = this.totalMetricBytes();
-    return this.conn.coreReady && this.core.received && total > 0 ?
-      this.coreMetricBytes() / total : 0;
-  }
-
-  build() {
-    Column({ space: 12 }) {
-      // 过期提示与详情箭头放在标题行右侧占位，不为错误态或编辑态改动布局高度。
-      Row({ space: 8 }) {
-        Row() {
-          DashboardCardHeader({ title: $r('app.string.card_memory'), glyph: 'memory' })
-        }
-        .layoutWeight(1)
-        Text($r('app.string.dash_memory_stale'))
-          .fontFamily(this.appStyle.fontFamily)
-          .fontSize(12)
-          .lineHeight(18)
-          .height(18)
-          .fontColor($r('app.color.warning'))
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .constraintSize({ maxWidth: '52%' })
-          .visibility(this.stale() ? Visibility.Visible : Visibility.Hidden)
-        AppGlyph({ name: 'chevronForward', iconSize: 14, iconColor: $r('sys.color.font_tertiary') })
-          .visibility(this.interactive ? Visibility.Visible : Visibility.Hidden)
-      }
-      .width('100%')
-      .height(18)
-      Column({ space: 10 }) {
-        DashboardMemoryMeter({ label: $r('app.string.dash_memory_app'), share: this.appShare(),
-          amount: this.ui.sampledAt > 0 ? dashboardTraffic(this.appMetricBytes()) : '—',
-          color: this.appStyle.palette.brand })
-        DashboardMemoryMeter({ label: $r('app.string.dash_memory_core'), share: this.coreShare(),
-          amount: this.conn.coreReady && this.core.received ? dashboardTraffic(this.coreMetricBytes()) : '—',
-          color: this.appStyle.palette.dashSeriesSecondary })
-      }
-      .alignItems(HorizontalAlign.Start)
-      .width('100%')
-    }
-    .alignItems(HorizontalAlign.Start)
-    .attributeModifier(DASHBOARD_CARD)
-    .backgroundColor(this.appStyle.palette.cardBackground)
-    .onClick((): void => { if (this.interactive) { this.details = true; } })
-    .bindSheet($$this.details, this.Details, {
-      title: { title: $r('app.string.card_memory') },
-      detents: [SheetSize.MEDIUM, SheetSize.LARGE], scrollSizeMode: ScrollSizeMode.CONTINUOUS,
-      systemMaterial: this.appStyle.sheetMaterial(), showClose: true
-    })
-  }
 }
 
 /** 内存卡的一行：名称、占两者合计比例的细条和内存占用数值（优先 PSS + SwapPss）。 */
@@ -256,7 +289,7 @@ export struct DashboardMemory {
 struct DashboardMemoryMeter {
   @Local private appStyle: AppearanceState = appAppearance;
   @Param @Require label: ResourceStr;
-  @Param share: number = 0;
+  @Param sharePercent: number = 0;
   @Param amount: string = '—';
   @Param color: ResourceColor = Color.Transparent;
 
@@ -272,7 +305,7 @@ struct DashboardMemoryMeter {
         .width(34)
       Row() {
         Row()
-          .width(`${this.share * 100}%`)
+          .width(`${this.sharePercent}%`)
           .height(6)
           .borderRadius(3)
           .backgroundColor(this.color)

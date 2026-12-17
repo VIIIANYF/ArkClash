@@ -1,3 +1,12 @@
+// 抽屉退出时窗口可能已失效，提示失败不能让已完成的选点或保存操作走进失败分支。
+export function showProxyToast(ui: UIContext, message: ResourceStr): void {
+  try {
+    ui.getPromptAction().showToast({ message: message });
+  } catch (_error) {
+    return;
+  }
+}
+
 /** ProxyBrowser、ProxyTestSession 给出的提示代号对应的文案；代理页和首页节点抽屉共用。 */
 export function proxyNoticeLabel(notice: string): Resource {
   switch (notice) {

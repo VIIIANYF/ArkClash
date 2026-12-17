@@ -1,4 +1,5 @@
 import { AppearanceState, appAppearance } from './AppearanceState';
+import { INTERACTIVE_FRAME_RATE } from './Motion';
 import { accessibility } from '@kit.AccessibilityKit';
 import { UIContext, UIUtils } from '@kit.ArkUI';
 
@@ -72,9 +73,10 @@ export class PressRippleState {
           this.inkOpacity = 1;
         });
       });
-      context.animateTo({ duration: 360, curve: Curve.EaseOut }, (): void => {
-        UIUtils.applySync((): void => { this.inkScale = 1; });
-      });
+      context.animateTo({ duration: 360, curve: Curve.EaseOut, expectedFrameRateRange: INTERACTIVE_FRAME_RATE },
+        (): void => {
+          UIUtils.applySync((): void => { this.inkScale = 1; });
+        });
     } else if (event.type === TouchType.Up) {
       this.release(context, false);
     } else if (event.type === TouchType.Move && point !== undefined &&
@@ -88,7 +90,10 @@ export class PressRippleState {
       return;
     }
     this.pressed = false;
-    context.animateTo({ duration: cancelled ? 80 : 220, delay: cancelled ? 0 : 80, curve: Curve.EaseOut }, (): void => {
+    context.animateTo({
+      duration: cancelled ? 80 : 220, delay: cancelled ? 0 : 80, curve: Curve.EaseOut,
+      expectedFrameRateRange: INTERACTIVE_FRAME_RATE
+    }, (): void => {
       UIUtils.applySync((): void => { this.inkOpacity = 0; });
     });
   }

@@ -4,6 +4,8 @@ export const GENERAL_TIMEOUTS: number[] = [500, 1000, 2000, 3000, 5000, 8000, 10
 export const GENERAL_GEODATA_LOADERS: string[] = ['standard', 'memconservative'];
 export const DEFAULT_GENERAL_TEST_URL = 'https://www.gstatic.com/generate_204';
 export const GENERAL_USER_AGENT_LIMIT = 64;
+// 外部控制器不从配置读取地址时的监听地址，与内核 corecfg.DefaultPanelAddress 一致。
+export const DEFAULT_CONTROLLER_ADDRESS = '127.0.0.1:9090';
 
 export type GeneralGeodataLoader = 'standard' | 'memconservative';
 
@@ -34,6 +36,7 @@ export interface GeneralSettings {
   ports?: GeneralPorts;
   authentication?: GeneralAuthentication;
   controllerSecret: string;
+  controllerFromProfile?: boolean; // 外部控制器的地址、密钥优先读配置，缺的项沿用软件设置（ADR-0056）
   userAgent: string;
   userAgents?: string[];
   appendSystemDns?: boolean;
@@ -42,6 +45,7 @@ export interface GeneralSettings {
   closeConnections?: boolean;
   logLevel: string;
   captureLogs: boolean;
+  notifyProxyDown?: boolean;
   redactLogs?: boolean; // 日志页与导出额外抹掉链接、IP；缺省 = 不抹，只遮凭据（ADR-0047）
   coreOverrides?: GeneralCoreOverrides;
 }
@@ -126,6 +130,8 @@ export function checkedGeneralSettings(input: GeneralSettings): GeneralSettings 
     !GENERAL_TIMEOUTS.includes(input.delayTimeout) || typeof input.captureLogs !== 'boolean' ||
     (input.appendSystemDns !== undefined && typeof input.appendSystemDns !== 'boolean') ||
     (input.redactLogs !== undefined && typeof input.redactLogs !== 'boolean') ||
+    (input.notifyProxyDown !== undefined && typeof input.notifyProxyDown !== 'boolean') ||
+    (input.controllerFromProfile !== undefined && typeof input.controllerFromProfile !== 'boolean') ||
     (input.closeConnections !== undefined && typeof input.closeConnections !== 'boolean')) {
     throw new Error(invalid);
   }
