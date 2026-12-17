@@ -90,6 +90,54 @@
 
 * **ui:** 使用系统异步接口采集界面进程内存，避免在 ArkTS 主线程同步读取 smaps。
 
+## [0.7.3](https://github.com/VOD-Studio/ArkClash/compare/v0.7.2...v0.7.3) (2026-12-17)
+
+
+### 新增功能
+
+* **dashboard:** 与代理页共用节点长按菜单和保存流程 ([df93d30](https://github.com/VOD-Studio/ArkClash/commit/df93d300f2dee15f87074640272ec77cd2d62c7c))
+* **mihomo:** 暴露代理集合健康检查结果 ([3e426fd](https://github.com/VOD-Studio/ArkClash/commit/3e426fd52387f43e1feb784c7b37fd74197b3a10))
+* **ui:** 在流量统计中显示域名归属 ([90b4f82](https://github.com/VOD-Studio/ArkClash/commit/90b4f82d863c427a1c1df195bdd04fa721a16a74))
+* **ui:** 支持手机计算任务保活并默认开启 ([7707327](https://github.com/VOD-Studio/ArkClash/commit/7707327b721cfced69eeebc8a197a673c93668b9))
+* **vpn:** 支持首页节点健康检查失败提醒 ([8004724](https://github.com/VOD-Studio/ArkClash/commit/800472497c8facecb5ee95ac9f73d9bb3d7782d8))
+* **vpn:** 检测本地 TUN 转发停滞并按会话恢复 ([cb4e85a](https://github.com/VOD-Studio/ArkClash/commit/cb4e85a50e78bab52a2bab09bd6f6712f7d3e3df))
+* **vpn:** 监听系统隧道变化并在确认丢失后撤销已连接状态 ([67fe2b0](https://github.com/VOD-Studio/ArkClash/commit/67fe2b005a8953abc9ef33afb85e38ed72e703b9))
+* **vpn:** 隧道意外丢失后在原宿主内自动重连一次 ([2e22c13](https://github.com/VOD-Studio/ArkClash/commit/2e22c13b028a6570a49020a5419e3ffa44faac1c))
+* 外部控制器可从配置读取地址与密钥 ([35d23aa](https://github.com/VOD-Studio/ArkClash/commit/35d23aa5e2e53a7d7a6319156e2dc9222c5e49f0))
+* 按域名记录访问应用 ([a95be38](https://github.com/VOD-Studio/ArkClash/commit/a95be380bc0f2e0b6a82a4a4dac6a029f9f15eb6))
+* 显示各代理集合的订阅用量 ([c5df2f7](https://github.com/VOD-Studio/ArkClash/commit/c5df2f7df25cd459c0d310c2d322be5444853b33))
+
+
+### 体验优化
+
+* **home:** 消除切页重绘级联、高频走势图重算并收口 LTPO 空闲刷新率 ([cf28563](https://github.com/VOD-Studio/ArkClash/commit/cf285637f507494a22df9311b3d274b506136f61))
+* **tabs:** 优化代理、配置与工具页滚动重建与摘要批量提交 ([4debde8](https://github.com/VOD-Studio/ArkClash/commit/4debde8bdda657e1bdce27ef446dd015df3bc266))
+* **ui:** 拆分页签宿主状态并补齐切页预热与 LTPO 帧率声明 ([f71cffc](https://github.com/VOD-Studio/ArkClash/commit/f71cffc0b7ee3140d6b0ec656d698dbadb2b473a))
+* **ui:** 细化页签状态隔离、收口内存轮询并消除代理折叠组离屏通道 ([3cc84d1](https://github.com/VOD-Studio/ArkClash/commit/3cc84d1ef6ceeaf060f67cfe48e5c141b9d6a7a0))
+* **ui:** 缓存图标离屏位图与系统资源文本减少绘制通道 ([f75d507](https://github.com/VOD-Studio/ArkClash/commit/f75d507269388a628b1db2ee55425f12644734d9))
+
+
+### 问题修复
+
+* **core:** 容错处理配置自带 DNS 监听绑定失败 ([3a47d0e](https://github.com/VOD-Studio/ArkClash/commit/3a47d0e31179920b61ca0cf17da79e8d44cf3418))
+* **dashboard:** 切换节点后保持代理组抽屉打开 ([af2be44](https://github.com/VOD-Studio/ArkClash/commit/af2be444179c5d33664eaefe582d8191a4b6dd35))
+* **profiles:** 修复从链接导入顶部确认按钮始终置灰问题 ([a6cb1f8](https://github.com/VOD-Studio/ArkClash/commit/a6cb1f8e6b6a26dc6c60aee60fdb666bfe623c4d))
+* **proxies:** 扩展节点倍率、链路标签与无国旗地区解析 ([33d2ceb](https://github.com/VOD-Studio/ArkClash/commit/33d2ceb6dfc322c6c6a376c0b41ce6cdba9b79ed))
+* **ui:** 修复切换图标风格时位图不刷新与串联计算读到旧图层 ([f53212a](https://github.com/VOD-Studio/ArkClash/commit/f53212a70d041c3176255dac08d2ffe75ad02aed))
+* **ui:** 修正图标离屏光栅化坐标单位与贴纸阴影合成 ([59260af](https://github.com/VOD-Studio/ArkClash/commit/59260af19359a14510b791a98709eae6818a7655))
+* **ui:** 去掉空状态插画背后的径向渐变光晕 ([5f694a7](https://github.com/VOD-Studio/ArkClash/commit/5f694a703541b93d21b45a87f2ca1ab71c9f4603))
+* **ui:** 在局域网共享中提示混合端口占用 ([f2c29df](https://github.com/VOD-Studio/ArkClash/commit/f2c29df8cd01335e898444d714572255bd96daa5))
+* **ui:** 消除面罩连接中液面半透明重叠横线 ([99dc85b](https://github.com/VOD-Studio/ArkClash/commit/99dc85b424be47c531974a670676b2f5adfcdd4c))
+* **ui:** 界面按 beta 格式显示预发布版本号 ([9b80f33](https://github.com/VOD-Studio/ArkClash/commit/9b80f331fe573b812701b74797b433dfe9a64104))
+* **ui:** 诊断导出补拉运行中核心的缓冲日志快照 ([daae72b](https://github.com/VOD-Studio/ArkClash/commit/daae72bf64f122445f2440b7ce66bb335e65e4f5))
+* **update:** 支持预发布包覆盖升级到正式版 ([c1c97ac](https://github.com/VOD-Studio/ArkClash/commit/c1c97ac41fb2dfb333dec51769c7627b3f2dfeb2))
+* **vpn:** 复核停止宿主等待中断判定后重验操作代次 ([9cc54c0](https://github.com/VOD-Studio/ArkClash/commit/9cc54c09053e781f17cf2a72bc29878bf46f91ae))
+* **vpn:** 应用归因仅在系统授权后启用 ([45a5bdc](https://github.com/VOD-Studio/ArkClash/commit/45a5bdc32a0353fb8d40b3d85a4db9af6c8b59ee))
+* **vpn:** 持久记录应用归因诊断 ([280bf53](https://github.com/VOD-Studio/ArkClash/commit/280bf53aa84221db4ae2d55fcd61b8e918e142e7))
+* **vpn:** 明确区分系统已有 VPN 冲突状态 ([6641f45](https://github.com/VOD-Studio/ArkClash/commit/6641f45711c6d7f6828b13670a8abbb785f69bfd))
+* **vpn:** 未开启打开应用时连接时冷启动不再凭历史意图自动连接 ([6cdb9d3](https://github.com/VOD-Studio/ArkClash/commit/6cdb9d394bc4a2725fa0961fa1b608a65bd2471b))
+* **vpn:** 混合代理端口被占用时保持 VPN 转发 ([95b7de1](https://github.com/VOD-Studio/ArkClash/commit/95b7de1e8206852e5defe5f1ad19e0307606e70c))
+
 ## [0.7.2](https://github.com/VOD-Studio/ArkClash/compare/v0.7.1...v0.7.2) (2026-12-11)
 
 
