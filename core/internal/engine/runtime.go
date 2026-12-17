@@ -89,7 +89,7 @@ func (e *Engine) updateVpnStateLocked(intent, forward string, vpnCreated bool) e
 		return fmt.Errorf("invalid_vpn_intent")
 	}
 	switch forward {
-	case "stopped", "preparing", "running", "paused", "failed":
+	case "stopped", "preparing", "running", "paused", "interrupted", "failed":
 	default:
 		return fmt.Errorf("invalid_vpn_forward")
 	}
@@ -130,7 +130,9 @@ func (e *Engine) publishRuntimeLocked() {
 	}
 	if next.Forward == "running" && (!e.running || next.Intent != "started" || !next.TunAttached || !next.VpnCreated) ||
 		next.Forward == "stopped" && (next.TunAttached || next.VpnCreated || next.ListenersOpen) ||
-		next.Forward == "preparing" && (!e.running || next.Intent != "started") || e.cleanupFailure != nil {
+		next.Forward == "preparing" && (!e.running || next.Intent != "started") ||
+		next.Forward == "interrupted" && (!e.running || next.Intent != "started" || !next.TunAttached || !next.VpnCreated) ||
+		e.cleanupFailure != nil {
 		next.Forward = "failed"
 		e.forward = next.Forward
 	}

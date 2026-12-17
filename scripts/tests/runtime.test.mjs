@@ -1656,6 +1656,39 @@ test('内核锁存 vpn_detach_failed 或处于 failed 清理态时，disconnect 
   assert.equal(connection.connected, true);
 });
 
+test('转发中断态不提示清理未确认，清除旧错误并正常经宿主断开而不强杀扩展', async () => {
+  const connection = new Connection();
+  connection.restore(context);
+  state.active = true;
+  state.status = {
+    ...ready, intent: 'started', forward: 'running', tunAttached: true, vpnCreated: true, listenersOpen: true
+  };
+  await connection.recheck(context);
+  assert.equal(connection.connected, true);
+  connection.error = '旧提示';
+  const prevFailureId = connection.backgroundConnectFailureId;
+
+  state.status = {
+    ...ready, revision: ready.revision + 1, intent: 'started', forward: 'interrupted',
+    tunAttached: true, vpnCreated: true, listenersOpen: true, startedAt: 0
+  };
+  await connection.recheck(context);
+  assert.equal(connection.forward, 'interrupted');
+  assert.equal(connection.connected, false);
+  assert.equal(connection.error, '');
+  assert.equal(connection.backgroundConnectFailureId, prevFailureId + 1);
+  assert.equal(runControls.homeForwardInterrupted(connection.forward, connection.hostState), true);
+  assert.equal(runControls.homeHasPendingCleanup(connection.forward, connection.listenersOpen,
+    connection.tunAttached, connection.vpnCreated, connection.hostState), false);
+  assert.equal(runControls.homeRunFailureMessage(connection.error, false, 'app.string.dash_vpn_connect_failed', true),
+    'app.string.dash_vpn_interrupted');
+
+  await connection.disconnect(context);
+  assert.equal(state.stopped, 0);
+  assert.equal(connection.hostState, 'running');
+  assert.equal(connection.forward, 'stopped');
+});
+
 test('启动阶段标记只对同一 secret 有效，清除后读不到', async () => {
   const files = new Map();
   const runtimeMod = loadConsumer('../../entry/src/main/ets/shared/Runtime.ets', {

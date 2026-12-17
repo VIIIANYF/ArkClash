@@ -56,7 +56,7 @@ export class Connection {
   @Trace mode: OutboundMode | '' = '';
   @Trace allowLan: boolean | undefined = undefined;
   @Trace intent: 'started' | 'stopped' = 'stopped';
-  @Trace forward: 'stopped' | 'preparing' | 'running' | 'paused' | 'failed' = 'stopped';
+  @Trace forward: 'stopped' | 'preparing' | 'running' | 'paused' | 'interrupted' | 'failed' = 'stopped';
   @Trace panelOpen: boolean = false;
   @Trace panelAddress: string = '';
   @Trace panelAddressFromProfile: boolean = false;
@@ -742,7 +742,10 @@ export class Connection {
     if (!hold) {
       this.intent = status.intent;
       this.forward = status.forward;
-      if (prevForward !== 'failed' && status.forward === 'failed') {
+      if (prevForward !== status.forward && (status.forward === 'failed' || status.forward === 'interrupted')) {
+        if (status.forward === 'interrupted') {
+          this.error = '';
+        }
         this.connectFailureId++;
         this.backgroundConnectFailureId++;
       }

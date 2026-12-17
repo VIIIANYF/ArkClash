@@ -717,8 +717,11 @@ export default class ClashVpnAbility extends VpnExtensionAbility {
       if (this.stopped) { return; }
       const status = await this.nativeStatus();
       if (status.forward === 'running' || status.forward === 'preparing') {
-        const failed: Promise<void> = core.updateVpnState('started', 'failed', this.vpnCreated);
-        await failed;
+        // 仍在运行态且未经历清理失败时记为 interrupted，与清理未确认的 failed 区分。
+        const nextForward = status.forward === 'running' && status.tunAttached && this.vpnCreated ?
+          'interrupted' : 'failed';
+        const published: Promise<void> = core.updateVpnState('started', nextForward, this.vpnCreated);
+        await published;
       }
     }).catch((): void => {
       logEvent('error', 'vpn_tun_failed', { run: this.run, kv: { 'phase': 'vpn_state_failed' } });

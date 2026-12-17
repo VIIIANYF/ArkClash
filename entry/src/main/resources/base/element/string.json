@@ -1737,6 +1737,10 @@
       "value": "VPN cleanup is unconfirmed. Retry stopping."
     },
     {
+      "name": "dash_vpn_interrupted",
+      "value": "VPN connection interrupted. Stop and reconnect."
+    },
+    {
       "name": "proxy_node_not_addressable",
       "value": "This duplicate name cannot be selected individually"
     },

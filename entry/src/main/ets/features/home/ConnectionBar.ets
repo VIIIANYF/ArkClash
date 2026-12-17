@@ -6,7 +6,8 @@ import { traffic, Traffic } from '../../client/Traffic';
 import { formatSpeed } from '../../components/Format';
 import { displayNodeText } from '../../components/NodeRegion';
 import {
-  homeHasPendingCleanup, homeRunActionLabel, homeRunFailureMessage, homeRuntimeAppearsStarted, homeShouldStopRuntime
+  homeForwardInterrupted, homeHasPendingCleanup, homeRunActionLabel, homeRunFailureMessage,
+  homeRuntimeAppearsStarted, homeShouldStopRuntime
 } from './HomeRunControls';
 import { SymbolIcon } from '../../components/SymbolIcon';
 import { INTERACTIVE_FRAME_RATE } from '../../components/Motion';
@@ -226,12 +227,19 @@ export struct ConnectionBar {
       this.conn.vpnCreated, this.conn.hostState);
   }
 
+  private interrupted(): boolean {
+    return homeForwardInterrupted(this.conn.forward, this.conn.hostState);
+  }
+
   private primaryText(): ResourceStr {
     if (this.conn.hostState === 'unknown' && !this.conn.busy) {
       return $r('app.string.dash_runtime_unknown');
     }
     if (this.cleanupPending() && this.conn.state !== ConnectionState.Disconnecting) {
       return $r('app.string.dash_cleanup_required');
+    }
+    if (this.interrupted() && this.conn.state !== ConnectionState.Disconnecting) {
+      return $r('app.string.dash_vpn_interrupted');
     }
     // 断开后内核可能仍在运行，第一行只在已连接时放节点名。
     if (this.conn.connected && this.group !== undefined) {
@@ -255,6 +263,9 @@ export struct ConnectionBar {
     }
     if (this.cleanupPending() && this.conn.state !== ConnectionState.Disconnecting) {
       return $r('app.string.dash_stop_retry');
+    }
+    if (this.interrupted() && this.conn.state !== ConnectionState.Disconnecting) {
+      return $r('app.string.action_disconnect');
     }
     // 切换中第一行是状态，这一行放节点名。
     if (this.conn.busy) {

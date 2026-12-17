@@ -333,6 +333,12 @@ try {
   }
   assert.equal(runControls.homeRuntimeAppearsStarted('started', 'preparing', false, false, false, 'running'), true);
   assert.equal(runControls.homeHasPendingCleanup('running', true, true, true, 'running'), false);
+  assert.equal(runControls.homeForwardInterrupted('interrupted', 'running'), true);
+  assert.equal(runControls.homeForwardInterrupted('failed', 'running'), false);
+  assert.equal(runControls.homeHasPendingCleanup('interrupted', true, true, true, 'running'), false);
+  assert.equal(runControls.homeShouldStopRuntime('started', 'interrupted', true, true, true, 'running'), true);
+  assert.equal(runControls.homeRunActionLabel('started', 'interrupted', true, true, true, 'running'),
+    'app.string.action_disconnect');
   assert.equal(runControls.homeRunActionLabel('started', 'running', true, true, true, 'running'),
     'app.string.action_disconnect');
   assert.equal(runControls.homeShouldStopRuntime('stopped', 'failed', false, false, false, 'unknown'), true);
@@ -358,6 +364,10 @@ try {
   assert.equal(runControls.homeRunFailureMessage('vpn_create_failed;vpn_destroy_failed', false, fallback),
     'app.string.dash_cleanup_required');
   assert.equal(runControls.homeRunFailureMessage('conflict', true, fallback), 'app.string.dash_cleanup_required');
+  assert.equal(runControls.homeRunFailureMessage('', false, fallback, true), 'app.string.dash_vpn_interrupted');
+  assert.equal(runControls.homeRunFailureMessage('unexpected error', false, fallback, true),
+    'app.string.dash_vpn_interrupted');
+  assert.equal(runControls.homeRunFailureMessage('conflict', true, fallback, true), 'app.string.dash_cleanup_required');
   assert.equal(runControls.homeRunFailureMessage('unexpected error', false, fallback), fallback);
   const layout = load(path.join(homeSource, 'DashboardLayout.ets'));
   const services = load(path.join(homeSource, 'Services.ets'));

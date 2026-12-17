@@ -481,7 +481,7 @@ test('转发故障遇到其他 VPN、网络未知和用户主动停止时不抢�
     await drainNetwork();
     assert.equal(f.count('create'), 1);
     assert.equal(f.count('destroy'), 0);
-    assert.equal(f.snapshot().forward, 'failed');
+    assert.equal(f.snapshot().forward, 'interrupted');
     assert.equal((await f.request('disconnect', 'stop').result).status, 200);
     assertWarm(f);
   }
@@ -509,7 +509,7 @@ test('隧道意外消失时复用宿主、当前配置和原始网络设置，�
   f.network.observers.at(-1).emit('netAvailable');
   await loseTunnel(f);
   assert.equal(f.count('create'), 2);
-  assert.equal(f.snapshot().forward, 'failed');
+  assert.equal(f.snapshot().forward, 'interrupted');
   assert.ok(f.events().some(event => event.ev === 'recover_limited'));
   await f.request('disconnect', 'manual-stop').result;
   assertWarm(f);
@@ -608,7 +608,7 @@ test('隧道空闲不轮询，其他 VPN 接管后保留停止入口而不自动
   assertConnected(f);
   f.fireTimers(1500);
   await drainNetwork();
-  assert.equal(f.snapshot().forward, 'failed');
+  assert.equal(f.snapshot().forward, 'interrupted');
   assert.equal(f.snapshot().startedAt, 0);
   assert.equal(f.snapshot().tunAttached, true);
   assert.equal(f.count('destroy'), 0);

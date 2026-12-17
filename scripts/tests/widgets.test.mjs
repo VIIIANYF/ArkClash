@@ -110,7 +110,8 @@ test('卡片只用运行事实显示 VPN、仅代理、暂停及待清理状态'
     [{}, 'on'], [{ listenersOpen: false }, 'on'],
     [{ sessionMode: 'proxyOnly', vpnCreated: false, tunAttached: false }, 'proxy'],
     [{ tunAttached: false }, 'failed'], [{ forward: 'preparing' }, 'busy'],
-    [{ forward: 'paused' }, 'paused'], [{ intent: 'stopped', forward: 'failed' }, 'failed']
+    [{ forward: 'paused' }, 'paused'], [{ forward: 'interrupted' }, 'failed'],
+    [{ intent: 'stopped', forward: 'failed' }, 'failed']
   ]) {
     state.status = { ...running, ...changes };
     const data = await snapshot();

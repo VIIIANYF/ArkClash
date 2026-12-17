@@ -1717,6 +1717,10 @@
       "value": "VPN 清理未确认，请重试停止"
     },
     {
+      "name": "dash_vpn_interrupted",
+      "value": "VPN 连接已中断，请停止后重连"
+    },
+    {
       "name": "proxy_node_not_addressable",
       "value": "同名节点无法单独指定"
     },

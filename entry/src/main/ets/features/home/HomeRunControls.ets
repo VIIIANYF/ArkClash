@@ -1,7 +1,12 @@
+export function homeForwardInterrupted(forward: string, hostState: string): boolean {
+  return hostState === 'running' && forward === 'interrupted';
+}
+
 export function homeHasPendingCleanup(forward: string, listenersOpen: boolean, tunAttached: boolean,
   vpnCreated: boolean, hostState: string): boolean {
   return (hostState === 'running' && forward === 'failed') ||
-    (forward !== 'running' && forward !== 'preparing' && (listenersOpen || tunAttached || vpnCreated));
+    (forward !== 'running' && forward !== 'preparing' && forward !== 'interrupted' &&
+      (listenersOpen || tunAttached || vpnCreated));
 }
 
 export function homeRuntimeAppearsStarted(intent: string, forward: string, listenersOpen: boolean,
@@ -28,7 +33,8 @@ export function homeRunActionLabel(intent: string, forward: string, listenersOpe
     $r('app.string.action_disconnect') : $r('app.string.action_connect');
 }
 
-export function homeRunFailureMessage(message: string | undefined, cleanupPending: boolean, fallback: Resource): Resource {
+export function homeRunFailureMessage(message: string | undefined, cleanupPending: boolean, fallback: Resource,
+  interrupted: boolean = false): Resource {
   if (cleanupPending || message === 'vpn_detach_failed' || message === 'vpn_destroy_failed' ||
     message?.includes(';vpn_') === true) {
     return $r('app.string.dash_cleanup_required');
@@ -39,6 +45,6 @@ export function homeRunFailureMessage(message: string | undefined, cleanupPendin
     case 'vpn_already_exists': return $r('app.string.dash_vpn_already_exists');
     case 'vpn_create_failed': return $r('app.string.dash_vpn_create_failed');
     case 'vpn_attach_failed': return $r('app.string.dash_vpn_attach_failed');
-    default: return fallback;
+    default: return interrupted ? $r('app.string.dash_vpn_interrupted') : fallback;
   }
 }

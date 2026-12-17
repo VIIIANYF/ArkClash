@@ -24,7 +24,8 @@ import { MASK_VIEW_HEIGHT, MASK_VIEW_WIDTH } from './DashboardMaskPaths';
 import { NODE_BADGE, NODE_BADGE_VIEW } from '../../components/LeafShape';
 import { HeroScrollState, PARALLAX_SHRINK, parallaxProgress, parallaxShift } from './DashboardParallax';
 import {
-  homeHasPendingCleanup, homeRunActionLabel, homeRunFailureMessage, homeRuntimeAppearsStarted, homeShouldStopRuntime
+  homeForwardInterrupted, homeHasPendingCleanup, homeRunActionLabel, homeRunFailureMessage,
+  homeRuntimeAppearsStarted, homeShouldStopRuntime
 } from './HomeRunControls';
 
 // 设计稿 390 宽画板里眼罩宽 304、左右各让 27，速率列与两只眼睛对齐。
@@ -345,6 +346,10 @@ export struct DashboardHero {
       this.conn.vpnCreated, this.conn.hostState);
   }
 
+  private interrupted(): boolean {
+    return homeForwardInterrupted(this.conn.forward, this.conn.hostState);
+  }
+
   private shouldStop(): boolean {
     return homeShouldStopRuntime(this.conn.intent, this.conn.forward, this.conn.listenersOpen, this.conn.tunAttached,
       this.conn.vpnCreated, this.conn.hostState);
@@ -385,7 +390,7 @@ export struct DashboardHero {
       return;
     }
     this.showError(homeRunFailureMessage(this.conn.error, this.cleanupPending(),
-      $r('app.string.dash_vpn_connect_failed')));
+      $r('app.string.dash_vpn_connect_failed'), this.interrupted()));
   }
 
   private statusText(): ResourceStr {
@@ -394,6 +399,9 @@ export struct DashboardHero {
     }
     if (this.cleanupPending() && this.conn.state !== ConnectionState.Disconnecting) {
       return $r('app.string.dash_cleanup_required');
+    }
+    if (this.interrupted() && this.conn.state !== ConnectionState.Disconnecting) {
+      return $r('app.string.dash_vpn_interrupted');
     }
     if (this.conn.forward === 'paused') {
       return $r('app.string.dash_paused');
@@ -411,7 +419,7 @@ export struct DashboardHero {
   }
 
   private statusColor(): ResourceColor {
-    if (this.cleanupPending() || (this.conn.hostState === 'unknown' && !this.conn.busy)) {
+    if (this.cleanupPending() || this.interrupted() || (this.conn.hostState === 'unknown' && !this.conn.busy)) {
       return $r('app.color.warning');
     }
     if (this.conn.connected) {
@@ -422,7 +430,7 @@ export struct DashboardHero {
 
   private statusTap(): void {
     if (!this.interactive) { return; }
-    if ((this.cleanupPending() || this.conn.hostState === 'unknown') &&
+    if ((this.cleanupPending() || this.interrupted() || this.conn.hostState === 'unknown') &&
       this.conn.state !== ConnectionState.Disconnecting) {
       this.toggleRun();
     }

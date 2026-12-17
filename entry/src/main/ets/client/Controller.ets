@@ -18,7 +18,7 @@ export interface RuntimeStatus {
   profile: string;
   running: boolean;
   intent: 'started' | 'stopped';
-  forward: 'stopped' | 'preparing' | 'running' | 'paused' | 'failed';
+  forward: 'stopped' | 'preparing' | 'running' | 'paused' | 'interrupted' | 'failed';
   sessionMode: 'tun' | 'proxyOnly';
   listenersOpen: boolean;
   skippedMixedPort?: number;
