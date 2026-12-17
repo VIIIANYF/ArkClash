@@ -20,6 +20,7 @@ export function rippleAllowed(): boolean {
 @ObservedV2
 export class PressRippleState {
   @Trace visible: boolean = false;
+  @Trace flat: boolean = false;
   @Trace originX: number = 0;
   @Trace originY: number = 0;
   @Trace diameter: number = 0;
@@ -47,24 +48,38 @@ export class PressRippleState {
   reset(): void {
     this.pressed = false;
     this.visible = false;
+    this.flat = false;
   }
 
   touch(event: TouchEvent, context: UIContext, motionEnabled: boolean): void {
+    const point = event.changedTouches[0] ?? event.touches[0];
     if (!motionEnabled) {
-      this.reset();
+      // 减弱动态时关闭扩散波纹，仅保留无动画的整行按下底色。
+      if (event.type === TouchType.Down && point !== undefined) {
+        this.pressed = true;
+        this.originX = point.x;
+        this.originY = point.y;
+        this.flat = true;
+        this.visible = true;
+        this.inkOpacity = 1;
+      } else if (event.type === TouchType.Up || event.type === TouchType.Cancel || event.touches.length > 1 ||
+        (event.type === TouchType.Move && point !== undefined &&
+          Math.hypot(point.x - this.originX, point.y - this.originY) > 8)) {
+        this.reset();
+      }
       return;
     }
     if (event.type === TouchType.Cancel || event.touches.length > 1) {
       this.release(context, true);
       return;
     }
-    const point = event.changedTouches[0] ?? event.touches[0];
     if (event.type === TouchType.Down && point !== undefined && this.width > 0 && this.height > 0) {
       this.pressed = true;
       const radius = Math.hypot(Math.max(point.x, this.width - point.x), Math.max(point.y, this.height - point.y));
       // 零时长事务中断上次反馈；扩散与淡出交给渲染侧，不占用逐帧回调。
       context.animateToImmediately({ duration: 0 }, (): void => {
         UIUtils.applySync((): void => {
+          this.flat = false;
           this.visible = true;
           this.originX = point.x;
           this.originY = point.y;
@@ -73,7 +88,7 @@ export class PressRippleState {
           this.inkOpacity = 1;
         });
       });
-      context.animateTo({ duration: 360, curve: Curve.EaseOut, expectedFrameRateRange: INTERACTIVE_FRAME_RATE },
+      context.animateTo({ duration: 300, curve: Curve.EaseOut, expectedFrameRateRange: INTERACTIVE_FRAME_RATE },
         (): void => {
           UIUtils.applySync((): void => { this.inkScale = 1; });
         });
@@ -91,7 +106,7 @@ export class PressRippleState {
     }
     this.pressed = false;
     context.animateTo({
-      duration: cancelled ? 80 : 220, delay: cancelled ? 0 : 80, curve: Curve.EaseOut,
+      duration: cancelled ? 80 : 250, delay: 0, curve: Curve.EaseOut,
       expectedFrameRateRange: INTERACTIVE_FRAME_RATE
     }, (): void => {
       UIUtils.applySync((): void => { this.inkOpacity = 0; });
@@ -103,20 +118,33 @@ export class PressRippleState {
 export struct PressRipple {
   @Local private appStyle: AppearanceState = appAppearance;
   @Param @Require feedback: PressRippleState;
+  @Param color: ResourceColor | undefined = undefined;
+
+  private tint(): ResourceColor {
+    return this.color ?? this.appStyle.palette.proxyPressFeedback;
+  }
 
   build() {
     Stack({ alignContent: Alignment.TopStart }) {
       if (this.feedback.visible) {
-        Column()
-          .width(this.feedback.diameter)
-          .height(this.feedback.diameter)
-          .radialGradient({ center: ['50%', '50%'], radius: '50%',
-            colors: [[this.appStyle.palette.proxyPressFeedback, 0], [this.appStyle.palette.proxyPressFeedback, 0.7],
-              [Color.Transparent, 1]] })
-          .position({ x: this.feedback.originX - this.feedback.diameter / 2,
-            y: this.feedback.originY - this.feedback.diameter / 2 })
-          .scale({ x: this.feedback.inkScale, y: this.feedback.inkScale })
-          .opacity(this.feedback.inkOpacity)
+        if (this.feedback.flat) {
+          Column()
+            .width('100%')
+            .height('100%')
+            .backgroundColor(this.tint())
+            .opacity(this.feedback.inkOpacity)
+        } else {
+          Column()
+            .width(this.feedback.diameter)
+            .height(this.feedback.diameter)
+            .radialGradient({ center: ['50%', '50%'], radius: '50%',
+              colors: [[this.tint(), 0], [this.tint(), 0.7],
+                [Color.Transparent, 1]] })
+            .position({ x: this.feedback.originX - this.feedback.diameter / 2,
+              y: this.feedback.originY - this.feedback.diameter / 2 })
+            .scale({ x: this.feedback.inkScale, y: this.feedback.inkScale })
+            .opacity(this.feedback.inkOpacity)
+        }
       }
     }
     .width(this.feedback.boxWidth)

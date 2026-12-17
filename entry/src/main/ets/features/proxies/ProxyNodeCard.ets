@@ -86,7 +86,7 @@ export struct ProxyNodeCard {
   build() {
     Stack({ alignContent: this.tight ? Alignment.BottomEnd : Alignment.TopEnd }) {
       Button({ type: ButtonType.Normal }) {
-        PressRipple({ feedback: this.press })
+        PressRipple({ feedback: this.press, color: this.appStyle.palette.brandSoft })
       }
         .width('100%')
         .height('100%')
@@ -94,12 +94,17 @@ export struct ProxyNodeCard {
         .backgroundColor(this.chosen() ? this.appStyle.palette.brandSoft : Color.Transparent)
         .borderRadius(CARD_RADIUS)
         .clip(true)
-        .stateEffect(!this.env.motionEnabled)
+        .stateEffect(false)
         .onSizeChange((_before: SizeOptions, after: SizeOptions): void => {
           this.press.resize(Number(after.width), Number(after.height));
         })
-        .onTouch((event: TouchEvent): void =>
-          this.press.touch(event, this.getUIContext(), this.env.active && this.env.motionEnabled))
+        .onTouch((event: TouchEvent): void => {
+          if (!this.env.active || this.chosen()) {
+            this.press.reset();
+            return;
+          }
+          this.press.touch(event, this.getUIContext(), this.env.motionEnabled);
+        })
         .accessibilityText(this.node.name)
         .accessibilityDescription(this.accessibleState())
         .accessibilitySelected(this.chosen())

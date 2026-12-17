@@ -791,7 +791,7 @@ struct ConnectionRecordLine {
     })
     .overlay(this.pressLight())
     .scale(this.cardScale())
-    .animation(this.reduceMotion ? { duration: 0 } : { curve: curves.springMotion(0.3, 0.8) })
+    .animation(this.reduceMotion ? { duration: 0 } : { curve: curves.springMotion(0.4, 0.7) })
     .onClick((): void => this.open())
     .gesture(LongPressGesture({ repeat: false }).onAction((): void => this.pop()))
   }
@@ -1045,7 +1045,7 @@ struct DnsRecordLine {
     })
     .overlay(this.pressLight())
     .scale(this.cardScale())
-    .animation(this.reduceMotion ? { duration: 0 } : { curve: curves.springMotion(0.3, 0.8) })
+    .animation(this.reduceMotion ? { duration: 0 } : { curve: curves.springMotion(0.4, 0.7) })
     .onClick((): void => this.open())
     .gesture(LongPressGesture({ repeat: false }).onAction((): void => this.pop()))
   }
