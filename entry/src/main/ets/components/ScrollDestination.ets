@@ -118,6 +118,7 @@ export struct ScrollDestination {
   @Local private titleAreaHeight: number = 0;
   @Local private destId: string = '';
   @Local private inTools: boolean = false;
+  @Local private isRootInTools: boolean = false;
   private tools?: ToolDetailStack;
   private readonly backGuard: () => boolean = (): boolean => this.handleBack();
   @Local private routeName: string = '';
@@ -149,9 +150,19 @@ export struct ScrollDestination {
     if (this.search.depth <= 0) { this.search.active = false; }
   }
 
+  // 宽屏分栏（Split）下工具页左侧列表常驻，右栏根详情页无需返回按钮；压入下一层子页或收窄为单栏时再显示。
+  private hideBack(): boolean {
+    return this.inTools && this.insets.wide && this.isRootInTools;
+  }
+
   @Builder
   Toolbar() {
-    DestinationToolbar({ heading: this.heading, actions: this.actions })
+    // 隐藏返回键时，扣除 DestinationTitle 内置的 12vp 返回间距，使标题左缘与下方卡片（PAGE_GUTTER）对齐。
+    DestinationToolbar({
+      leadingPadding: this.hideBack() ? PAGE_GUTTER - 12 : PAGE_GUTTER + HEADER_ACTION_SIZE,
+      heading: this.heading,
+      actions: this.actions
+    })
       .onSizeChange((_previous: SizeOptions, next: SizeOptions): void => {
         const height = Number(next.height);
         if (height > 0) { this.titleAreaHeight = height; }
@@ -176,7 +187,7 @@ export struct ScrollDestination {
       content: { stackBuilderContent: { builder: (): void => this.Toolbar(), updated: true } }
     })
     .titleMode(HdsNavDestinationTitleMode.MINI)
-    .hideBackButton(false)
+    .hideBackButton(this.hideBack())
     .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP])
     .backgroundColor(this.appStyle.palette.pageBackground)
     .opacity(this.hiddenByTransition() ? 0 : 1)
@@ -186,10 +197,14 @@ export struct ScrollDestination {
       if (ctx.pathStack instanceof ToolDetailStack) {
         this.tools = ctx.pathStack;
         this.inTools = true;
+        this.isRootInTools = ctx.pathStack.size() <= 1;
       }
     })
     .onShown((reason: VisibilityChangeReason): void => {
-      if (this.tools !== undefined) { this.tools.guard = this.backGuard; }
+      if (this.tools !== undefined) {
+        this.tools.guard = this.backGuard;
+        this.isRootInTools = this.tools.size() <= 1;
+      }
       this.pageShown(reason);
     })
     .onHidden((reason: VisibilityChangeReason): void => {

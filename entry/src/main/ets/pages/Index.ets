@@ -122,7 +122,13 @@ class TabBarWidth implements AttributeModifier<HdsTabsAttribute> {
   }
 
   applyNormalAttribute(tabs: HdsTabsAttribute): void {
-    if (this.rail) { tabs.barWidth(88); }
+    if (this.rail) {
+      tabs.barWidth(88);
+      // 侧边导轨用 Scrollable + ALWAYS_CENTER 紧缩居中，避免四个页签被拉满整屏高度均匀分散。
+      tabs.barMode(BarMode.Scrollable, { nonScrollableLayoutStyle: LayoutStyle.ALWAYS_CENTER });
+    } else {
+      tabs.barMode(BarMode.Fixed);
+    }
   }
 }
 
@@ -201,6 +207,7 @@ struct MainTabBarItem {
   @Param @Require icon: string;
   @Param @Require label: Resource;
   @Param @Require index: number;
+  @Param rail: boolean = false;
 
   build() {
     Column({ space: 3 }) {
@@ -216,7 +223,7 @@ struct MainTabBarItem {
     }
     .justifyContent(FlexAlign.Center)
     .width('100%')
-    .height('100%')
+    .height(this.rail ? 72 : '100%')
   }
 }
 
@@ -1133,7 +1140,7 @@ struct Index {
   // 页签：设计稿图标集，选中换实心并用主题色。
   @Builder
   TabItem(icon: string, label: Resource, index: number) {
-    MainTabBarItem({ shell: this.shell, icon: icon, label: label, index: index })
+    MainTabBarItem({ shell: this.shell, icon: icon, label: label, index: index, rail: this.rail })
   }
 
   build() {
