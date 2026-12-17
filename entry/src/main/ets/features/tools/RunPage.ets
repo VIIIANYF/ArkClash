@@ -53,7 +53,6 @@ export struct RunPage {
   @Local private keep: BackgroundKeep = backgroundKeep;
   @Local private trustedWifi: TrustedWifiState = trustedWifiState;
   @Local private autoConnectSaving: boolean = false;
-  @Local private keepSaving: boolean = false;
   @Local private onDemandSaving: boolean = false;
   @Local private requestingNotification: boolean = false;
   @Local private requestingLocation: boolean = false;
@@ -112,16 +111,13 @@ export struct RunPage {
   }
 
   private async changeKeep(isOn: boolean): Promise<void> {
-    if (this.keepSaving || isOn === this.keep.enabled) {
+    if (isOn === this.keep.enabled) {
       return;
     }
-    this.keepSaving = true;
     try {
       await this.keep.setEnabled(this.context(), isOn);
     } catch (_error) {
       this.toast($r('app.string.network_save_failed'));
-    } finally {
-      this.keepSaving = false;
     }
   }
 
@@ -132,16 +128,13 @@ export struct RunPage {
 
   private async changeKeepMode(index: number): Promise<void> {
     const next: BackgroundKeepMode = BACKGROUND_KEEP_MODES[index] ?? 'notice';
-    if (this.keepSaving || next === this.keep.mode) {
+    if (next === this.keep.mode) {
       return;
     }
-    this.keepSaving = true;
     try {
       await this.keep.setMode(this.context(), next);
     } catch (_error) {
       this.toast($r('app.string.network_save_failed'));
-    } finally {
-      this.keepSaving = false;
     }
   }
 
@@ -152,16 +145,13 @@ export struct RunPage {
 
   private async changeNoticeChannel(index: number): Promise<void> {
     const next: BackgroundKeepChannel = BACKGROUND_NOTICE_CHANNELS[index] ?? 'taskKeeping';
-    if (this.keepSaving || next === this.keep.channel) {
+    if (next === this.keep.channel) {
       return;
     }
-    this.keepSaving = true;
     try {
       await this.keep.setNoticeChannel(this.context(), next);
     } catch (_error) {
       this.toast($r('app.string.network_save_failed'));
-    } finally {
-      this.keepSaving = false;
     }
   }
 
@@ -468,7 +458,6 @@ export struct RunPage {
     }
     .width('100%')
     .padding({ left: 16, right: 16, top: 14, bottom: 12 })
-    .enabled(!this.keepSaving)
   }
 
   @Builder
@@ -495,7 +484,6 @@ export struct RunPage {
     .width('100%')
     .padding({ left: 16, right: 16, top: 0, bottom: 12 })
     .alignItems(VerticalAlign.Center)
-    .enabled(!this.keepSaving)
   }
 
   @Builder
@@ -546,7 +534,6 @@ export struct RunPage {
           .padding({ left: 14, right: 14, top: 14, bottom: 14 })
           .borderRadius(22)
           .backgroundColor(this.appStyle.palette.cardBackground)
-          .border({ width: 1, color: this.appStyle.palette.divider })
         } else if (this.keep.mode === 'location') {
           Row({ space: 12 }) {
             Image($r('app.media.startIcon'))
@@ -578,7 +565,6 @@ export struct RunPage {
           .padding({ left: 14, right: 14, top: 14, bottom: 14 })
           .borderRadius(22)
           .backgroundColor(this.appStyle.palette.cardBackground)
-          .border({ width: 1, color: this.appStyle.palette.divider })
         } else if (this.keep.mode === 'pip') {
           Row({ space: 12 }) {
             Image($r('app.media.startIcon'))
@@ -625,7 +611,6 @@ export struct RunPage {
           .padding({ left: 14, right: 14, top: 14, bottom: 14 })
           .borderRadius(22)
           .backgroundColor(this.appStyle.palette.cardBackground)
-          .border({ width: 1, color: this.appStyle.palette.divider })
         } else if (this.keep.channel === 'taskKeeping') {
           Row({ space: 12 }) {
             Image($r('app.media.startIcon'))
@@ -654,7 +639,6 @@ export struct RunPage {
           .padding({ left: 14, right: 14, top: 14, bottom: 14 })
           .borderRadius(22)
           .backgroundColor(this.appStyle.palette.cardBackground)
-          .border({ width: 1, color: this.appStyle.palette.divider })
         } else {
           Row({ space: 12 }) {
             Image($r('app.media.startIcon'))
@@ -692,7 +676,6 @@ export struct RunPage {
           .padding({ left: 14, right: 14, top: 14, bottom: 14 })
           .borderRadius(22)
           .backgroundColor(this.appStyle.palette.cardBackground)
-          .border({ width: 1, color: this.appStyle.palette.divider })
         }
       }
       .width('100%')
@@ -724,7 +707,6 @@ export struct RunPage {
     RunToggleRow({
       label: $r('app.string.run_keep_alive'),
       checked: this.keep.enabled,
-      available: !this.keepSaving,
       onToggle: (isOn: boolean): void => { this.changeKeep(isOn); }
     })
     InlineExpand({

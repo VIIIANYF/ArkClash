@@ -111,6 +111,7 @@ export class BackgroundKeep {
   private timer: number = -1;
   private pipTimer: number = -1;
   private work: Promise<void> = Promise.resolve();
+  private configSeq: number = 0;
   private listening: boolean = false;
   private pressureUntil: number = 0;
   private readonly audioDriver: AudioKeepDriver = new AudioKeepDriver();
@@ -191,25 +192,67 @@ export class BackgroundKeep {
     this.reconcile();
   }
 
-  /** 开启时若当前方式缺权限则引导授权；未授权时保留开启态并在运行页显示「待授权」与授权入口。 */
-  async setEnabled(context: common.UIAbilityContext, enabled: boolean): Promise<void> {
-    if (enabled) {
+  private clearTransientIssue(): void {
+    if (this.state === 'failed' || this.state === 'removed' || this.state === 'stopped' || this.state === 'suspended') {
+      this.state = this.enabled ? 'idle' : 'off';
+    }
+  }
+
+  private promptPermissionForCurrentMode(context: common.UIAbilityContext, seq: number): void {
+    const run = async (): Promise<void> => {
       if (this.needsNotification) {
         await this.notificationsAllowed(context);
       } else if (this.mode === 'location' && this.locationSupported) {
         const status = await this.refreshLocationStatus();
+        if (seq !== this.configSeq || !this.enabled || this.mode !== 'location') {
+          return;
+        }
         if (!status.foreground || !status.background) {
           this.applyLocationStatus(await this.locationDriver.requestPermission(context));
         }
-      } else if (this.mode === 'pip') {
-        this.pipSupported = this.pipHost !== undefined ? this.pipHost.isSupported() : false;
       }
+      if (seq !== this.configSeq) {
+        return;
+      }
+      this.reconcile();
+    };
+    run().catch((): void => {});
+  }
+
+  /** 开启时若当前方式缺权限则引导授权；未授权时保留开启态并在运行页显示「待授权」与授权入口。 */
+  async setEnabled(context: common.UIAbilityContext, enabled: boolean): Promise<void> {
+    if (enabled === this.enabled) {
+      return;
     }
-    this.prefs?.putSync(PREF_KEEP, enabled);
-    await this.prefs?.flush();
+    const previous = this.enabled;
+    const seq = ++this.configSeq;
+    this.context = context;
     this.enabled = enabled;
     this.removedByUser = false;
     this.suspendReason = 0;
+    this.clearTransientIssue();
+    if (enabled && this.mode === 'pip') {
+      this.pipSupported = this.pipHost !== undefined ? this.pipHost.isSupported() : false;
+    }
+    try {
+      this.prefs?.putSync(PREF_KEEP, enabled);
+      await this.prefs?.flush();
+    } catch (error) {
+      if (seq === this.configSeq) {
+        this.enabled = previous;
+        this.prefs?.putSync(PREF_KEEP, previous);
+        this.reconcile();
+      }
+      throw error instanceof Error ? error : new Error(String(error));
+    }
+    if (seq !== this.configSeq) {
+      return;
+    }
+    // 权限弹窗异步触发且不阻塞开关状态返回，避免用户等待或系统弹窗未回调时无法关闭开关。
+    if (enabled && (this.needsNotification || (this.mode === 'location' && this.locationSupported))) {
+      this.promptPermissionForCurrentMode(context, seq);
+      return;
+    }
     this.reconcile();
   }
 
@@ -218,12 +261,27 @@ export class BackgroundKeep {
     if (mode === this.mode) {
       return;
     }
+    const previous = this.mode;
+    const seq = ++this.configSeq;
     this.context = context;
-    this.prefs?.putSync(PREF_KEEP_MODE, mode);
-    await this.prefs?.flush();
     this.mode = mode;
     this.removedByUser = false;
     this.suspendReason = 0;
+    this.clearTransientIssue();
+    try {
+      this.prefs?.putSync(PREF_KEEP_MODE, mode);
+      await this.prefs?.flush();
+    } catch (error) {
+      if (seq === this.configSeq) {
+        this.mode = previous;
+        this.prefs?.putSync(PREF_KEEP_MODE, previous);
+        this.reconcile();
+      }
+      throw error instanceof Error ? error : new Error(String(error));
+    }
+    if (seq !== this.configSeq) {
+      return;
+    }
     if (mode === 'notice') {
       await this.refreshNotificationStatus();
     } else if (mode === 'audio') {
@@ -232,6 +290,9 @@ export class BackgroundKeep {
       await this.refreshLocationStatus();
     } else if (mode === 'pip') {
       this.pipSupported = this.pipHost !== undefined ? this.pipHost.isSupported() : false;
+    }
+    if (seq !== this.configSeq) {
+      return;
     }
     this.reconcile();
   }
@@ -242,15 +303,35 @@ export class BackgroundKeep {
     if (resolved === this.noticeChannel && resolved === this.channel) {
       return;
     }
+    const previousNotice = this.noticeChannel;
+    const previousChannel = this.channel;
+    const seq = ++this.configSeq;
     this.context = context;
-    this.prefs?.putSync(PREF_KEEP_NOTICE_CHANNEL, resolved);
-    await this.prefs?.flush();
     this.noticeChannel = resolved;
     this.channel = resolved;
     this.removedByUser = false;
     this.suspendReason = 0;
+    this.clearTransientIssue();
+    try {
+      this.prefs?.putSync(PREF_KEEP_NOTICE_CHANNEL, resolved);
+      await this.prefs?.flush();
+    } catch (error) {
+      if (seq === this.configSeq) {
+        this.noticeChannel = previousNotice;
+        this.channel = previousChannel;
+        this.prefs?.putSync(PREF_KEEP_NOTICE_CHANNEL, previousNotice);
+        this.reconcile();
+      }
+      throw error instanceof Error ? error : new Error(String(error));
+    }
+    if (seq !== this.configSeq) {
+      return;
+    }
     if (this.mode === 'notice' && resolved === 'dataTransfer') {
       await this.refreshNotificationStatus();
+    }
+    if (seq !== this.configSeq) {
+      return;
     }
     this.reconcile();
   }

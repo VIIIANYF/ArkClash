@@ -85,13 +85,20 @@ function createKeepFixture(options = {}) {
     locationSettingCalls: [],
     pipEvents: [],
     pipCallback: null,
-    pipTrafficUpdates: []
+    pipTrafficUpdates: [],
+    deferNotificationRequest: null,
+    flushResolvers: [],
+    deferFlush: false
   };
   let nextTimer = 1;
   const prefs = {
     getSync(key, fallback) { return key in env.saved ? env.saved[key] : fallback; },
     putSync(key, value) { env.saved[key] = value; },
-    async flush() {}
+    async flush() {
+      if (env.deferFlush) {
+        await new Promise(resolve => env.flushResolvers.push(resolve));
+      }
+    }
   };
   const abilityContext = {
     applicationInfo: { name: 'com.vodstudio.arkclash' },
@@ -298,6 +305,9 @@ function createKeepFixture(options = {}) {
         ContentType: { NOTIFICATION_CONTENT_SYSTEM_LIVE_VIEW: 5 },
         async isNotificationEnabled() { return env.notificationEnabled; },
         async requestEnableNotification() {
+          if (env.deferNotificationRequest) {
+            await env.deferNotificationRequest;
+          }
           if (env.grantOnRequest) {
             env.notificationEnabled = true;
             return;
@@ -853,4 +863,53 @@ test('WindowInsets 在自由多窗与非自由多窗间切换沉浸式布局和�
   assert.equal(insets.widthVp, 1199);
   assert.deepEqual(offCalls, ['avoidAreaChange', 'freeWindowModeChange', 'windowStatusChange', 'keyboardHeightChange',
     'windowSizeChange', 'systemDensityChange']);
+});
+
+test('保活开关与模式切换即时更新且清除旧失败态，权限弹窗挂起期间仍可关闭且晚到回调不重启', async () => {
+  const { env, keep, context } = createKeepFixture({
+    taskKeepingSupported: false,
+    notificationEnabled: false,
+    grantOnRequest: true,
+    saved: { backgroundKeep: false }
+  });
+  await flushQueue();
+  keep.sync(true);
+  await flushQueue();
+
+  // 权限弹窗尚未返回时，setEnabled(true) 立即完成且允许用户立刻关闭。
+  let resolvePrompt;
+  env.deferNotificationRequest = new Promise(resolve => { resolvePrompt = resolve; });
+  await keep.setEnabled(context, true);
+  assert.equal(keep.enabled, true);
+
+  await keep.setEnabled(context, false);
+  assert.equal(keep.enabled, false);
+  resolvePrompt();
+  await flushQueue();
+  assert.equal(keep.enabled, false);
+  assert.equal(keep.state, 'off');
+  assert.equal(env.startedModes.length, 0);
+
+  // 从缺权限导致的 failed 切到音频时，立即清除旧 failed 状态并按最后一次选择生效。
+  env.deferNotificationRequest = null;
+  env.notificationEnabled = false;
+  env.grantOnRequest = false;
+  await keep.setEnabled(context, true);
+  await flushQueue();
+  assert.equal(keep.state, 'failed');
+
+  env.deferFlush = true;
+  const pAudio = keep.setMode(context, 'audio');
+  assert.equal(keep.mode, 'audio');
+  assert.equal(keep.state, 'idle');
+  const pPip = keep.setMode(context, 'pip');
+  assert.equal(keep.mode, 'pip');
+  while (env.flushResolvers.length > 0) {
+    env.flushResolvers.shift()();
+  }
+  await Promise.all([pAudio, pPip]);
+  await flushQueue();
+  assert.equal(keep.mode, 'pip');
+  assert.equal(keep.state, 'active');
+  assert.deepEqual(env.startedModes, []);
 });
