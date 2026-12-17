@@ -4,12 +4,18 @@ import { AppearanceState, appAppearance } from './AppearanceState';
 import { AppGlyph } from './AppGlyph';
 import { uiResourceText } from './ResourceText';
 import { HEADER_ACTION, HEADER_ICON_SIZE } from './Theme';
+import { windowInsets } from './WindowInsets';
 
 export const HEADER_MENU_WIDTH = 236;
 export const HEADER_SUB_MENU_WIDTH = HEADER_MENU_WIDTH + 20;
 export const HEADER_MENU_RADIUS = 20;
 export const HEADER_MENU_FONT: Font = { size: 15, weight: FontWeight.Normal };
 export const HEADER_MENU_SUB_MODE: SubMenuExpandingMode = SubMenuExpandingMode.STACK_EXPAND;
+
+// 宽屏分栏下 STACK_EXPAND 子菜单会被系统误算到面板左侧，宽窗改用侧边展开以紧贴父菜单。
+export function headerMenuSubMode(): SubMenuExpandingMode {
+  return windowInsets().wide ? SubMenuExpandingMode.SIDE_EXPAND : HEADER_MENU_SUB_MODE;
+}
 const HEADER_MENU_TARGET_SPACE = 8;
 
 @Builder

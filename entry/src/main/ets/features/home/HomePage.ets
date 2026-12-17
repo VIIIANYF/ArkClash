@@ -188,6 +188,11 @@ export struct HomePage {
   private panelBound: boolean = false;
   private grid: DashboardGridMetrics = new DashboardGridMetrics();
   private gridLarge: boolean = false;
+  // 外层 Row 在 height('auto') 下只吃 min/maxHeight 不向下触发 alignSelf(Stretch)，
+  // 需要显式写入被拉高卡片的目标高度，让同行及跨行卡片真正等高。
+  @Local private slotHeights: Map<string, number> = new Map<string, number>();
+  private heightEpoch: number = 0;
+  private heightSyncPending: boolean = false;
   private scrollOffset: number = 0;
   private restoring: boolean = false;
   private scrollAnchor: DashboardScrollAnchor | undefined = undefined;
@@ -306,6 +311,52 @@ export struct HomePage {
   @Monitor('displayedCards', 'editing')
   resetScrollAnchor(): void {
     this.scrollAnchor = undefined;
+  }
+
+  @Monitor('displayedCards', 'profileLoaded', 'profileReady', 'summaryGroups')
+  resetSlotHeights(): void {
+    ++this.heightEpoch;
+    if (this.slotHeights.size > 0) {
+      this.slotHeights = new Map<string, number>();
+    }
+  }
+
+  private cardHeight(id: string): Length {
+    return this.drag.preview?.get(id)?.height ?? this.slotHeights.get(id) ?? 'auto';
+  }
+
+  private collectStretchedHeights(grid: DashboardGridMetrics): Map<string, number> {
+    const next = new Map<string, number>();
+    grid.slots.forEach((slot: DashboardSlot, id: string): void => {
+      const natural = grid.heights.get(id) ?? 0;
+      const current = this.slotHeights.get(id);
+      if (slot.height > natural + 0.5) {
+        next.set(id, slot.height);
+      } else if (current !== undefined && Math.abs(slot.height - current) <= 0.5) {
+        next.set(id, current);
+      }
+    });
+    return next;
+  }
+
+  private syncSlotHeights(grid: DashboardGridMetrics): void {
+    if (this.heightSyncPending || this.drag.preview !== undefined) { return; }
+    const next = this.collectStretchedHeights(grid);
+    let changed = next.size !== this.slotHeights.size;
+    if (!changed) {
+      next.forEach((value: number, id: string): void => {
+        const current = this.slotHeights.get(id);
+        if (current === undefined || Math.abs(current - value) > 0.5) { changed = true; }
+      });
+    }
+    if (!changed) { return; }
+    const epoch = this.heightEpoch;
+    this.heightSyncPending = true;
+    this.getUIContext().postFrameCallback(new DashboardLayoutFrame((): void => {
+      this.heightSyncPending = false;
+      if (!this.appeared || epoch !== this.heightEpoch || this.drag.preview !== undefined) { return; }
+      this.slotHeights = this.collectStretchedHeights(this.grid);
+    }));
   }
 
   // 摆动要用 animateTo 起停，@Monitor 里不能同步刷新界面，挪到下一轮。
@@ -464,6 +515,17 @@ export struct HomePage {
     const wasLarge = this.gridLarge;
     this.grid = grid;
     this.gridLarge = this.insets.large;
+    if (previous.width > 0 && (Math.abs(previous.width - grid.width) > 0.5 || previous.columns !== grid.columns)) {
+      if (this.slotHeights.size > 0 && !this.heightSyncPending) {
+        this.heightSyncPending = true;
+        this.getUIContext().postFrameCallback(new DashboardLayoutFrame((): void => {
+          this.heightSyncPending = false;
+          if (this.appeared) { this.resetSlotHeights(); }
+        }));
+      }
+    } else {
+      this.syncSlotHeights(grid);
+    }
     if (previous.width <= 0 || this.restoring || (wasLarge === this.gridLarge && previous.columns === grid.columns)) {
       return;
     }
@@ -490,6 +552,7 @@ export struct HomePage {
   resizeDashboard(): void {
     // 失效的手势坐标不能继续触发旧滚动区的边缘滚动。
     this.drag.finish(false);
+    this.resetSlotHeights();
     const ui = this.getUIContext();
     const bounds = ui.getComponentUtils().getRectangleById(PAGE_ID);
     if (bounds !== undefined) {
@@ -983,7 +1046,7 @@ export struct HomePage {
     ForEach(this.displayedCards, (id: string): void => {
       Row() { this.EditableCard(id) }
         .width('100%')
-        .height(this.drag.preview?.get(id)?.height ?? 'auto')
+        .height(this.cardHeight(id))
         .translate({ x: this.drag.motion(id).x, y: this.drag.motion(id).y })
         .zIndex(this.drag.motion(id).raised ? 10 : 0)
     }, (id: string): string => id)

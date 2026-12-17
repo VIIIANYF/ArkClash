@@ -177,6 +177,8 @@ export struct DashboardProfile {
         Text(this.profileReady ? this.profileName : $r('app.string.action_add_subscription'))
           .fontFamily(this.appStyle.fontFamily)
           .fontSize(17)
+          .minFontSize(this.profileReady ? 0 : 12)
+          .maxFontSize(17)
           .lineHeight(22)
           .height(22)
           .width('100%')

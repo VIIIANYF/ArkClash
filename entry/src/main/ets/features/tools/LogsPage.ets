@@ -15,7 +15,7 @@ import { AppearanceState, appAppearance } from '../../components/AppearanceState
 import { CapsuleSeg, CapsuleSegOption } from '../../components/CapsuleSeg';
 import { DestinationTitle } from '../../components/DestinationTitle';
 import {
-  HEADER_MENU_FONT, HEADER_MENU_RADIUS, HEADER_MENU_SUB_MODE, HEADER_MENU_WIDTH, HEADER_SUB_MENU_WIDTH,
+  HEADER_MENU_FONT, HEADER_MENU_RADIUS, headerMenuSubMode, HEADER_MENU_WIDTH, HEADER_SUB_MENU_WIDTH,
   HeaderMoreButton, headerMenuCheckMark
 } from '../../components/HeaderMenu';
 import { HeaderSearch } from '../../components/HeaderSearch';
@@ -852,7 +852,7 @@ export struct LogsPage {
     .font(HEADER_MENU_FONT)
     .width(HEADER_MENU_WIDTH)
     .radius(HEADER_MENU_RADIUS)
-    .subMenuExpandingMode(HEADER_MENU_SUB_MODE)
+    .subMenuExpandingMode(headerMenuSubMode())
   }
 
   @Builder

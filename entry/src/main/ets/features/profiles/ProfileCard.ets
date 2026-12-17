@@ -1,6 +1,6 @@
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
 import {
-  HEADER_MENU_FONT, HEADER_MENU_RADIUS, HEADER_MENU_SUB_MODE, HEADER_MENU_WIDTH, HEADER_SUB_MENU_WIDTH
+  HEADER_MENU_FONT, HEADER_MENU_RADIUS, headerMenuSubMode, HEADER_MENU_WIDTH, HEADER_SUB_MENU_WIDTH
 } from '../../components/HeaderMenu';
 import { menuIcon } from '../../components/MenuIcon';
 import { formatBytes, formatDate } from '../../components/Format';
@@ -122,7 +122,7 @@ export struct ProfileCard {
     .font(HEADER_MENU_FONT)
     .width(HEADER_MENU_WIDTH)
     .radius(HEADER_MENU_RADIUS)
-    .subMenuExpandingMode(HEADER_MENU_SUB_MODE)
+    .subMenuExpandingMode(headerMenuSubMode())
     .enabled(!this.item.updating)
   }
 
