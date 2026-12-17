@@ -11,6 +11,7 @@ import {
 import { TabPage } from '../../components/TabPage';
 import { INTERACTIVE_FRAME_RATE } from '../../components/Motion';
 import { PAGE_GUTTER } from '../../components/Theme';
+import { adaptiveSheet, WindowInsets, windowInsets } from '../../components/WindowInsets';
 import { errorString } from '../../shared/profiles/Errors';
 import { confirmCustomDismiss, CustomProfileDraft } from './CustomProfileDraft';
 import { CustomProfileEditor } from './CustomProfileEditor';
@@ -31,6 +32,7 @@ type ProfileAddChoice = 'file' | 'link' | 'custom' | 'camera' | 'photo';
 @ComponentV2
 export struct ProfilesPage {
   @Local private appStyle: AppearanceState = appAppearance;
+  @Local private insets: WindowInsets = windowInsets();
   @Param @Require store: ProfileStore;
   @Param @Require scroller: Scroller;
   @Event onExtension: (profile: string) => void = (_profile: string): void => {};
@@ -60,7 +62,8 @@ export struct ProfilesPage {
   @Local removeShown: boolean = false;
   @Local removeItem: ProfileItem | undefined = undefined;
   @Local removing: boolean = false;
-  @Local profileColumns: number = 1;
+  @Local private previewShown: boolean = false;
+  @Local private previewItem: ProfileItem | undefined = undefined;
   @Local currentTime: number = Date.now();
   private rows: ListSource<ProfileItem> = new ListSource<ProfileItem>();
   private clockTimer: number = -1;
@@ -316,10 +319,20 @@ export struct ProfilesPage {
     }
   }
 
+  private profileColumns(): number {
+    if (!this.store.loaded || this.store.loadError !== '' || this.store.items.length === 0) { return 1; }
+    return this.insets.large ? 3 : this.insets.wide ? 2 : 1;
+  }
+
+  private compactSort(): boolean {
+    return !this.insets.wide && this.store.items.length <= 6;
+  }
+
   @Builder
   Content() {
     TabPage({ title: $r('app.string.tab_profiles'), topInset: this.topInset, scroller: this.scroller,
-      listMode: true, listSpacing: 8, listLanes: this.profileColumns, listGutter: 8,
+      listMode: true, listSpacing: 8, listLanes: this.profileColumns(), listGutter: 8,
+      gutter: this.insets.wide ? 24 : PAGE_GUTTER,
       menus: this.headerMenus, onScrollDirection: (down: boolean): void => this.onScrollDirection(down),
       content: (): void => this.ProfileList() })
   }
@@ -448,7 +461,7 @@ export struct ProfilesPage {
     ProfileSortSheet({
       store: this.store,
       motion: !this.reduceMotion,
-      compact: this.store.items.length <= 6,
+      compact: this.compactSort(),
       discardRequested: this.sortDiscardRequested,
       onDirtyChange: (dirty: boolean): void => { this.sortDirty = dirty; },
       onSavingChange: (saving: boolean): void => { this.sortSaving = saving; },
@@ -524,10 +537,9 @@ export struct ProfilesPage {
             height: SheetSize.LARGE, systemMaterial: this.appStyle.sheetMaterial(), showClose: true })
         }
         .width('100%').height('100%')
-        .bindSheet($$this.sortShown, this.SortSheet(), {
+        .bindSheet($$this.sortShown, this.SortSheet(), adaptiveSheet({
           scrollSizeMode: ScrollSizeMode.CONTINUOUS,
-          height: this.store.items.length <= 6 ? SheetSize.FIT_CONTENT : SheetSize.LARGE,
-          preferType: SheetType.BOTTOM,
+          height: this.compactSort() ? SheetSize.FIT_CONTENT : SheetSize.LARGE,
           systemMaterial: this.appStyle.sheetMaterial(), showClose: false,
           onWillDismiss: (action: DismissSheetAction): void => this.requestSortDismiss((): void => action.dismiss()),
           onDisappear: (): void => {
@@ -535,16 +547,13 @@ export struct ProfilesPage {
             this.sortSaving = false;
             this.sortDiscardRequested = false;
           }
-        })
+        }, true))
       }
       .width('100%').height('100%')
       .bindSheet($$this.resultShown, this.ResultSheet(), { scrollSizeMode: ScrollSizeMode.CONTINUOUS, title: { title: $r('app.string.action_update_all') },
         height: SheetSize.FIT_CONTENT, systemMaterial: this.appStyle.sheetMaterial(), showClose: true })
     }
     .width('100%').height('100%')
-    .onSizeChange((_previous: SizeOptions, next: SizeOptions): void => {
-      this.profileColumns = Math.max(1, Math.min(3, Math.floor((Number(next.width ?? 0) - 32 + 8) / (300 + 8))));
-    })
     .onVisibleAreaChange([0.0, 1.0], (visible: boolean, ratio: number): void => this.clockVisible(visible && ratio > 0))
     .bindSheet($$this.addShown, this.AddSheet(), {
       scrollSizeMode: ScrollSizeMode.CONTINUOUS,

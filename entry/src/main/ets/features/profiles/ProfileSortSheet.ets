@@ -249,26 +249,15 @@ export struct ProfileSortSheet {
       .translate({ y: this.entered ? 0 : ENTER_OFFSET })
       .animation(enterMotion(this.motion, 0))
 
-      if (this.compact) {
-        Column() {
-          this.SortList()
-        }
-        .width('100%')
-        .clip(false)
-        .opacity(this.entered ? 1 : 0)
-        .translate({ y: this.entered ? 0 : ENTER_OFFSET })
-        .animation(enterMotion(this.motion, 1))
-      } else {
-        Column() {
-          this.SortList()
-        }
-        .width('100%')
-        .layoutWeight(1)
-        .clip(false)
-        .opacity(this.entered ? 1 : 0)
-        .translate({ y: this.entered ? 0 : ENTER_OFFSET })
-        .animation(enterMotion(this.motion, 1))
+      Column() {
+        this.SortList()
       }
+      .width('100%')
+      .layoutWeight(this.compact ? 0 : 1)
+      .clip(false)
+      .opacity(this.entered ? 1 : 0)
+      .translate({ y: this.entered ? 0 : ENTER_OFFSET })
+      .animation(enterMotion(this.motion, 1))
 
       if (this.issue !== '') {
         Column() {
