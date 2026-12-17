@@ -9,7 +9,8 @@ import { displayNodeText } from '../components/NodeRegion';
 import { ProxyBrowser } from '../features/proxies/Proxies';
 import { proxyEntryHeight, proxyTextScale } from '../features/proxies/ProxyMetrics';
 import { ProxyNodeEntry } from '../features/proxies/ProxyNodeEntry';
-import { proxyNoticeLabel } from '../features/proxies/ProxyNotice';
+import { ProxyNodeMenu, ProxyNodeMenuState } from '../features/proxies/ProxyNodeMenu';
+import { proxyNoticeLabel, showProxyToast } from '../features/proxies/ProxyNotice';
 import { ProxyGroupView, ProxyListEnv, ProxyNodeView } from '../features/proxies/ProxyView';
 import { generalTestUrl } from '../shared/GeneralSettings';
 import { ProfileSummary } from '../shared/profiles/Summary';
@@ -39,6 +40,7 @@ export struct NodeSheet {
   @Local private general: GeneralSettingsState = generalSettingsState;
   @Local private current: string = '';
   @Local private selection: NodeGroupSelection = new NodeGroupSelection();
+  @Local private nodeMenu: ProxyNodeMenuState = new ProxyNodeMenuState();
   @Local private listEnv: ProxyListEnv = new ProxyListEnv();
   private reductionListener: (enabled: boolean) => void = (enabled: boolean): void => {
     this.listEnv.motionEnabled = !enabled;
@@ -69,7 +71,7 @@ export struct NodeSheet {
     this.listEnv.dimDelay = !this.conn.connected;
   }
 
-  @Monitor('visible', 'profileId', 'summary', 'profileReady', 'conn.coreReady', 'conn.offlineWritable', 'conn.mode',
+  @Monitor('visible', 'profileId', 'summary', 'profileReady', 'conn.coreReady', 'conn.hostState', 'conn.state', 'conn.mode',
     'conn.bootId', 'conn.configRevision', 'general.saved')
   configure(): void {
     this.browser.configure({
@@ -84,17 +86,13 @@ export struct NodeSheet {
   @Monitor('browser.notice', 'browser.noticeVersion')
   showNotice(): void {
     if (this.visible && this.browser.notice !== '') {
-      this.toast(proxyNoticeLabel(this.browser.notice));
+      showProxyToast(this.getUIContext(), proxyNoticeLabel(this.browser.notice));
     }
   }
 
   @Monitor('browser.groups')
   syncGroupSelection(): void {
     this.selection.name = this.group()?.name ?? this.current;
-  }
-
-  private toast(message: ResourceStr): void {
-    this.getUIContext().getPromptAction().showToast({ message: message });
   }
 
   private group(): ProxyGroupView | undefined {
@@ -113,7 +111,7 @@ export struct NodeSheet {
       return;
     }
     if (!this.browser.online) {
-      this.toast($r('app.string.dash_test_after_connect'));
+      showProxyToast(this.getUIContext(), $r('app.string.dash_test_after_connect'));
       return;
     }
     this.browser.test(group.name);
@@ -256,6 +254,10 @@ export struct NodeSheet {
               onTest: (): void => {
                 const group = this.groupFor(item.item);
                 if (group !== undefined) { this.browser.test(group.name, item.item.id); }
+              },
+              onActions: (): void => {
+                const group = this.groupFor(item.item);
+                if (group !== undefined) { this.nodeMenu.open(this.browser, group.name, item.item.id); }
               }
             })
           }
@@ -300,6 +302,7 @@ export struct NodeSheet {
           this.NodeList()
         }, (key: string): string => key)
       }
+      ProxyNodeMenu({ menu: this.nodeMenu, browser: this.browser, visible: this.visible, profileId: this.profileId })
     }
     .width('100%')
     .height('100%')
