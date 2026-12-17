@@ -45,6 +45,7 @@ export class ProxyListEnv {
   @Trace active: boolean = false;
   @Trace motionEnabled: boolean = false;
   @Trace textScale: number = 1;
+  @Trace dimDelay: boolean = false;
 }
 
 
