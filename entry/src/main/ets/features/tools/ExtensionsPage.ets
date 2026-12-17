@@ -78,7 +78,7 @@ export struct ExtensionsPage {
           SettingsSection({ rows: (): void => this.Rows() })
         }
         .width('100%')
-        .padding({ left: PAGE_GUTTER, right: PAGE_GUTTER, top: 8, bottom: 24 })
+        .padding({ left: PAGE_GUTTER, right: PAGE_GUTTER, top: 16, bottom: 24 })
       }
       .width('100%')
       .height('100%')

@@ -923,7 +923,8 @@ export struct AccessControlPage {
             ListItem() {
               this.SwitchCard()
             }
-            .padding({ left: PAGE_GUTTER, right: PAGE_GUTTER, top: 4 })
+            // 与列表 contentStartOffset(4) 合计 16vp，对齐其余设置二级页顶部留白且不改变吸顶筛选栏位置。
+            .padding({ left: PAGE_GUTTER, right: PAGE_GUTTER, top: 12 })
             if (this.accessOn) {
               ListItem() {
                 this.ModeSegment()

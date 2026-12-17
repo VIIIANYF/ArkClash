@@ -547,7 +547,7 @@ export struct RuleTestPage {
           }
         }
         .width('100%')
-        .padding({ left: PAGE_GUTTER, right: PAGE_GUTTER, top: 8, bottom: 28 })
+        .padding({ left: PAGE_GUTTER, right: PAGE_GUTTER, top: 16, bottom: 28 })
       }
       .width('100%')
       .height('100%')

@@ -627,7 +627,7 @@ export struct IconSetPreviewPage {
   SearchControl() {
     if (!this.loading && this.set !== undefined) {
       TextInput({ text: this.query, placeholder: $r('app.string.icon_set_search') })
-        .height(40).margin({ left: PAGE_GUTTER, right: PAGE_GUTTER, top: 8 })
+        .height(40).margin({ left: PAGE_GUTTER, right: PAGE_GUTTER, top: 12 })
         .onChange((text: string): void => { this.query = text; })
     }
   }
