@@ -478,7 +478,6 @@ export struct ThemePage {
         }
         .padding({ left: PAGE_GUTTER, right: PAGE_GUTTER, top: 16, bottom: 32 })
         .width('100%')
-        .constraintSize({ maxWidth: 640 })
         .bindSheet($$this.iconsOpen, this.IconSetSheet, adaptiveSheet({
           scrollSizeMode: ScrollSizeMode.CONTINUOUS,
           height: SheetSize.FIT_CONTENT,
