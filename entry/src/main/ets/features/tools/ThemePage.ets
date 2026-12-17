@@ -310,8 +310,11 @@ export struct ThemePage {
         this.CustomSwatch()
       }
       .width('100%')
+      // 7 枚 44vp 色块按最大 12vp 间距封顶，宽屏靠左排列不再拉散，窄屏仍自动收紧留在同一行。
+      .constraintSize({ maxWidth: 380 })
       .justifyContent(FlexAlign.SpaceBetween)
     }
+    .alignItems(HorizontalAlign.Start)
     .width('100%')
     .padding({ left: 16, right: 16, top: 14, bottom: 14 })
 
