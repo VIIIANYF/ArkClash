@@ -146,7 +146,7 @@ export class YamlStyledRenderer {
     this.styles.set('comment', makeStyle(palette.comment, 400, true));
   }
 
-  styledLine(line: YamlSourceLine, lowerQuery: string, activeMatchOffset: number): StyledString {
+  styledLine(line: YamlSourceLine, lowerQuery: string, activeMatchOffset: number, deferSyntax: boolean = false): StyledString {
     const cacheKey = `${line.index}:${activeMatchOffset}:${lowerQuery}`;
     const hit = this.cache.get(cacheKey);
     if (hit !== undefined) {
@@ -161,6 +161,9 @@ export class YamlStyledRenderer {
       { start: 0, length: displayText.length, styledKey: StyledStringKey.FONT, styledValue: this.baseStyle },
       { start: 0, length: displayText.length, styledKey: StyledStringKey.LINE_HEIGHT, styledValue: this.lineHeightStyle }
     ];
+
+    // 快滑只为缓存未命中的行保留原字形和行高，停稳后再着色。简化结果不能进高亮缓存。
+    if (deferSyntax) { return new StyledString(displayText, styleOptions); }
 
     if (line.text.length > 0) {
       const tokens = tokenizeYamlLine(line.text, line.inBlockScalar, line.inRulesSection, line.plainRule);
