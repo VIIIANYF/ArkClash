@@ -326,9 +326,6 @@ export struct DnsPage {
   DetailSheet() {
     DnsRecordDetails({
       record: this.store.selected,
-      interruptions: this.store.interruptions,
-      dropped: this.store.dropped,
-      evicted: this.store.evicted,
       onCopy: (text: string): void => { this.copyText(text); },
       onAddRule: (target: string): void => {
         this.detailsShown = false;
@@ -369,12 +366,6 @@ export struct DnsPage {
         Text($r('app.string.diagnostics_connecting')).fontFamily(this.appStyle.fontFamily).fontSize(13).fontColor($r('sys.color.font_secondary'))
           .padding({ left: PAGE_GUTTER, right: PAGE_GUTTER, bottom: 6 })
       }
-    }
-    if (this.store.interruptions > 0 || this.store.dropped > 0 || this.store.evicted > 0) {
-      Text($r('app.string.diagnostics_gap', this.store.interruptions, this.store.dropped, this.store.evicted))
-        .fontFamily(this.appStyle.fontFamily)
-        .fontSize(12).fontColor($r('sys.color.font_secondary'))
-        .padding({ left: PAGE_GUTTER, right: PAGE_GUTTER, bottom: 6 })
     }
     if (this.store.preferenceError !== '') {
       Row({ space: 8 }) {

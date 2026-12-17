@@ -2225,10 +2225,6 @@
       "value": "已暂停跟随"
     },
     {
-      "name": "diagnostics_gap",
-      "value": "采集间断 %d 次 · 合并 %d · 淘汰 %d"
-    },
-    {
       "name": "diagnostics_details",
       "value": "详情"
     },

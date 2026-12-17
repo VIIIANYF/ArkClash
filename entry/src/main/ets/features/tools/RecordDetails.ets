@@ -416,9 +416,6 @@ export struct ConnectionRecordDetails {
 export struct DnsRecordDetails {
   @Local private appStyle: AppearanceState = appAppearance;
   @Param record: DiagnosticDnsRecord | undefined = undefined;
-  @Param interruptions: number = 0;
-  @Param dropped: number = 0;
-  @Param evicted: number = 0;
   @Event onCopy: (text: string) => void = () => {};
   @Event onAddRule: (target: string) => void = () => {};
   @Event onRuleTest: (target: string) => void = () => {};
@@ -467,14 +464,6 @@ export struct DnsRecordDetails {
                 else if (key === 'test') { this.onRuleTest(this.record.domain); }
               }
             })
-              .margin({ top: 12 })
-          }
-
-          if (this.interruptions > 0 || this.dropped > 0 || this.evicted > 0) {
-            Text($r('app.string.diagnostics_gap', this.interruptions, this.dropped, this.evicted))
-              .fontFamily(this.appStyle.fontFamily)
-              .fontSize(12)
-              .fontColor($r('sys.color.font_tertiary'))
               .margin({ top: 12 })
           }
         }

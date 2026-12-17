@@ -2245,10 +2245,6 @@
       "value": "Auto-follow paused"
     },
     {
-      "name": "diagnostics_gap",
-      "value": "%d interruptions · %d merged events · %d evicted records"
-    },
-    {
       "name": "diagnostics_details",
       "value": "Details"
     },
