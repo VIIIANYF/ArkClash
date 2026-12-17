@@ -111,7 +111,13 @@ const DESTINATION_TITLE_BAR_HEIGHT = 56;
 const DESTINATION_TITLE_LEFT = PAGE_GUTTER + HEADER_ACTION_SIZE + 12;
 const ROW_TITLE_INSET = 16 + 24 + 14;
 const ROW_TITLE_SIZE = 16;
-const EXPANDED_TITLE_SCALE = COMPACT_TITLE_SIZE / ROW_TITLE_SIZE; // 20 / 16 = 1.25
+
+export interface RowExpandStyle {
+  titleLeft: number;
+  titleCenterY: number;
+  titleSize: number;
+  background: ResourceColor;
+}
 
 // 超时兜底略长于最慢转场，防止极端掉帧或系统取消回调丢失导致栈锁死。
 export const ROW_EXPAND_TIMEOUT_MS = 1200;
@@ -270,6 +276,7 @@ export struct RowExpandLayer {
   @Param @Require controller: RowExpandController;
   /** 状态栏避让高度（vp），用于把展开态行标题对齐到二级页标题栏（topInset + 56vp）。 */
   @Param topInset: number = 0;
+  @Param sourceStyle: RowExpandStyle | undefined = undefined;
   @BuilderParam ghost: () => void = this.noGhost;
   @Local private appStyle: AppearanceState = appAppearance;
   @Local private frameX: number = 0;
@@ -320,11 +327,15 @@ export struct RowExpandLayer {
   private noGhost(): void {}
 
   private expandedGhostY(rowHeight: number): number {
-    return this.topInset + (DESTINATION_TITLE_BAR_HEIGHT - rowHeight) / 2;
+    return this.topInset + DESTINATION_TITLE_BAR_HEIGHT / 2 - (this.sourceStyle?.titleCenterY ?? rowHeight / 2);
   }
 
   private expandedTitleShiftX(rowX: number): number {
-    return DESTINATION_TITLE_LEFT - (rowX + ROW_TITLE_INSET);
+    return DESTINATION_TITLE_LEFT - (rowX + (this.sourceStyle?.titleLeft ?? ROW_TITLE_INSET));
+  }
+
+  private expandedTitleScale(): number {
+    return COMPACT_TITLE_SIZE / (this.sourceStyle?.titleSize ?? ROW_TITLE_SIZE);
   }
 
   aboutToAppear(): void {
@@ -367,7 +378,7 @@ export struct RowExpandLayer {
       this.ghostY = this.expandedGhostY(rect.height);
       this.controller.accessoryAlpha = 0;
       this.controller.titleAlpha = 0;
-      this.controller.titleScale = EXPANDED_TITLE_SCALE;
+      this.controller.titleScale = this.expandedTitleScale();
       this.controller.titleShiftX = this.expandedTitleShiftX(rect.x);
       this.expandingPhase = false;
     }
@@ -453,7 +464,7 @@ export struct RowExpandLayer {
       this.radiusBottom = 0;
       this.ghostX = targetGhostX;
       this.ghostY = targetGhostY;
-      this.controller.titleScale = EXPANDED_TITLE_SCALE;
+      this.controller.titleScale = this.expandedTitleScale();
       this.controller.titleShiftX = targetShiftX;
     });
   }
@@ -480,7 +491,7 @@ export struct RowExpandLayer {
       this.ghostX = rect.x;
       this.ghostY = this.expandedGhostY(rect.height);
       this.controller.accessoryAlpha = 0;
-      this.controller.titleScale = EXPANDED_TITLE_SCALE;
+      this.controller.titleScale = this.expandedTitleScale();
       this.controller.titleShiftX = this.expandedTitleShiftX(rect.x);
     });
     // 返回键与正文随 pageAlpha 淡出；同时把影子标题接力到 1，确保标题从标题栏无缝跟回原行。
@@ -513,7 +524,7 @@ export struct RowExpandLayer {
         this.ghostY = this.expandedGhostY(rect.height);
         this.controller.accessoryAlpha = 0;
         this.controller.titleAlpha = 1;
-        this.controller.titleScale = EXPANDED_TITLE_SCALE;
+        this.controller.titleScale = this.expandedTitleScale();
         this.controller.titleShiftX = this.expandedTitleShiftX(rect.x);
       });
     } else {
@@ -562,7 +573,7 @@ export struct RowExpandLayer {
         Column()
           .width('100%')
           .height('100%')
-          .backgroundColor(this.appStyle.palette.cardBackground)
+          .backgroundColor(this.sourceStyle?.background ?? this.appStyle.palette.cardBackground)
           .opacity(this.cardAlpha)
         Column()
           .width('100%')

@@ -3,6 +3,7 @@ import { AppearanceState, appAppearance } from '../../components/AppearanceState
 import { connection, Connection } from '../../client/Connection';
 import { DiagnosticFeedTarget, diagnosticStats, DiagnosticStats } from '../../client/Diagnostics';
 import { uiResourceText } from '../../components/ResourceText';
+import { RowCornerRadii, RowExpandController, RowExpandStyle } from '../../components/RowExpandTransition';
 import { DASHBOARD_CARD } from '../../components/Theme';
 import { WindowInsets, windowInsets } from '../../components/WindowInsets';
 import { AppGlyph } from '../../components/AppGlyph';
@@ -16,6 +17,26 @@ import { DashboardSparkline } from './DashboardSparkline';
 const MIN_RATE_PEAK = 16 * 1024;
 // 请求和 DNS 走势的满刻度至少为每秒 4 次，零星一次不顶满。
 const MIN_COUNT_PEAK = 4;
+const TILE_RADIUS = 18;
+const TILE_TOP = 12;
+const LABEL_HEIGHT = 17;
+const LABEL_SIZE = 12.5;
+const NARROW_WIDTH = 94;
+
+export const CONNECTION_TILE_CORNERS: RowCornerRadii = { top: TILE_RADIUS, bottom: TILE_RADIUS };
+
+export function connectionTileId(target: DiagnosticFeedTarget): string {
+  return `dashboard_diagnostics_${target}`;
+}
+
+function tileLeft(compact: boolean): number {
+  return compact ? 8 : 14;
+}
+
+export function connectionTileStyle(width: number, wide: boolean, background: ResourceColor): RowExpandStyle {
+  return { titleLeft: tileLeft(wide && width < NARROW_WIDTH), titleCenterY: TILE_TOP + LABEL_HEIGHT / 2,
+    titleSize: LABEL_SIZE, background: background };
+}
 
 @ComponentV2
 export struct DashboardConnections {
@@ -65,16 +86,19 @@ export struct DashboardConnections {
           interactive: this.interactive,
           onOpen: (): void => { this.onOpen('live'); }
         })
+          .id(connectionTileId('live'))
           .layoutWeight(1)
         RecentConnectionTile({
           interactive: this.interactive,
           onOpen: (): void => { this.onOpen('recent'); }
         })
+          .id(connectionTileId('recent'))
           .layoutWeight(1)
         DnsConnectionTile({
           interactive: this.interactive,
           onOpen: (): void => { this.onOpen('dns'); }
         })
+          .id(connectionTileId('dns'))
           .layoutWeight(1)
       }
       .width('100%')
@@ -82,8 +106,48 @@ export struct DashboardConnections {
     .alignItems(HorizontalAlign.Start)
     .attributeModifier(DASHBOARD_CARD)
     .backgroundColor(this.appStyle.palette.cardBackground)
-    .id('dashboard_diagnostics')
     .accessibilityText($r('app.string.card_conn_stats'))
+  }
+}
+
+// 复用原磁贴的计数、说明和走势。短标签与详情标题可能不同，在同一位置交接。
+@ComponentV2
+export struct ConnectionTileGhost {
+  @Local private appStyle: AppearanceState = appAppearance;
+  @Param @Require target: DiagnosticFeedTarget;
+  @Param @Require title: Resource;
+  @Param @Require controller: RowExpandController;
+  @Param @Require sourceStyle: RowExpandStyle;
+
+  build() {
+    Stack({ alignContent: Alignment.TopStart }) {
+      Column() {
+        if (this.target === 'live') {
+          LiveConnectionTile()
+        } else if (this.target === 'recent') {
+          RecentConnectionTile()
+        } else {
+          DnsConnectionTile()
+        }
+      }
+      .width('100%')
+      .opacity(this.controller.accessoryAlpha)
+      Text(this.title)
+        .fontFamily(this.appStyle.fontFamily)
+        .fontSize(LABEL_SIZE)
+        .fontWeight(600)
+        .fontColor($r('sys.color.font_primary'))
+        .height(LABEL_HEIGHT)
+        .maxLines(1)
+        .position({ x: this.sourceStyle.titleLeft, y: TILE_TOP })
+        .scale({ x: this.controller.titleScale, y: this.controller.titleScale, centerX: 0, centerY: '50%' })
+        .opacity(this.controller.titleAlpha * (1 - this.controller.accessoryAlpha))
+    }
+    .width('100%')
+    .height('100%')
+    .translate({ x: this.controller.titleShiftX })
+    .hitTestBehavior(HitTestMode.None)
+    .accessibilityLevel('no-hide-descendants')
   }
 }
 
@@ -232,11 +296,11 @@ struct ConnectionStatTile {
         Row({ space: this.insets.wide && this.narrow ? 1 : 4 }) {
           Text(this.label)
             .fontFamily(this.appStyle.fontFamily)
-            .fontSize(12.5)
+            .fontSize(LABEL_SIZE)
             .minFontSize(this.insets.wide && this.narrow ? 10 : 0)
-            .maxFontSize(12.5)
-            .lineHeight(17)
-            .height(17)
+            .maxFontSize(LABEL_SIZE)
+            .lineHeight(LABEL_HEIGHT)
+            .height(LABEL_HEIGHT)
             .fontWeight(500)
             .fontColor($r('sys.color.font_secondary'))
             .maxLines(1)
@@ -247,7 +311,7 @@ struct ConnectionStatTile {
             .visibility(this.interactive ? Visibility.Visible : Visibility.Hidden)
         }
         .width('100%')
-        .height(17)
+        .height(LABEL_HEIGHT)
         Text(dashboardCount(this.count))
           .fontFamily(this.appStyle.fontFamily)
           .fontSize(22)
@@ -285,10 +349,10 @@ struct ConnectionStatTile {
       .alignItems(HorizontalAlign.Start)
     }
     .width('100%')
-    .padding({ left: this.insets.wide && this.narrow ? 8 : 14,
-      right: this.insets.wide && this.narrow ? 6 : 12, top: 12, bottom: 11 })
-    .onSizeChange((_before: SizeOptions, size: SizeOptions): void => { this.narrow = Number(size.width) < 94; })
-    .borderRadius(18)
+    .padding({ left: tileLeft(this.insets.wide && this.narrow),
+      right: this.insets.wide && this.narrow ? 6 : 12, top: TILE_TOP, bottom: 11 })
+    .onSizeChange((_before: SizeOptions, size: SizeOptions): void => { this.narrow = Number(size.width) < NARROW_WIDTH; })
+    .borderRadius(TILE_RADIUS)
     .backgroundColor(this.appStyle.palette.tileBackground)
     // 编辑态不用 enabled(false)：系统会把按钮内容整体调淡。
     .stateEffect(this.interactive)

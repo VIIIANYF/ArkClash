@@ -18,7 +18,7 @@ import { traffic } from '../client/Traffic';
 import { AppearanceState, appAppearance } from '../components/AppearanceState';
 import { INTERACTIVE_FRAME_RATE } from '../components/Motion';
 import {
-  ROW_EXPAND_TIMEOUT_MS, RowCornerRadii, RowExpandController, RowExpandLayer, RowExpandRect, destinationMask,
+  ROW_EXPAND_TIMEOUT_MS, RowCornerRadii, RowExpandController, RowExpandLayer, RowExpandRect, RowExpandStyle, destinationMask,
   isRectVisibleInHost, measureRowRect
 } from '../components/RowExpandTransition';
 import {
@@ -63,6 +63,9 @@ import { ProxyFiltersPage } from '../features/tools/ProxyFiltersPage';
 import { IconSetPreviewPage, IconSetsPage } from '../features/tools/IconSetsPage';
 import { AppIcon } from '../components/AppIcon';
 import { adaptiveSheet, WindowInsets, windowInsets } from '../components/WindowInsets';
+import {
+  CONNECTION_TILE_CORNERS, ConnectionTileGhost, connectionTileId, connectionTileStyle
+} from '../features/home/DashboardConnections';
 import { DashboardTab } from './DashboardTab';
 import { PipKeepHost } from './PipKeepHost';
 import lazy { syncDesktopWidgets } from './DesktopWidgets';
@@ -97,9 +100,13 @@ interface RuleTestRouteArgument {
   target?: string;
 }
 
+interface RootOrigin extends ToolRowOrigin {
+  tile?: DiagnosticFeedTarget;
+}
+
 interface ActiveToolOrigin {
   destId: string;
-  origin: ToolRowOrigin;
+  origin: RootOrigin;
 }
 
 const TRANSITION_HOST_ID = 'main_transition_host';
@@ -119,7 +126,6 @@ class TabBarWidth implements AttributeModifier<HdsTabsAttribute> {
 
 const RAIL_WIDTH = new TabBarWidth(true);
 const AUTO_WIDTH = new TabBarWidth(false);
-const DIAGNOSTIC_CARD_ID = 'dashboard_diagnostics';
 const PRELOAD_ORDER: number[] = [Tab.Proxies, Tab.Profiles, Tab.Tools];
 const INITIAL_PRELOAD_DELAY_MS = 350;
 const STAGGER_PRELOAD_DELAY_MS = 550;
@@ -384,12 +390,13 @@ struct Index {
   @Local conn: Connection = connection;
   @Local insets: WindowInsets = windowInsets();
   @Local private rowTransition: RowExpandController = new RowExpandController();
-  @Local private ghostEntry: ToolsEntry | undefined = undefined;
+  @Local private ghostOrigin: RootOrigin | undefined = undefined;
+  @Local private ghostStyle: RowExpandStyle | undefined = undefined;
   // 非观测字段记录当前页签：避免切页反推 Index 重建，主题/窗口重建时又能把真实页签传给 HdsTabs。
   private currentTab: number = Tab.Home;
   private proxySearching: boolean = false;
   private toolsSearching: boolean = false;
-  private pendingToolOrigin: ToolRowOrigin | undefined = undefined;
+  private pendingToolOrigin: RootOrigin | undefined = undefined;
   private activeRootOrigin: ActiveToolOrigin | undefined = undefined;
   private reductionListener: (enabled: boolean) => void = (enabled: boolean): void => {
     this.shell.reduceMotion = enabled;
@@ -400,7 +407,7 @@ struct Index {
       }
       this.pendingToolOrigin = undefined;
       this.rowTransition.cancelImmediately();
-      this.ghostEntry = undefined;
+      this.setGhost(undefined);
     }
   };
   private tabs: HdsTabsController = new HdsTabsController();
@@ -453,7 +460,7 @@ struct Index {
     this.rowTransition.cancelImmediately();
     this.pendingToolOrigin = undefined;
     this.activeRootOrigin = undefined;
-    this.ghostEntry = undefined;
+    this.setGhost(undefined);
     this.conn.setDiagnosticsReceiverMounted(false);
     this.shell.foreground = false;
     accessibility.offAnimationReduceStateChange(this.reductionListener);
@@ -754,11 +761,12 @@ struct Index {
   private openHomeDiagnostic(target: DiagnosticFeedTarget, fromCard: boolean): void {
     if (this.rowTransition.active) { return; }
     if (fromCard && !this.shell.reduceMotion && this.stack.size() === 0) {
-      const rect = measureRowRect(this.getUIContext(), DIAGNOSTIC_CARD_ID, TRANSITION_HOST_ID, { top: 28, bottom: 28 });
+      const rowId = connectionTileId(target);
+      const rect = measureRowRect(this.getUIContext(), rowId, TRANSITION_HOST_ID, CONNECTION_TILE_CORNERS);
       const route = target === 'dns' ? ToolRoute.Dns : target === 'recent' ? ToolRoute.Requests : ToolRoute.Connections;
       const entry = toolGroupEntries(ToolGroup.Records, false).find((item: ToolsEntry): boolean => item.route === route);
       if (rect !== undefined && isRectVisibleInHost(rect) && entry !== undefined) {
-        this.pendingToolOrigin = { entry: entry, rowId: DIAGNOSTIC_CARD_ID, rect: rect };
+        this.pendingToolOrigin = { entry: entry, rowId: rowId, rect: rect, tile: target };
         destinationMask.pendingHiddenRoute = route;
       }
     }
@@ -776,7 +784,7 @@ struct Index {
     }
     // 手机详情由外层导航覆盖整个页签，返回动画期间不拆装悬浮栏。
     if (origin !== undefined && !this.shell.reduceMotion && this.currentTab === Tab.Tools && this.stack.size() === 0) {
-      this.pendingToolOrigin = origin;
+      this.pendingToolOrigin = { entry: origin.entry, rowId: origin.rowId, rect: origin.rect };
       destinationMask.pendingHiddenRoute = route;
     } else {
       this.pendingToolOrigin = undefined;
@@ -785,8 +793,14 @@ struct Index {
     this.stack.pushPath({ name: route });
   }
 
-  private resolveCurrentToolRect(origin: ToolRowOrigin): RowExpandRect | undefined {
-    const corners: RowCornerRadii | undefined = origin.rowId === DIAGNOSTIC_CARD_ID ? { top: 28, bottom: 28 } :
+  private setGhost(origin: RootOrigin | undefined, width: number = 0): void {
+    this.ghostOrigin = origin;
+    this.ghostStyle = origin?.tile !== undefined ?
+      connectionTileStyle(width, this.insets.wide, this.appStyle.palette.tileBackground) : undefined;
+  }
+
+  private resolveCurrentToolRect(origin: RootOrigin): RowExpandRect | undefined {
+    const corners: RowCornerRadii | undefined = origin.tile !== undefined ? CONNECTION_TILE_CORNERS :
       toolRowCorners(origin.entry.route, generalSettingsState.saved.captureLogs);
     if (corners === undefined) {
       return undefined;
@@ -828,7 +842,7 @@ struct Index {
       const pending = this.pendingToolOrigin;
       this.pendingToolOrigin = undefined;
       if (pending === undefined || this.shell.reduceMotion ||
-        this.currentTab !== (pending.rowId === DIAGNOSTIC_CARD_ID ? Tab.Home : Tab.Tools) ||
+        this.currentTab !== (pending.tile !== undefined ? Tab.Home : Tab.Tools) ||
         to.name !== pending.entry.route || to.navDestinationId === undefined || to.navDestinationId === '') {
         destinationMask.pendingHiddenRoute = '';
         this.activeRootOrigin = undefined;
@@ -840,7 +854,7 @@ struct Index {
       const animation: NavigationAnimatedTransition = {
         timeout: ROW_EXPAND_TIMEOUT_MS,
         transition: (proxy: NavigationTransitionProxy): void => {
-          this.ghostEntry = pending.entry;
+          this.setGhost(pending, pending.rect.width);
           token = this.rowTransition.beginOpen(pending.rect, destId, proxy);
         },
         onTransitionEnd: (_success: boolean): void => {
@@ -854,7 +868,7 @@ struct Index {
       const tracked = this.activeRootOrigin;
       this.activeRootOrigin = undefined;
       if (tracked === undefined || this.shell.reduceMotion ||
-        this.currentTab !== (tracked.origin.rowId === DIAGNOSTIC_CARD_ID ? Tab.Home : Tab.Tools) ||
+        this.currentTab !== (tracked.origin.tile !== undefined ? Tab.Home : Tab.Tools) ||
         from.navDestinationId !== tracked.destId) {
         destinationMask.clear();
         return undefined;
@@ -870,8 +884,8 @@ struct Index {
       const animation: NavigationAnimatedTransition = {
         timeout: ROW_EXPAND_TIMEOUT_MS,
         transition: (proxy: NavigationTransitionProxy): void => {
-          this.ghostEntry = origin.entry;
           const live = this.resolveCurrentToolRect(origin) ?? initialRect;
+          this.setGhost(origin, live.width);
           token = this.rowTransition.beginClose(live, destId, proxy,
             (): RowExpandRect | undefined => this.resolveCurrentToolRect(origin));
         },
@@ -891,8 +905,13 @@ struct Index {
 
   @Builder
   TransitionRowGhost() {
-    if (this.ghostEntry !== undefined) {
-      ToolRowGhost({ entry: this.ghostEntry, controller: this.rowTransition })
+    if (this.ghostOrigin !== undefined) {
+      if (this.ghostOrigin.tile !== undefined && this.ghostStyle !== undefined) {
+        ConnectionTileGhost({ target: this.ghostOrigin.tile, title: this.ghostOrigin.entry.title,
+          controller: this.rowTransition, sourceStyle: this.ghostStyle })
+      } else {
+        ToolRowGhost({ entry: this.ghostOrigin.entry, controller: this.rowTransition })
+      }
     }
   }
 
@@ -1198,6 +1217,7 @@ struct Index {
       if (this.rowTransition.active) {
         RowExpandLayer({
           controller: this.rowTransition,
+          sourceStyle: this.ghostStyle,
           topInset: this.topInset(),
           ghost: (): void => this.TransitionRowGhost()
         })
