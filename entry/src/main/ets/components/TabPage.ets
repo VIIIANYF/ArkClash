@@ -35,6 +35,8 @@ export struct TabPage {
   @Param listSpacing: number = SECTION_GAP;
   @Param listLanes: number = 1;
   @Param listGutter: number = 0;
+  // 列表为空或加载占位时关闭滚动与起止留白，避免把全屏占位撑出额外可滚距离。
+  @Param scrollable: boolean = true;
   @Param contentOwnsScroll: boolean = false;
   // 首页的卡片面板要一路铺到屏幕底边，避免底部留白露出面板底沿阴影，由页面自己留出底部安全距离。
   @Param contentOwnsBottomInset: boolean = false;
@@ -133,12 +135,13 @@ export struct TabPage {
         .width('100%')
         .height('100%')
         .padding({ left: this.gutter, right: this.gutter })
-        .contentStartOffset(this.topInset + TAB_HEADER_HEIGHT)
-        .contentEndOffset((this.appStyle.floating ? FLOATING_BAR_INSET : 16))
+        .contentStartOffset(this.scrollable ? this.topInset + TAB_HEADER_HEIGHT : 0)
+        .contentEndOffset(this.scrollable ? (this.appStyle.floating ? FLOATING_BAR_INSET : 16) : 0)
         .cachedCount(4)
         .lanes(this.listLanes, this.listGutter)
         .scrollBar(BarState.Off)
-        .edgeEffect(EdgeEffect.Spring)
+        .enableScrollInteraction(this.scrollable)
+        .edgeEffect(this.scrollable ? EdgeEffect.Spring : EdgeEffect.None)
         .onWillScroll((offset: number, _state: ScrollState, source: ScrollSource): void => {
           this.scrollDirection(offset, source);
         })

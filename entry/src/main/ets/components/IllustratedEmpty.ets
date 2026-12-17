@@ -148,8 +148,7 @@ export struct IllustratedEmpty {
     .width('100%')
     .height('100%')
     .justifyContent(FlexAlign.Center)
-    // 视觉重心略高于几何中心，下方多留一些。
-    .padding({ left: 32, right: 32, bottom: 96 })
+    .padding({ left: 32, right: 32 })
     .onAppear((): void => { this.entered = true; })
   }
 }

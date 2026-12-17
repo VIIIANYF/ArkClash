@@ -356,6 +356,18 @@ export struct ProxiesPage {
     return this.topInset + TAB_HEADER_HEIGHT;
   }
 
+  private showingSkeleton(): boolean {
+    return !this.browser.loadError && (
+      this.browser.loading ||
+      (this.profileId === '' && this.profileResolving) ||
+      (this.profileId !== '' && (!this.browser.settled || !this.profileReady))
+    );
+  }
+
+  private emptyBottomInset(): number {
+    return this.appStyle.floating ? FLOATING_BAR_INSET : 16;
+  }
+
   @Builder
   private pageContent() {
     Stack({ alignContent: Alignment.Top }) {
@@ -363,11 +375,7 @@ export struct ProxiesPage {
       if (this.browser.groups.length === 0) {
         List({ scroller: this.scroller }) {
           ListItem() {
-            if (!this.browser.loadError && (
-              this.browser.loading ||
-              (this.profileId === '' && this.profileResolving) ||
-              (this.profileId !== '' && (!this.browser.settled || !this.profileReady))
-            )) {
+            if (this.showingSkeleton()) {
               Row({ space: PROXY_LANE_GAP }) {
                 ProxySkeleton({ motionEnabled: this.motionEnabled() }).layoutWeight(1)
                 if (this.insets.large) {
@@ -386,18 +394,20 @@ export struct ProxiesPage {
                 })
               }
               .width('100%')
-              .height(Math.max(0, this.pageHeight - this.contentInset()))
+              .height('100%')
+              .padding({ top: this.contentInset(), bottom: this.emptyBottomInset() })
             }
           }
         }
         .layoutWeight(1)
         .width('100%')
         .padding({ left: this.gutter(), right: this.gutter() })
-        .safeAreaPadding({ top: this.contentInset() })
+        .safeAreaPadding({ top: this.showingSkeleton() ? this.contentInset() : 0 })
         .contentStartOffset(0)
-        .contentEndOffset((this.appStyle.floating ? FLOATING_BAR_INSET : 16))
+        .contentEndOffset(this.showingSkeleton() ? this.emptyBottomInset() : 0)
         .clipContent(ContentClipMode.BOUNDARY)
-        .edgeEffect(EdgeEffect.Spring)
+        .enableScrollInteraction(this.showingSkeleton())
+        .edgeEffect(this.showingSkeleton() ? EdgeEffect.Spring : EdgeEffect.None)
         .onWillScroll((offset: number, _state: ScrollState, source: ScrollSource): void => {
           if (this.listOwner === 'empty') { this.didScroll(offset, source); }
         })

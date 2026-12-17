@@ -14,6 +14,7 @@ export struct EmptyState {
   @Param title: ResourceStr = '';
   @Param hint: ResourceStr = '';
   @Param actionLabel: ResourceStr = '';
+  @Param actionIcon: Resource | undefined = undefined;
   @Param kind: EmptyKind = 'empty';
   @Event onAction: () => void = () => {};
 
@@ -53,7 +54,7 @@ export struct EmptyState {
   Actions() {
     if (this.actionLabel !== '') {
       EmptyAction({
-        icon: this.kind === 'failed' ? $r('sys.symbol.arrow_clockwise') : $r('sys.symbol.xmark'),
+        icon: this.actionIcon ?? (this.kind === 'failed' ? $r('sys.symbol.arrow_clockwise') : $r('sys.symbol.xmark')),
         label: this.actionLabel, primary: true, onPress: (): void => this.onAction()
       })
     }

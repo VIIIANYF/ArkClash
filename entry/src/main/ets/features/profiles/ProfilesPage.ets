@@ -10,7 +10,7 @@ import {
 } from '../../components/SheetParts';
 import { TabPage } from '../../components/TabPage';
 import { INTERACTIVE_FRAME_RATE } from '../../components/Motion';
-import { PAGE_GUTTER } from '../../components/Theme';
+import { FLOATING_BAR_INSET, PAGE_GUTTER, TAB_HEADER_HEIGHT } from '../../components/Theme';
 import { adaptiveSheet, WindowInsets, windowInsets } from '../../components/WindowInsets';
 import { errorString } from '../../shared/profiles/Errors';
 import { confirmCustomDismiss, CustomProfileDraft } from './CustomProfileDraft';
@@ -320,8 +320,16 @@ export struct ProfilesPage {
   }
 
   private profileColumns(): number {
-    if (!this.store.loaded || this.store.loadError !== '' || this.store.items.length === 0) { return 1; }
+    if (!this.listScrollable()) { return 1; }
     return this.insets.large ? 3 : this.insets.wide ? 2 : 1;
+  }
+
+  private listScrollable(): boolean {
+    return this.store.loaded && this.store.loadError === '' && this.store.items.length > 0;
+  }
+
+  private emptyBottomInset(): number {
+    return this.appStyle.floating ? FLOATING_BAR_INSET : 16;
   }
 
   private compactSort(): boolean {
@@ -332,6 +340,7 @@ export struct ProfilesPage {
   Content() {
     TabPage({ title: $r('app.string.tab_profiles'), topInset: this.topInset, scroller: this.scroller,
       listMode: true, listSpacing: 8, listLanes: this.profileColumns(), listGutter: 8,
+      scrollable: this.listScrollable(),
       gutter: this.insets.wide ? 24 : PAGE_GUTTER,
       menus: this.headerMenus, onScrollDirection: (down: boolean): void => this.onScrollDirection(down),
       content: (): void => this.ProfileList() })
@@ -340,7 +349,13 @@ export struct ProfilesPage {
   @Builder
   ProfileList() {
       if (!this.store.loaded) {
-        ListItem() { LoadingProgress().width(32).height(32).color(this.appStyle.palette.brand) }
+        ListItem() {
+          Column() { LoadingProgress().width(32).height(32).color(this.appStyle.palette.brand) }
+            .width('100%')
+            .height('100%')
+            .justifyContent(FlexAlign.Center)
+            .padding({ top: this.topInset + TAB_HEADER_HEIGHT, bottom: this.emptyBottomInset() })
+        }
       } else if (this.store.loadError !== '') {
         ListItem() {
           Column({ space: 12 }) {
@@ -348,15 +363,23 @@ export struct ProfilesPage {
               .fontFamily(this.appStyle.fontFamily)
               .fontColor($r('app.color.status_error'))
             Button($r('app.string.action_update')).fontFamily(this.appStyle.fontFamily).onClick((): void => this.store.retryLoad())
-          }.width('100%').padding(16)
+          }
+          .width('100%')
+          .height('100%')
+          .justifyContent(FlexAlign.Center)
+          .padding({ left: 16, right: 16, top: this.topInset + TAB_HEADER_HEIGHT, bottom: this.emptyBottomInset() })
         }
       } else if (this.store.items.length === 0) {
         ListItem() {
           Column() {
             EmptyState({ icon: $r('sys.symbol.doc_text'), title: $r('app.string.home_no_profile'),
               hint: $r('app.string.home_no_profile_hint'), actionLabel: $r('app.string.action_add'),
+              actionIcon: $r('sys.symbol.plus'),
               onAction: (): void => this.showAddMenu() })
-          }.width('100%')
+          }
+          .width('100%')
+          .height('100%')
+          .padding({ top: this.topInset + TAB_HEADER_HEIGHT, bottom: this.emptyBottomInset() })
         }
       } else {
         LazyForEach(this.rows, (item: ProfileItem) => {
