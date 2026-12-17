@@ -330,8 +330,8 @@ struct ToolsTabHost {
         onScrollDirection: this.onScrollDirection,
         topInset: this.topInset,
         // 行展开/收回动画期间工具页仍露在屏幕外侧，延后退订避免「连接」等实时数值在首帧突然消失。
-        visible: this.shell.toolsActive && this.shell.foreground && this.shell.mainVisible &&
-          (this.shell.toolsListVisible || this.rowTransition.active),
+        visible: this.shell.toolsActive && this.shell.foreground &&
+          ((this.shell.mainVisible && this.shell.toolsListVisible) || this.rowTransition.active),
         selectedRoute: this.insets.wide ? this.shell.toolSelection : '',
         reduceMotion: this.shell.reduceMotion,
         transitionHostId: this.transitionHostId,
@@ -621,7 +621,8 @@ struct Index {
 
   @Computed
   get hideTabs(): boolean {
-    return this.shell.toolsActive && !this.insets.wide && !this.shell.toolsListVisible;
+    // 仅从分栏收窄且右栏仍有详情时需要让出底栏，保留正在编辑的页面。
+    return !this.insets.wide && this.shell.toolsActive && this.shell.toolSelection !== '';
   }
 
   @Computed
@@ -766,21 +767,22 @@ struct Index {
 
   private openToolRoute(route: ToolRoute, origin?: ToolRowOrigin): void {
     if (this.rowTransition.active) { return; }
-    this.defaultTool = false;
     if (this.insets.wide) {
+      this.defaultTool = false;
       if (this.toolStack.size() === 1 && this.shell.toolSelection === route) { return; }
       if (this.toolStack.guard?.()) { return; }
       this.toolStack.setPathStack([{ name: route }], false);
       return;
     }
-    if (origin !== undefined && !this.shell.reduceMotion && this.toolStack.size() === 0) {
+    // 手机详情由外层导航覆盖整个页签，返回动画期间不拆装悬浮栏。
+    if (origin !== undefined && !this.shell.reduceMotion && this.currentTab === Tab.Tools && this.stack.size() === 0) {
       this.pendingToolOrigin = origin;
       destinationMask.pendingHiddenRoute = route;
     } else {
       this.pendingToolOrigin = undefined;
       destinationMask.pendingHiddenRoute = '';
     }
-    this.toolStack.pushPath({ name: route });
+    this.stack.pushPath({ name: route });
   }
 
   private resolveCurrentToolRect(origin: ToolRowOrigin): RowExpandRect | undefined {
@@ -1119,10 +1121,6 @@ struct Index {
             .backgroundColor(Color.Transparent)
             .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM])
             .onNavBarStateChange((visible: boolean): void => { this.shell.toolsListVisible = visible; })
-            .customNavContentTransition((from: NavContentInfo, to: NavContentInfo,
-              operation: NavigationOperation): NavigationAnimatedTransition | undefined => {
-              return this.insets.wide ? undefined : this.customRouteTransition(from, to, operation);
-            })
             .navDestination(this.ToolRoutes)
           }
           .tabBar(this.TabItem('tools', $r('app.string.tab_tools'), Tab.Tools))
