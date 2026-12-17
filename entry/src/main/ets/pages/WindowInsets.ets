@@ -44,13 +44,22 @@ export function observeWindowInsets(win: window.Window): () => void {
 
   const onWindowSizeChange = (size: window.Size): void => {
     if (detached) { return; }
-    // loadContent 之前系统就可能发尺寸事件，此时 getUIContext 会抛 1300002。
-    const info = win.getWindowDensityInfo();
-    const density = info.customDensity > 0 ? info.customDensity : info.systemDensity;
-    if (density > 0) { insets.resize(size.width / density, size.height / density); }
+    // loadContent 之前及内外屏切换瞬间窗口状态可能暂不可用，需捕获 801 / 1300002。
+    try {
+      const info = win.getWindowDensityInfo();
+      const density = info.customDensity > 0 ? info.customDensity : info.systemDensity;
+      if (density > 0) { insets.resize(size.width / density, size.height / density); }
+    } catch (e) {
+      hilog.warn(DOMAIN, TAG, 'read window density failed: %{public}s', JSON.stringify(e));
+    }
   };
   const readWindowSize = (): void => {
-    if (!detached) { onWindowSizeChange(win.getWindowProperties().windowRect); }
+    if (detached) { return; }
+    try {
+      onWindowSizeChange(win.getWindowProperties().windowRect);
+    } catch (e) {
+      hilog.warn(DOMAIN, TAG, 'read window size failed: %{public}s', JSON.stringify(e));
+    }
   };
   const onAvoidAreaChange = (): void => { readAvoidAreas(); };
   const onWindowStatusChange = (): void => { readAvoidAreas(); };

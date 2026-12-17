@@ -818,6 +818,18 @@ test('WindowInsets 在自由多窗与非自由多窗间切换沉浸式布局和�
   handlers.get('systemDensityChange')(density);
   assert.equal(insets.large, true);
 
+  // 内外屏切换或窗口状态异常时 getWindowDensityInfo / getWindowProperties 抛错不得冲出回调。
+  const origDensity = fakeWindow.getWindowDensityInfo;
+  const origProps = fakeWindow.getWindowProperties;
+  fakeWindow.getWindowDensityInfo = () => { throw new Error('1300002'); };
+  assert.doesNotThrow(() => resize({ width: 800, height: 1200 }));
+  assert.equal(insets.widthVp, 1199);
+  fakeWindow.getWindowDensityInfo = origDensity;
+  fakeWindow.getWindowProperties = () => { throw new Error('1300002'); };
+  assert.doesNotThrow(() => handlers.get('systemDensityChange')(2));
+  assert.equal(insets.widthVp, 1199);
+  fakeWindow.getWindowProperties = origProps;
+
   handlers.get('keyboardHeightChange')(680);
   assert.equal(insets.keyboard, 680);
 

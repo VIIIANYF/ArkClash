@@ -800,7 +800,18 @@ struct Index {
       this.defaultTool = false;
       if (this.toolStack.size() === 1 && this.shell.toolSelection === route) { return; }
       if (this.toolStack.guard?.()) { return; }
-      this.toolStack.setPathStack([{ name: route }], false);
+      // 分栏下 setPathStack 原地替换栈顶（1 -> 1）会在 libace_compatible.z.so 触发空指针 SIGSEGV，改用标准栈操作。
+      const size = this.toolStack.size();
+      if (size === 0) {
+        this.toolStack.pushPath({ name: route }, false);
+      } else {
+        if (size > 1) {
+          this.toolStack.popToIndex(0, false);
+        }
+        if (this.toolStack.getAllPathName()[0] !== route) {
+          this.toolStack.replacePath({ name: route }, false);
+        }
+      }
       return;
     }
     // 手机详情由外层导航覆盖整个页签，返回动画期间不拆装悬浮栏。
