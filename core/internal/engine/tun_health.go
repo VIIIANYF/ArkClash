@@ -3,8 +3,7 @@ package engine
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"os"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -144,18 +143,22 @@ func (p *tunProgress) watch(ctx context.Context, fd int, window time.Duration, r
 }
 
 func (p *tunProgress) watchReads(ctx context.Context, fd int, window time.Duration) string {
-	// Go 的网络轮询器要求非阻塞描述符；不能为监测去修改原件的 O_NONBLOCK。
-	flags, err := unix.FcntlInt(uintptr(fd), unix.F_GETFL, 0)
-	if err != nil || flags&unix.O_NONBLOCK == 0 {
-		return "unavailable"
-	}
 	source, err := unix.FcntlInt(uintptr(fd), unix.F_DUPFD_CLOEXEC, 0)
 	if err != nil {
 		return "unavailable"
 	}
 	defer unix.Close(source)
+	wake, err := newPollWake()
+	if err != nil {
+		return "unavailable"
+	}
+	stop := context.AfterFunc(ctx, wake.signal)
+	defer func() {
+		stop()
+		wake.close()
+	}()
 	for ctx.Err() == nil {
-		before, err := p.waitReadable(ctx, source)
+		before, err := p.waitReadableWithWake(ctx, source, wake.r)
 		if ctx.Err() != nil {
 			return ""
 		}
@@ -190,33 +193,99 @@ func (p *tunProgress) checkBacklog(fd int, before uint64) string {
 	return ""
 }
 
-// 空闲时由 Go netpoll 等待可读事件。首次可读后立即退订，避免高吞吐下每个包都额外唤醒观察者。
+type pollWake struct {
+	mu     sync.Mutex
+	r, w   int
+	closed bool
+}
+
+func newPollWake() (*pollWake, error) {
+	var fds [2]int
+	if err := unix.Pipe(fds[:]); err != nil {
+		return nil, err
+	}
+	unix.CloseOnExec(fds[0])
+	unix.CloseOnExec(fds[1])
+	if err := unix.SetNonblock(fds[1], true); err != nil {
+		_ = unix.Close(fds[0])
+		_ = unix.Close(fds[1])
+		return nil, err
+	}
+	return &pollWake{r: fds[0], w: fds[1]}, nil
+}
+
+func (w *pollWake) signal() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.closed {
+		return
+	}
+	var b [1]byte
+	_, _ = unix.Write(w.w, b[:])
+}
+
+func (w *pollWake) close() {
+	w.mu.Lock()
+	if w.closed {
+		w.mu.Unlock()
+		return
+	}
+	w.closed = true
+	r, wr := w.r, w.w
+	w.r, w.w = -1, -1
+	w.mu.Unlock()
+	_ = unix.Close(wr)
+	_ = unix.Close(r)
+}
+
+// 空闲时用独立 poll 等待可读，不把 TUN 副本再挂进 Go 全局 epoll，
+// 避免在鸿蒙内核上因同文件描述二次 ADD/DEL 破坏 Mips 侧 os.File 的 EPOLLET 读唤醒。
 func (p *tunProgress) waitReadable(ctx context.Context, fd int) (uint64, error) {
-	dup, err := unix.FcntlInt(uintptr(fd), unix.F_DUPFD_CLOEXEC, 0)
+	wake, err := newPollWake()
 	if err != nil {
 		return 0, err
 	}
-	file := os.NewFile(uintptr(dup), "tun-watch")
-	defer file.Close()
-	stop := context.AfterFunc(ctx, func() { _ = file.Close() })
-	defer stop()
-	raw, err := file.SyscallConn()
-	if err != nil {
-		return 0, err
+	stop := context.AfterFunc(ctx, wake.signal)
+	defer func() {
+		stop()
+		wake.close()
+	}()
+	return p.waitReadableWithWake(ctx, fd, wake.r)
+}
+
+func (p *tunProgress) waitReadableWithWake(ctx context.Context, fd, wakeFD int) (uint64, error) {
+	if ctx.Err() != nil {
+		return 0, ctx.Err()
 	}
 	before := p.reads.Load()
-	var pollErr error
-	waiting := false
-	err = raw.Read(func(fd uintptr) bool {
-		if waiting {
-			return true
+	fds := [...]unix.PollFd{
+		{Fd: int32(fd), Events: unix.POLLIN},
+		{Fd: int32(wakeFD), Events: unix.POLLIN},
+	}
+	for {
+		_, err := unix.Poll(fds[:], -1)
+		if err == unix.EINTR {
+			if ctx.Err() != nil {
+				return before, ctx.Err()
+			}
+			continue
 		}
-		waiting = true
-		var ready bool
-		ready, pollErr = tunReadable(int(fd))
-		return ready || pollErr != nil
-	})
-	return before, errors.Join(err, pollErr)
+		if err != nil {
+			return 0, err
+		}
+		if fds[1].Revents != 0 {
+			if ctx.Err() != nil {
+				return before, ctx.Err()
+			}
+			return 0, unix.EBADF
+		}
+		if fds[0].Revents&unix.POLLNVAL != 0 {
+			return 0, unix.EBADF
+		}
+		if fds[0].Revents&(unix.POLLIN|unix.POLLERR|unix.POLLHUP) != 0 {
+			return before, nil
+		}
+	}
 }
 
 func tunReadable(fd int) (bool, error) {

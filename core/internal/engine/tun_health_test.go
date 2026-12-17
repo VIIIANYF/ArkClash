@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -155,6 +156,91 @@ func TestTunHealthReportsSessionAndCloseCancelsCommand(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("detach waited for the host command reply")
+	}
+}
+
+func TestTunHealthConcurrentOSFileReaderAndStallDetection(t *testing.T) {
+	fd, peer := tunSocketPair(t)
+	dup, err := unix.FcntlInt(uintptr(fd), unix.F_DUPFD_CLOEXEC, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader := os.NewFile(uintptr(dup), "tun-reader")
+	defer reader.Close()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	var p tunProgress
+	fault := make(chan string, 1)
+	go p.watch(ctx, fd, 25*time.Millisecond, func(reason string) { fault <- reason })
+
+	got := make(chan byte, 4)
+	pause := make(chan struct{})
+	readerDone := make(chan struct{})
+	go func() {
+		defer close(readerDone)
+		var buf [8]byte
+		for {
+			select {
+			case <-pause:
+				return
+			default:
+			}
+			n, readErr := reader.Read(buf[:])
+			if n > 0 {
+				p.reads.Add(1)
+				got <- buf[0]
+			}
+			if readErr != nil {
+				return
+			}
+		}
+	}()
+	defer func() {
+		_ = reader.Close()
+		<-readerDone
+	}()
+
+	for i := byte(1); i <= 3; i++ {
+		if _, err := unix.Write(peer, []byte{i}); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case b := <-got:
+			if b != i {
+				t.Fatalf("read byte %d, want %d", b, i)
+			}
+		case <-time.After(time.Second):
+			t.Fatalf("os.File reader missed packet %d", i)
+		}
+		select {
+		case reason := <-fault:
+			t.Fatalf("active os.File reader reported stalled on round %d: %q", i, reason)
+		case <-time.After(35 * time.Millisecond):
+		}
+	}
+
+	close(pause)
+	if _, err := unix.Write(peer, []byte{4}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-got:
+	case <-time.After(time.Second):
+		t.Fatal("reader did not consume wake packet before pausing")
+	}
+	<-readerDone
+
+	if _, err := unix.Write(peer, []byte{5}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case reason := <-fault:
+		if reason != "read" {
+			t.Fatalf("stalled os.File reader reported %q", reason)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("stalled os.File reader was not detected")
 	}
 }
 
