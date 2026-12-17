@@ -9,6 +9,7 @@ import { appAppearance, AppearanceState } from '../../components/AppearanceState
 import { DestinationTitle } from '../../components/DestinationTitle';
 import { ScrollDestination } from '../../components/ScrollDestination';
 import { ListRow } from '../../components/ListRow';
+import { ValueDropdownOption, ValueDropdownRow } from '../../components/ValueDropdown';
 import { uiResourceText } from '../../components/ResourceText';
 import { SheetTitleBar } from '../../components/SheetParts';
 import { PAGE_GUTTER } from '../../components/Theme';
@@ -84,6 +85,22 @@ function geodataLoaderLabel(loader: string): Resource {
   return loader === 'standard' ? $r('app.string.general_core_geodata_standard') :
     $r('app.string.general_core_geodata_memconservative');
 }
+
+const LOG_LEVEL_OPTIONS: ValueDropdownOption[] = GENERAL_LEVELS.map((level: string): ValueDropdownOption => ({
+  key: level,
+  label: logLevelLabel(level)
+}));
+
+const TIMEOUT_OPTIONS: ValueDropdownOption[] = GENERAL_TIMEOUTS.map((ms: number): ValueDropdownOption => ({
+  key: ms.toString(),
+  label: $r('app.string.proxy_delay_ms', ms)
+}));
+
+const GEODATA_LOADER_OPTIONS: ValueDropdownOption[] =
+  GENERAL_GEODATA_LOADERS.map((loader: string): ValueDropdownOption => ({
+    key: loader,
+    label: geodataLoaderLabel(loader)
+  }));
 
 @ComponentV2
 export struct GeneralPage {
@@ -390,18 +407,20 @@ export struct GeneralPage {
     this.save(draft, false, opKey);
   }
 
-  private selectGeodataLoader(loader: GeneralGeodataLoader): void {
+  private selectGeodataLoader(loader: GeneralGeodataLoader, fromSheet: boolean = true): void {
     if (this.isSaving) { return; }
     const draft = this.draft();
-    draft.revision = this.editorRevision;
+    if (fromSheet) {
+      draft.revision = this.editorRevision;
+    }
     if (draft.coreOverrides?.geodataLoader === loader) {
-      this.closeEditor();
+      if (fromSheet) { this.closeEditor(); }
       return;
     }
     const overrides = cloneCoreOverrides(draft.coreOverrides);
     overrides.geodataLoader = loader;
     draft.coreOverrides = compactGeneralCoreOverrides(overrides);
-    this.save(draft, true, `choice:${loader}`);
+    this.save(draft, fromSheet, `choice:geodataLoader`);
   }
 
   private saveEditor(inheritPorts: boolean = false): void {
@@ -502,20 +521,20 @@ export struct GeneralPage {
     this.save(draft, false, opKey);
   }
 
-  private selectLevel(level: string): void {
+  private selectLevel(level: string, fromSheet: boolean = true): void {
     if (this.isSaving) { return; }
     const draft = this.draft();
-    if (draft.logLevel === level) { this.closeEditor(); return; }
+    if (draft.logLevel === level) { if (fromSheet) { this.closeEditor(); } return; }
     draft.logLevel = level;
-    this.save(draft, true, `choice:${level}`);
+    this.save(draft, fromSheet, 'choice:level');
   }
 
-  private selectTimeout(ms: number): void {
+  private selectTimeout(ms: number, fromSheet: boolean = true): void {
     if (this.isSaving) { return; }
     const draft = this.draft();
-    if (draft.delayTimeout === ms) { this.closeEditor(); return; }
+    if (draft.delayTimeout === ms) { if (fromSheet) { this.closeEditor(); } return; }
     draft.delayTimeout = ms;
-    this.save(draft, true, `choice:${ms}`);
+    this.save(draft, fromSheet, 'choice:timeout');
   }
 
   // 外部控制器实际地址：内核在线时取运行快照，离线且从配置读取时还不知道地址。
@@ -575,9 +594,14 @@ export struct GeneralPage {
 
   @Builder
   Connections() {
-    ListRow({ title: $r('app.string.general_delay_timeout'),
-      value: $r('app.string.proxy_delay_ms', this.settings.saved.delayTimeout),
-      onTap: (): void => this.openEditor('timeout') })
+    ValueDropdownRow({
+      title: $r('app.string.general_delay_timeout'),
+      options: TIMEOUT_OPTIONS,
+      selectedKey: this.settings.saved.delayTimeout.toString(),
+      busy: this.savingKey === 'choice:timeout',
+      available: !this.isSaving,
+      onSelect: (key: string): void => this.selectTimeout(Number(key), false)
+    })
     this.Rule()
     GeneralSwitchRow({ label: $r('app.string.general_close_connections'),
       checked: this.switchChecked('switch:closeConnections', this.settings.saved.closeConnections ?? true),
@@ -607,9 +631,14 @@ export struct GeneralPage {
           onTap: (): void => this.openEditor('testUrl') })
           .layoutWeight(1)
       } else if (key === 'geodataLoader') {
-        ListRow({ title: this.coreOverrideLabel(key),
-          value: geodataLoaderLabel(this.settings.saved.coreOverrides?.geodataLoader ?? 'memconservative'),
-          onTap: (): void => this.openEditor('geodataLoader') })
+        ValueDropdownRow({
+          title: this.coreOverrideLabel(key),
+          options: GEODATA_LOADER_OPTIONS,
+          selectedKey: this.settings.saved.coreOverrides?.geodataLoader ?? 'memconservative',
+          busy: this.savingKey === 'choice:geodataLoader',
+          available: !this.isSaving,
+          onSelect: (val: string): void => this.selectGeodataLoader(val as GeneralGeodataLoader, false)
+        })
           .layoutWeight(1)
       } else {
         Text(this.coreOverrideLabel(key))
@@ -732,8 +761,14 @@ export struct GeneralPage {
 
   @Builder
   Diagnostics() {
-    ListRow({ title: $r('app.string.general_log_level'), value: logLevelLabel(this.settings.saved.logLevel),
-      onTap: (): void => this.openEditor('level') })
+    ValueDropdownRow({
+      title: $r('app.string.general_log_level'),
+      options: LOG_LEVEL_OPTIONS,
+      selectedKey: this.settings.saved.logLevel,
+      busy: this.savingKey === 'choice:level',
+      available: !this.isSaving,
+      onSelect: (key: string): void => this.selectLevel(key, false)
+    })
     this.Rule()
     GeneralSwitchRow({ label: $r('app.string.general_capture_logs'),
       checked: this.switchChecked('switch:capture', this.settings.saved.captureLogs),

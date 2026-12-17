@@ -2,6 +2,9 @@ import { LengthMetrics } from '@kit.ArkUI';
 import { AddedRule, ADDED_RULE_KINDS, ADDED_RULE_TARGETS, addedRuleHasParams } from '../../client/AddedRules';
 import { RuleSetItem } from '../../client/RuleSets';
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
+import {
+  HEADER_MENU_FONT, HEADER_MENU_RADIUS, HEADER_MENU_WIDTH, headerMenuCheckMark, VALUE_MENU_WIDTH, valueMenuOptions
+} from '../../components/HeaderMenu';
 import { PAGE_GUTTER } from '../../components/Theme';
 import { ChoiceChip, ENTER_OFFSET, enterMotion, NoteCard, PrimaryButton, SecondaryButton, sectionTransition,
   SETTLE_SPRING, SHEET_CARD_RADIUS, SHEET_ROW_HEIGHT, SHEET_TEXT_INSET, SHEET_TILE_SIZE,
@@ -153,6 +156,8 @@ export struct AddedRuleEditor {
   @Local private entered: boolean = false;
   // 正在给新出口起名。和 draft.target 分开记：名字敲到与已有出口同名时，输入框不能突然消失。
   @Local private naming: boolean = false;
+  @Local private kindMenuOpen: boolean = false;
+  @Local private ruleSetMenuOpen: boolean = false;
   private readonly iconSwap: ReplaceSymbolEffect = new ReplaceSymbolEffect(EffectScope.WHOLE);
   // 横排打开时让当前策略露在视野里，前面再留半个邻居，看得出还能往回滑。
   private targetStart: number = 0;
@@ -277,8 +282,10 @@ export struct AddedRuleEditor {
   }
 
   @Builder
-  Chevron() {
+  Chevron(isRuleSet: boolean = false) {
     SymbolIcon({ symbol: $r('sys.symbol.chevron_down'), iconSize: 14, iconColor: $r('sys.color.icon_secondary') })
+      .rotate({ angle: (isRuleSet ? this.ruleSetMenuOpen : this.kindMenuOpen) ? 180 : 0 })
+      .animation(this.motion ? { duration: 220, curve: Curve.EaseOut } : { duration: 0 })
   }
 
   @Builder
@@ -287,26 +294,36 @@ export struct AddedRuleEditor {
       ForEach(KIND_GROUPS, (group: RuleKindGroup) => {
         MenuItemGroup({ header: group.label }) {
           ForEach(group.kinds, (kind: string) => {
-            MenuItem({ content: kind })
-              .selected(kind === this.draft.kind)
-              .selectIcon(true)
+            MenuItem({
+              content: kind,
+              symbolEndIcon: headerMenuCheckMark(kind === this.draft.kind, this.appStyle.palette.brand)
+            })
+              .accessibilitySelected(kind === this.draft.kind)
               .onClick((): void => this.pickKind(kind))
           }, (kind: string): string => kind)
         }
       }, (group: RuleKindGroup): string => group.id)
     }
+    .font(HEADER_MENU_FONT)
+    .width(HEADER_MENU_WIDTH)
+    .radius(HEADER_MENU_RADIUS)
   }
 
   @Builder
   RuleSetMenu() {
     Menu() {
       ForEach(this.ruleSets, (item: RuleSetItem) => {
-        MenuItem({ content: item.name })
-          .selected(item.id === this.draft.payloadText)
-          .selectIcon(true)
+        MenuItem({
+          content: item.name,
+          symbolEndIcon: headerMenuCheckMark(item.id === this.draft.payloadText, this.appStyle.palette.brand)
+        })
+          .accessibilitySelected(item.id === this.draft.payloadText)
           .onClick((): void => this.change((): void => { this.draft.payloadText = item.id; }))
       }, (item: RuleSetItem): string => item.id)
     }
+    .font(HEADER_MENU_FONT)
+    .width(VALUE_MENU_WIDTH)
+    .radius(HEADER_MENU_RADIUS)
   }
 
   @Builder
@@ -338,7 +355,7 @@ export struct AddedRuleEditor {
             .fontSize(13)
             .fontColor($r('sys.color.font_secondary'))
             .maxLines(1)
-          this.Chevron()
+          this.Chevron(false)
         }
       }
       .width('100%')
@@ -348,7 +365,10 @@ export struct AddedRuleEditor {
     .height(SHEET_ROW_HEIGHT)
     .borderRadius(0)
     .padding(0)
-    .bindMenu(this.KindMenu)
+    .backgroundColor(this.kindMenuOpen ? $r('sys.color.interactive_pressed') : Color.Transparent)
+    .bindMenu(this.KindMenu, valueMenuOptions(this.motion, {
+      onOpenChange: (open: boolean): void => { this.kindMenuOpen = open; }
+    }))
   }
 
   @Builder
@@ -372,7 +392,7 @@ export struct AddedRuleEditor {
           .layoutWeight(1)
           .alignItems(HorizontalAlign.Start)
           if (this.ruleSets.length > 0) {
-            this.Chevron()
+            this.Chevron(true)
           }
         }
         .width('100%')
@@ -382,8 +402,11 @@ export struct AddedRuleEditor {
       .height(SHEET_ROW_HEIGHT)
       .borderRadius(0)
       .padding(0)
+      .backgroundColor(this.ruleSetMenuOpen ? $r('sys.color.interactive_pressed') : Color.Transparent)
       .enabled(this.ruleSets.length > 0)
-      .bindMenu(this.RuleSetMenu)
+      .bindMenu(this.RuleSetMenu, valueMenuOptions(this.motion, {
+        onOpenChange: (open: boolean): void => { this.ruleSetMenuOpen = open; }
+      }))
     } else {
       Row({ space: 12 }) {
         this.Tile($r('sys.symbol.character_textbox'))

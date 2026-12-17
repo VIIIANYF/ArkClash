@@ -12,6 +12,7 @@ import { ExpandChevron, InlineExpand } from '../../components/InlineExpand';
 import { ScrollDestination } from '../../components/ScrollDestination';
 import { EmptyState } from '../../components/EmptyState';
 import { ListRow } from '../../components/ListRow';
+import { ValueDropdownOption, ValueDropdownRow } from '../../components/ValueDropdown';
 import { uiResourceText } from '../../components/ResourceText';
 import { PrimaryButton, SecondaryButton, SHEET_CARD_RADIUS, SheetTitleBar } from '../../components/SheetParts';
 import { HEADER_ACTION, HEADER_ICON_SIZE, PAGE_GUTTER } from '../../components/Theme';
@@ -527,6 +528,18 @@ export struct DnsOverridesPage {
           .selectedColor(this.appStyle.palette.brand)
           .onChange((checked: boolean): void => { this.commit(field, checked); })
           .margin({ right: 16 })
+      } else if (field.kind === 'choice' && field.choices.length <= 8) {
+        ValueDropdownRow({
+          title: field.label,
+          options: field.choices.map((choice: string): ValueDropdownOption => ({ key: choice, label: choice })),
+          selectedKey: typeof this.entry(field.key) === 'string' ? this.entry(field.key) as string :
+            String(field.initial),
+          busy: this.savingKey === field.key,
+          available: !this.saving,
+          motionEnabled: !this.reduceMotion,
+          onSelect: (choice: string): void => { this.commit(field, choice); }
+        })
+          .layoutWeight(1)
       } else {
         ListRow({ title: field.label, value: this.summary(field), onTap: (): void => this.openEditor(field) })
           .layoutWeight(1)
