@@ -1,12 +1,11 @@
-import { adaptiveSheet } from '../../components/WindowInsets';
 import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { CloudBackupState, cloudBackupState, CloudSyncErrorKey } from '../../client/CloudBackup';
+import { CloudBackupState, cloudBackupState } from '../../client/CloudBackup';
 import { appAppearance, AppearanceState } from '../../components/AppearanceState';
 import { CapsuleSeg, CapsuleSegOption } from '../../components/CapsuleSeg';
 import { DestinationTitle } from '../../components/DestinationTitle';
-import { formatBytes, formatUpdatedAgo } from '../../components/Format';
+import { formatBytes, formatDateTime, formatUpdatedAgo } from '../../components/Format';
 import { ExpandChevron, InlineExpand } from '../../components/InlineExpand';
 import { ScrollDestination } from '../../components/ScrollDestination';
 import { ListRow } from '../../components/ListRow';
@@ -14,6 +13,7 @@ import {
   NoteCard, PrimaryButton, SecondaryButton, SHEET_CARD_RADIUS, SheetOptionCard, SheetOptionItem, SheetTitleBar
 } from '../../components/SheetParts';
 import { CARD_RADIUS, PAGE_GUTTER } from '../../components/Theme';
+import { adaptiveSheet } from '../../components/WindowInsets';
 import {
   backupDateName, BackupDav, BackupDestination, BackupPhase, BackupPlan, BackupPolicy, BackupScope, BackupSettings,
   emptyBackupDav
@@ -24,19 +24,21 @@ import {
 } from '../../client/BackupService';
 import { AppIcon } from '../../components/AppIcon';
 import { SymbolIcon } from '../../components/SymbolIcon';
+import { backupErrorText, backupPhaseText, cloudSyncErrorText, extractCloudSyncError } from './BackupLabels';
 
 const POLICY_OPTIONS: CapsuleSegOption[] = [
   { key: 'merge', label: $r('app.string.backup_merge') },
   { key: 'replace', label: $r('app.string.backup_replace') }
 ];
 
-type BackupPrompt = 'account' | 'export' | 'restore' | 'overwrite' | 'unbind';
+type BackupPrompt = 'account' | 'export' | 'restore' | 'overwrite' | 'unbind' | 'cloudOverwrite';
 type BackupLinkState = 'idle' | 'checking' | 'ready' | 'failed';
 
 let cachedBackupSettings: BackupSettings | undefined = undefined;
 
 @ComponentV2
 export struct BackupPage {
+  @Param foreground: boolean = true;
   @Param reduceMotion: boolean = false;
   @Event onChanged: () => void = (): void => {};
   @Local private appStyle: AppearanceState = appAppearance;
@@ -62,12 +64,35 @@ export struct BackupPage {
   private afterSheet?: () => void;
   private answerOverwrite?: (choice: boolean) => void;
 
+  aboutToDisappear(): void {
+    this.visible = false;
+    this.cloud.watch(this.context(), false);
+  }
+
+  @Monitor('foreground')
+  onForegroundChanged(): void {
+    if (!this.visible) {
+      return;
+    }
+    if (this.foreground) {
+      const ctx = this.context();
+      this.cloud.watch(ctx, true);
+      // 从华为云空间开启同步开关切回本页时立即重新核验云端目录。
+      this.cloud.checkCloud(ctx, this.cloud.lastError === 'switch_off').catch((): void => {});
+    } else {
+      this.cloud.watch(this.context(), false);
+    }
+  }
+
   private context(): common.UIAbilityContext {
     return this.getUIContext().getHostContext() as common.UIAbilityContext;
   }
 
   private notify(label: ResourceStr): void {
-    if (this.visible) { this.getUIContext().getPromptAction().showToast({ message: label }); }
+    if (!this.visible) { return; }
+    try {
+      this.getUIContext().getPromptAction().showToast({ message: label });
+    } catch (_error) {}
   }
 
   private async load(test: boolean): Promise<void> {
@@ -81,25 +106,6 @@ export struct BackupPage {
       if (cachedBackupSettings === undefined) {
         this.notify($r('app.string.backup_error_io'));
       }
-    }
-  }
-
-  private errorText(message: string): ResourceStr {
-    if (/^backup_dav_http_[0-9]{3}$/.test(message)) {
-      return $r('app.string.backup_error_http', Number(message.slice(-3)));
-    }
-    switch (message) {
-      case 'backup_invalid': return $r('app.string.backup_error_invalid');
-      case 'backup_version': return $r('app.string.backup_error_version');
-      case 'backup_limit': return $r('app.string.backup_error_limit');
-      case 'backup_changed': return $r('app.string.backup_error_conflict');
-      case 'backup_dav_settings': return $r('app.string.backup_error_dav_settings');
-      case 'backup_dav_network': return $r('app.string.backup_error_dav_network');
-      case 'backup_dav_response': return $r('app.string.backup_error_dav_response');
-      case 'backup_cloud_empty': return $r('app.string.backup_cloud_err_empty');
-      case 'backup_cloud_download': return $r('app.string.backup_cloud_err_download');
-      case 'backup_cloud_unavailable': return $r('app.string.backup_cloud_unavailable');
-      default: return $r('app.string.backup_error_io');
     }
   }
 
@@ -131,7 +137,7 @@ export struct BackupPage {
       this.settings = next;
       if (retest) { this.probe(); }
     } catch (error) {
-      this.notify(this.errorText((error as Error).message));
+      this.notify(backupErrorText((error as Error).message));
     } finally { this.busy = false; }
   }
 
@@ -229,7 +235,11 @@ export struct BackupPage {
         this.pendingApply = outcome.pendingApply;
         this.onChanged();
         await this.load(true);
-        await this.cloud.refresh(context);
+        if (target === 'cloud') {
+          await this.cloud.markRestoredFromCloud(context);
+        } else {
+          await this.cloud.refresh(context);
+        }
         this.notify(this.pendingApply ? $r('app.string.backup_restore_pending') : $r('app.string.backup_restored'));
       } else {
         const saved = await exportBackup(context, target, scope, dav, control,
@@ -237,10 +247,14 @@ export struct BackupPage {
         if (saved) { this.notify($r('app.string.backup_exported')); }
       }
     } catch (error) {
-      if ((error as Error).message !== 'backup_canceled') {
+      const message = (error as Error).message;
+      if (message !== 'backup_canceled') {
         hilog.warn(0xD000, 'ArkClashBackup', '备份阶段 %{public}s 未完成 %{public}d',
           this.operationPhase, (error as BusinessError).code ?? 0);
-        this.notify(this.errorText((error as Error).message));
+        this.notify(backupErrorText(message));
+        if (extractCloudSyncError(message) === 'switch_off') {
+          await this.openCloudSpace();
+        }
       }
     } finally {
       this.busy = false;
@@ -261,24 +275,11 @@ export struct BackupPage {
     } finally { this.busy = false; }
   }
 
-  private phaseText(): ResourceStr {
-    switch (this.operationPhase) {
-      case 'snapshot': return $r('app.string.backup_phase_snapshot');
-      case 'pack': return $r('app.string.backup_phase_pack');
-      case 'transfer': return this.restoring ? $r('app.string.backup_phase_read') : $r('app.string.backup_phase_write');
-      case 'unpack': return $r('app.string.backup_phase_unpack');
-      case 'validate': return $r('app.string.backup_phase_validate');
-      case 'commit': return $r('app.string.backup_phase_commit');
-      case 'apply': return $r('app.string.backup_phase_apply');
-      default: return '';
-    }
-  }
-
   private statusText(): ResourceStr {
     switch (this.linkState) {
       case 'checking': return $r('app.string.backup_checking');
       case 'ready': return $r('app.string.backup_connected');
-      case 'failed': return this.errorText(this.linkError);
+      case 'failed': return backupErrorText(this.linkError);
       default: return '';
     }
   }
@@ -290,21 +291,40 @@ export struct BackupPage {
       case 'restore': return $r('app.string.backup_restore');
       case 'overwrite': return $r('app.string.backup_replace');
       case 'unbind': return $r('app.string.backup_unbind');
+      case 'cloudOverwrite': return $r('app.string.backup_cloud_overwrite_title');
     }
   }
 
-  private cloudErrorText(key: CloudSyncErrorKey): ResourceStr {
-    switch (key) {
-      case 'switch_off': return $r('app.string.backup_cloud_err_switch_off');
-      case 'network': return $r('app.string.backup_cloud_err_network');
-      case 'wifi': return $r('app.string.backup_cloud_err_wifi');
-      case 'battery': return $r('app.string.backup_cloud_err_battery');
-      case 'storage_full': return $r('app.string.backup_cloud_err_storage_full');
-      case 'local_full': return $r('app.string.backup_cloud_err_local_full');
-      case 'overheat': return $r('app.string.backup_cloud_err_overheat');
-      case 'server': return $r('app.string.backup_cloud_err_server');
-      default: return $r('app.string.backup_error_io');
+  private cloudFoundUnrestored(): boolean {
+    return this.cloud.status !== 'unavailable' && this.cloud.archiveExists && !this.cloud.localEnabled;
+  }
+
+  private localEmpty(): boolean {
+    return this.cloud.profilesCount === 0 && this.cloud.rulesCount === 0;
+  }
+
+  private cloudBusy(): boolean {
+    return this.cloud.busy || this.cloud.checking;
+  }
+
+  private cloudIcon(): Resource {
+    if (this.cloud.status === 'synced') {
+      return $r('sys.symbol.checkmark_circle_fill');
     }
+    if (this.cloudFoundUnrestored() && this.cloud.lastError === '') {
+      return $r('sys.symbol.cloud_and_arrow_down');
+    }
+    return $r('sys.symbol.cloud');
+  }
+
+  private cloudIconColor(): ResourceColor {
+    if (this.cloud.status === 'synced') {
+      return $r('app.color.success_foreground');
+    }
+    if (this.cloud.lastError !== '') {
+      return $r('app.color.warning');
+    }
+    return this.appStyle.palette.brand;
   }
 
   private cloudTitle(): ResourceStr {
@@ -314,10 +334,16 @@ export struct BackupPage {
     if (this.cloud.status === 'pending') {
       return $r('app.string.backup_cloud_pending');
     }
+    if (this.cloudFoundUnrestored()) {
+      return $r('app.string.backup_cloud_found_title');
+    }
     return $r('app.string.backup_cloud_title');
   }
 
   private cloudSubtitle(): ResourceStr {
+    if (this.cloud.checking) {
+      return $r('app.string.backup_cloud_checking');
+    }
     if (this.cloud.status === 'synced') {
       const stamp = Math.max(this.cloud.lastSyncedAt, this.cloud.archiveUpdatedAt);
       return stamp > 0 ?
@@ -325,18 +351,45 @@ export struct BackupPage {
     }
     if (this.cloud.status === 'pending') {
       return this.cloud.lastError !== '' ?
-        this.cloudErrorText(this.cloud.lastError) : $r('app.string.backup_cloud_waiting');
+        cloudSyncErrorText(this.cloud.lastError) : $r('app.string.backup_cloud_waiting');
     }
     if (this.cloud.status === 'unavailable') {
       return $r('app.string.backup_cloud_unavailable');
     }
     if (this.cloud.lastError !== '') {
-      return this.cloudErrorText(this.cloud.lastError);
+      return cloudSyncErrorText(this.cloud.lastError);
     }
-    if (this.cloud.archiveExists) {
-      return $r('app.string.backup_cloud_found');
+    if (this.cloudFoundUnrestored()) {
+      return this.cloud.archiveUpdatedAt > 0 ?
+        $r('app.string.backup_cloud_archive_updated', formatDateTime(this.cloud.archiveUpdatedAt)) :
+        $r('app.string.backup_cloud_found');
     }
     return $r('app.string.backup_cloud_off');
+  }
+
+  private cloudActionProminent(): boolean {
+    return this.cloud.status === 'disabled';
+  }
+
+  private cloudActionLabel(): ResourceStr {
+    if (this.cloud.lastError === 'switch_off') {
+      return $r('app.string.backup_cloud_enable');
+    }
+    if (this.cloudFoundUnrestored() && this.localEmpty()) {
+      return $r('app.string.backup_cloud_restore_now');
+    }
+    if (!this.cloud.archiveExists && !this.cloud.localEnabled && this.localEmpty()) {
+      return $r('app.string.backup_cloud_check');
+    }
+    return $r('app.string.backup_cloud_sync_now');
+  }
+
+  private cloudArchiveNote(): ResourceStr {
+    const size = formatBytes(this.cloud.archiveSize);
+    if (this.cloud.archiveUpdatedAt > 0) {
+      return $r('app.string.backup_cloud_overwrite_detail', formatDateTime(this.cloud.archiveUpdatedAt), size);
+    }
+    return size;
   }
 
   private async openCloudSpace(): Promise<void> {
@@ -346,8 +399,65 @@ export struct BackupPage {
     }
   }
 
-  private async triggerCloudSync(): Promise<void> {
-    if (this.busy || this.cloud.busy) {
+  private async checkCloudNow(): Promise<void> {
+    if (this.busy || this.cloudBusy()) {
+      return;
+    }
+    const found = await this.cloud.checkCloud(this.context(), true);
+    if (found) {
+      this.notify($r('app.string.backup_cloud_found'));
+    } else if (this.cloud.lastError === 'switch_off') {
+      this.notify($r('app.string.backup_cloud_err_switch_off'));
+      await this.openCloudSpace();
+    } else if (this.cloud.lastError !== '') {
+      this.notify(cloudSyncErrorText(this.cloud.lastError));
+    } else {
+      this.notify($r('app.string.backup_cloud_err_empty'));
+    }
+  }
+
+  private async startCloudRestore(): Promise<void> {
+    if (this.busy || this.cloudBusy()) {
+      return;
+    }
+    if (this.cloud.archiveExists) {
+      this.operate('cloud', true);
+      return;
+    }
+    const found = await this.cloud.checkCloud(this.context(), true);
+    if (found) {
+      this.operate('cloud', true);
+    } else if (this.cloud.lastError === 'switch_off') {
+      this.notify($r('app.string.backup_cloud_err_switch_off'));
+      await this.openCloudSpace();
+    } else if (this.cloud.lastError !== '') {
+      this.notify(cloudSyncErrorText(this.cloud.lastError));
+    } else {
+      this.notify($r('app.string.backup_cloud_err_empty'));
+    }
+  }
+
+  private handleCloudPrimaryAction(): void {
+    if (this.busy || this.cloudBusy()) {
+      return;
+    }
+    if (this.cloud.lastError === 'switch_off') {
+      this.openCloudSpace();
+      return;
+    }
+    if (this.cloudFoundUnrestored() && this.localEmpty()) {
+      this.operate('cloud', true);
+      return;
+    }
+    if (!this.cloud.archiveExists && !this.cloud.localEnabled && this.localEmpty()) {
+      this.checkCloudNow();
+      return;
+    }
+    this.triggerCloudSync(false);
+  }
+
+  private async triggerCloudSync(allowOverwrite: boolean): Promise<void> {
+    if (this.busy || this.cloudBusy()) {
       return;
     }
     this.canceled = false;
@@ -359,16 +469,19 @@ export struct BackupPage {
       canceled: (): boolean => this.canceled
     };
     try {
-      const ok = await this.cloud.syncNow(this.context(), 'all', control);
-      if (ok) {
-        this.notify(this.cloud.status === 'synced' ?
-          $r('app.string.backup_cloud_synced') : $r('app.string.backup_cloud_waiting'));
-      } else if (!this.canceled) {
+      const outcome = await this.cloud.syncNow(this.context(), 'all', control, allowOverwrite);
+      if (outcome === 'synced') {
+        this.notify($r('app.string.backup_cloud_synced'));
+      } else if (outcome === 'pending') {
+        this.notify($r('app.string.backup_cloud_waiting'));
+      } else if (outcome === 'cloud_exists') {
+        this.show('cloudOverwrite');
+      } else if (outcome === 'failed' && !this.canceled) {
         if (this.cloud.lastError === 'switch_off') {
           this.notify($r('app.string.backup_cloud_err_switch_off'));
           await this.openCloudSpace();
         } else if (this.cloud.lastError !== '') {
-          this.notify(this.cloudErrorText(this.cloud.lastError));
+          this.notify(cloudSyncErrorText(this.cloud.lastError));
         }
       }
     } finally {
@@ -397,11 +510,9 @@ export struct BackupPage {
       Row({ space: 12 }) {
         Stack() {
           SymbolIcon({
-            symbol: this.cloud.status === 'synced' ? $r('sys.symbol.checkmark_circle_fill') : $r('sys.symbol.cloud'),
+            symbol: this.cloudIcon(),
             iconSize: 26,
-            iconColor: this.cloud.status === 'synced' ? $r('app.color.success_foreground') :
-              (this.cloud.lastError !== '' ?
-                $r('app.color.warning') : this.appStyle.palette.brand)
+            iconColor: this.cloudIconColor()
           })
         }
         .width(42)
@@ -427,41 +538,38 @@ export struct BackupPage {
 
         if (this.cloud.status !== 'unavailable') {
           Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL }) {
-            if (this.cloud.busy) {
+            if (this.cloudBusy()) {
               LoadingProgress().width(16).height(16).color(
-                this.cloud.status === 'disabled' ? this.appStyle.palette.onBrand : this.appStyle.palette.brand)
+                this.cloudActionProminent() ? this.appStyle.palette.onBrand : this.appStyle.palette.brand)
             } else {
-              Text(this.cloud.status === 'disabled' && this.cloud.lastError === 'switch_off' ?
-                $r('app.string.backup_cloud_enable') : $r('app.string.backup_cloud_sync_now'))
+              Text(this.cloudActionLabel())
                 .fontFamily(this.appStyle.fontFamily)
                 .fontSize(13)
                 .fontWeight(FontWeight.Medium)
-                .fontColor(this.cloud.status === 'disabled' ?
+                .fontColor(this.cloudActionProminent() ?
                   this.appStyle.palette.onBrand : this.appStyle.palette.brand)
             }
           }
           .height(32)
           .padding({ left: 14, right: 14 })
-          .backgroundColor(this.cloud.status === 'disabled' ?
+          .backgroundColor(this.cloudActionProminent() ?
             this.appStyle.palette.brand : this.appStyle.palette.surfaceBlock)
-          .enabled(!this.busy && !this.cloud.busy)
-          .onClick((): void => { this.triggerCloudSync(); })
+          .enabled(!this.busy && !this.cloudBusy())
+          .onClick((): void => { this.handleCloudPrimaryAction(); })
         }
       }
       .width('100%')
       .padding({ left: 16, right: 16, top: 14, bottom: 14 })
       .alignItems(VerticalAlign.Center)
 
-      if (this.cloud.status !== 'unavailable' && this.cloud.archiveExists) {
+      if (this.cloud.status !== 'unavailable') {
         this.Rule()
         ListRow({
           title: $r('app.string.backup_cloud_restore'),
-          value: formatBytes(this.cloud.archiveSize),
-          onTap: (): void => this.operate('cloud', true)
-        }).enabled(!this.busy && !this.cloud.busy)
-      }
+          value: this.cloud.archiveExists ? formatBytes(this.cloud.archiveSize) : '',
+          onTap: (): void => { this.startCloudRestore(); }
+        }).enabled(!this.busy && !this.cloudBusy())
 
-      if (this.cloud.status !== 'unavailable') {
         this.Rule()
         ListRow({
           title: $r('app.string.backup_cloud_manage'),
@@ -736,13 +844,32 @@ export struct BackupPage {
     this.dismiss((): void => { this.run(scope, restore); });
   }
 
+  private confirmationSubheading(): ResourceStr {
+    if (this.prompt === 'overwrite') {
+      return $r('app.string.backup_confirm_overwrite', this.removed);
+    }
+    if (this.prompt === 'cloudOverwrite') {
+      return $r('app.string.backup_cloud_overwrite_hint');
+    }
+    return $r('app.string.backup_confirm_unbind');
+  }
+
+  private confirmationActionLabel(): ResourceStr {
+    if (this.prompt === 'overwrite') {
+      return $r('app.string.backup_replace');
+    }
+    if (this.prompt === 'cloudOverwrite') {
+      return $r('app.string.backup_cloud_overwrite_confirm');
+    }
+    return $r('app.string.backup_unbind');
+  }
+
   @Builder
   Confirmation() {
     Column({ space: 14 }) {
       SheetTitleBar({
         heading: this.sheetTitle(),
-        subheading: this.prompt === 'overwrite' ? $r('app.string.backup_confirm_overwrite', this.removed) :
-          $r('app.string.backup_confirm_unbind'),
+        subheading: this.confirmationSubheading(),
         onClose: (): void => { this.sheetVisible = false; }
       })
       if (this.prompt === 'overwrite' && this.removedNames !== '') {
@@ -752,18 +879,25 @@ export struct BackupPage {
           error: true
         })
       }
+      if (this.prompt === 'cloudOverwrite' && this.cloud.archiveExists) {
+        NoteCard({
+          icon: $r('sys.symbol.cloud'),
+          text: this.cloudArchiveNote()
+        })
+      }
       Row({ space: 10 }) {
         SecondaryButton({
           label: $r('app.string.action_cancel'),
           onPress: (): void => { this.sheetVisible = false; }
         }).layoutWeight(1)
         PrimaryButton({
-          label: this.prompt === 'overwrite' ? $r('app.string.backup_replace') : $r('app.string.backup_unbind'),
+          label: this.confirmationActionLabel(),
           danger: true,
           onPress: (): void => {
-            const overwrite = this.prompt === 'overwrite';
+            const current = this.prompt;
             this.dismiss((): void => {
-              if (overwrite) { this.finishOverwrite(true); }
+              if (current === 'overwrite') { this.finishOverwrite(true); }
+              else if (current === 'cloudOverwrite') { this.triggerCloudSync(true); }
               else { this.saveSettings({ policy: this.settings.policy }, true); }
             });
           }
@@ -796,9 +930,15 @@ export struct BackupPage {
       pageShown: (): void => {
         this.visible = true;
         this.load(true);
-        this.cloud.refresh(this.context()).catch((): void => {});
+        const ctx = this.context();
+        this.cloud.watch(ctx, true);
+        this.cloud.checkCloud(ctx, false).catch((): void => {});
       },
-      pageHidden: (): void => { this.visible = false; ++this.probeGeneration; }
+      pageHidden: (): void => {
+        this.visible = false;
+        ++this.probeGeneration;
+        this.cloud.watch(this.context(), false);
+      }
     }) {
       Scroll() {
         Column({ space: 16 }) {
@@ -811,7 +951,7 @@ export struct BackupPage {
           if (this.operationPhase !== 'idle') {
             Row({ space: 8 }) {
               LoadingProgress().width(22).height(22)
-              Text(this.phaseText()).fontSize(15).layoutWeight(1)
+              Text(backupPhaseText(this.operationPhase, this.restoring)).fontSize(15).layoutWeight(1)
               if (!this.canceled && (this.operationPhase === 'pack' || this.operationPhase === 'snapshot' ||
                 this.restoring && this.operationPhase !== 'commit' && this.operationPhase !== 'apply')) {
                 Button($r('app.string.action_cancel'), { buttonStyle: ButtonStyleMode.TEXTUAL })
@@ -837,7 +977,7 @@ export struct BackupPage {
           SheetKeyboardAvoidMode.TRANSLATE_AND_RESIZE : SheetKeyboardAvoidMode.NONE,
         systemMaterial: this.appStyle.sheetMaterial(),
         onDisappear: (): void => this.sheetClosed()
-      }))
+      }, false))
     }
   }
 }

@@ -21,12 +21,15 @@ function loadCloudBackup(options = {}) {
     supported: options.supported ?? true,
     cloudFileDir: options.cloudFileDir ?? '/data/storage/el2/cloud',
     dirExists: options.dirExists ?? true,
+    profiles: options.profiles ?? [{ id: 'p1' }, { id: 'p2' }],
+    rules: options.rules ?? [{ id: 'r1' }],
     files: new Map(Object.entries(options.files ?? {})),
     saved: { ...(options.saved ?? {}) },
     exported: [],
     syncStarts: 0,
     stickyOnRegister: options.stickyOnRegister ?? null,
     fileSyncState: options.fileSyncState ?? null,
+    progressListeners: new Set(),
     syncAction: options.syncAction ?? (async (emit) => {
       emit({ state: 0, error: 0 });
       emit({ state: 4, error: 0 });
@@ -54,12 +57,17 @@ function loadCloudBackup(options = {}) {
     on(event, cb) {
       assert.equal(event, 'progress');
       this.listener = cb;
+      env.progressListeners.add(cb);
       if (env.stickyOnRegister) cb(env.stickyOnRegister);
     }
-    off(event) { assert.equal(event, 'progress'); this.listener = null; }
+    off(event) {
+      assert.equal(event, 'progress');
+      if (this.listener) env.progressListeners.delete(this.listener);
+      this.listener = null;
+    }
     async start() {
       env.syncStarts++;
-      await env.syncAction((pg) => { this.listener?.(pg); }, env.files);
+      await env.syncAction((pg) => { this.listener?.(pg); }, env.files, env.syncStarts);
     }
   }
 
@@ -110,8 +118,8 @@ function loadCloudBackup(options = {}) {
       fileUri: { getUriFromPath(p) { return `file://${p}`; } }
     },
     '../shared/backup/BackupModel': {},
-    '../shared/profiles/Store': { async readListAsync() { return { profiles: [{ id: 'p1' }, { id: 'p2' }] }; } },
-    './AddedRules': { async readAddedRules() { return { rules: [{ id: 'r1' }] }; } },
+    '../shared/profiles/Store': { async readListAsync() { return { profiles: env.profiles }; } },
+    './AddedRules': { async readAddedRules() { return { rules: env.rules }; } },
     './BackupService': {
       async exportBackupToFile(_ctx, scope, targetPath) {
         env.exported.push({ scope, targetPath });
@@ -173,20 +181,27 @@ test('refresh 在云空间目录无真实归档时不伪造 synced（即使旧�
   assert.equal(env.syncStarts, 0);
 });
 
-test('syncNow 先写入真实 arkclash-backup.zip 再触发 FileSync，完成后才标记 synced', async () => {
+test('syncNow 首次启用先做只读云端核验，确认无云端旧归档后写入 arkclash-backup.zip 并标记 synced', async () => {
+  const target = '/data/storage/el2/cloud/arkclash-backup.zip';
   const { state, env, context } = loadCloudBackup({
-    syncAction: async (emit, files) => {
-      const p = '/data/storage/el2/cloud/arkclash-backup.zip';
-      assert.equal(files.has(p), true);
+    syncAction: async (emit, files, callIndex) => {
+      if (callIndex === 1) {
+        assert.equal(files.has(target), false, '首次只读预检不得提前覆写本地归档');
+        emit({ state: 2, error: 0 });
+        emit({ state: 4, error: 0 });
+        return;
+      }
+      assert.equal(files.has(target), true);
       emit({ state: 0, error: 0 });
-      files.set(p, { ...files.get(p), location: 3 });
+      files.set(target, { ...files.get(target), location: 3 });
       emit({ state: 4, error: 0 });
     }
   });
-  const ok = await state.syncNow(context);
-  assert.equal(ok, true);
-  assert.deepEqual(env.exported, [{ scope: 'all', targetPath: '/data/storage/el2/cloud/arkclash-backup.zip' }]);
+  const outcome = await state.syncNow(context);
+  assert.equal(outcome, 'synced');
+  assert.deepEqual(env.exported, [{ scope: 'all', targetPath: target }]);
   assert.equal(state.status, 'synced');
+  assert.equal(state.localEnabled, true);
   assert.equal(state.archiveExists, true);
   assert.equal(state.archiveSize, 4096);
   assert.equal(state.lastError, '');
@@ -194,25 +209,58 @@ test('syncNow 先写入真实 arkclash-backup.zip 再触发 FileSync，完成后
   assert.ok(env.saved.cloudLastSyncedAt > 0);
 });
 
+test('重装后首次 syncNow 发现云端已有归档时返回 cloud_exists 且绝不覆盖，确认 allowOverwrite 后才覆写', async () => {
+  const target = '/data/storage/el2/cloud/arkclash-backup.zip';
+  const { state, env, context } = loadCloudBackup({
+    syncAction: async (emit, files, callIndex) => {
+      if (callIndex === 1) {
+        emit({ state: 2, error: 0 });
+        files.set(target, { size: 16384, mtime: 1700000100, location: 2 });
+        emit({ state: 4, error: 0 });
+        return;
+      }
+      emit({ state: 0, error: 0 });
+      files.set(target, { ...files.get(target), location: 3 });
+      emit({ state: 4, error: 0 });
+    }
+  });
+
+  const blocked = await state.syncNow(context);
+  assert.equal(blocked, 'cloud_exists');
+  assert.equal(env.exported.length, 0);
+  assert.equal(state.archiveExists, true);
+  assert.equal(state.archiveSize, 16384);
+  assert.equal(state.localEnabled, false);
+
+  const overwritten = await state.syncNow(context, 'all', undefined, true);
+  assert.equal(overwritten, 'synced');
+  assert.equal(env.exported.length, 1);
+  assert.equal(state.archiveSize, 4096);
+  assert.equal(state.localEnabled, true);
+});
+
 test('FileSync 报错 22400001 / 云空间已满 / 22400002 / 22400003 时准确映射错误且不伪装 synced', async () => {
   const off = loadCloudBackup({
     syncAction: async () => { throw Object.assign(new Error('not ready'), { code: 22400001 }); }
   });
-  assert.equal(await off.state.syncNow(off.context), false);
+  assert.equal(await off.state.syncNow(off.context), 'failed');
   assert.equal(off.state.lastError, 'switch_off');
   assert.equal(off.state.status, 'disabled');
+  assert.equal(off.env.exported.length, 0, '云空间开关关闭时预检拦截，不写入空归档');
 
   const full = loadCloudBackup({
+    saved: { cloudSyncUserEnabled: true },
     syncAction: async (emit) => { emit({ state: 1, error: 5 }); }
   });
-  assert.equal(await full.state.syncNow(full.context), false);
+  assert.equal(await full.state.syncNow(full.context), 'failed');
   assert.equal(full.state.lastError, 'storage_full');
   assert.equal(full.state.status, 'pending');
 
   const lowBat = loadCloudBackup({
+    saved: { cloudSyncUserEnabled: true },
     syncAction: async () => { throw Object.assign(new Error('battery'), { code: 22400003 }); }
   });
-  assert.equal(await lowBat.state.syncNow(lowBat.context), false);
+  assert.equal(await lowBat.state.syncNow(lowBat.context), 'failed');
   assert.equal(lowBat.state.lastError, 'battery');
 });
 
@@ -222,13 +270,14 @@ test('忽略 on(progress) 粘性历史 COMPLETED：不吞 start() 报错，且�
     stickyOnRegister: { state: 4, error: 0 },
     syncAction: async () => { throw Object.assign(new Error('not ready'), { code: 22400001 }); }
   });
-  assert.equal(await off.state.syncNow(off.context), false);
+  assert.equal(await off.state.syncNow(off.context), 'failed');
   assert.equal(off.state.lastError, 'switch_off');
   assert.equal(off.state.status, 'disabled');
 
-  // 2) start() 成功但仅有粘性 COMPLETED（无 UPLOADING）且文件仍为本地 TO_BE_UPLOADED：超时后诚实标记 pending。
+  // 2) 已启用状态下 start() 成功但仅有粘性 COMPLETED（无 UPLOADING）且文件仍为本地 TO_BE_UPLOADED：超时后诚实标记 pending。
   const target = '/data/storage/el2/cloud/arkclash-backup.zip';
   const deferred = loadCloudBackup({
+    saved: { cloudSyncUserEnabled: true },
     stickyOnRegister: { state: 4, error: 0 },
     fileSyncState: () => 3,
     syncAction: async (emit) => { emit({ state: 4, error: 0 }); }
@@ -238,7 +287,7 @@ test('忽略 on(progress) 粘性历史 COMPLETED：不吞 start() 报错，且�
   const settleTimer = deferred.timers.find((t) => !t.cleared && t.ms === 2500);
   assert.ok(settleTimer, '应设置短窗口等待真实上传启动');
   settleTimer.fn();
-  assert.equal(await pendingRun, true);
+  assert.equal(await pendingRun, 'pending');
   assert.equal(deferred.state.status, 'pending');
   assert.equal(deferred.state.archiveExists, true);
 
@@ -252,6 +301,72 @@ test('忽略 on(progress) 粘性历史 COMPLETED：不吞 start() 报错，且�
   deferred.env.fileSyncState = () => 4;
   await deferred.state.refresh(deferred.context);
   assert.equal(deferred.state.status, 'synced');
+});
+
+test('重装空态 checkCloud 与 probeForRestore 拉取云端元数据、触发恢复引导、支持暂不恢复和恢复后标记已同步', async () => {
+  const target = '/data/storage/el2/cloud/arkclash-backup.zip';
+  const { state, env, context } = loadCloudBackup({
+    profiles: [],
+    rules: [],
+    syncAction: async (emit, files) => {
+      emit({ state: 2, error: 0 });
+      files.set(target, { size: 12288, mtime: 1700000500, location: 2 });
+      emit({ state: 4, error: 0 });
+    }
+  });
+
+  assert.equal(await state.probeForRestore(context), true);
+  assert.equal(state.archiveExists, true);
+  assert.equal(state.archiveCloudOnly, true);
+  assert.equal(state.restoreOfferPending, true);
+
+  // 暂不恢复后记录该归档签名，再次探测不再打扰。
+  await state.dismissRestoreOffer(context);
+  assert.equal(state.restoreOfferPending, false);
+  assert.equal(await state.probeForRestore(context), false);
+
+  // 云端出现更新的归档后允许再次提示。
+  env.files.set(target, { size: 14000, mtime: 1700000900, location: 2 });
+  assert.equal(await state.probeForRestore(context), true);
+  assert.equal(state.restoreOfferPending, true);
+
+  // 从云端恢复完成后标记本机已启用，状态转为 synced。
+  env.files.set(target, { size: 14000, mtime: 1700000900, location: 3 });
+  env.fileSyncState = () => 0;
+  await state.markRestoredFromCloud(context);
+  assert.equal(state.restoreOfferPending, false);
+  assert.equal(state.localEnabled, true);
+  assert.equal(state.status, 'synced');
+});
+
+test('prepareRestoreFile 拉取失败时透传 switch_off 错误码，不误报云空间暂无备份', async () => {
+  const { state, context } = loadCloudBackup({
+    syncAction: async () => { throw Object.assign(new Error('not ready'), { code: 22400001 }); }
+  });
+  await assert.rejects(state.prepareRestoreFile(context), /backup_cloud_sync_switch_off/);
+  assert.equal(state.lastError, 'switch_off');
+});
+
+test('watch 订阅端云进度回调并自动刷新归档状态，忽略注册粘性态，退订后清理监听', async () => {
+  const target = '/data/storage/el2/cloud/arkclash-backup.zip';
+  const { state, env, context } = loadCloudBackup({
+    profiles: [],
+    rules: [],
+    stickyOnRegister: { state: 4, error: 0 }
+  });
+  state.watch(context, true);
+  assert.equal(env.progressListeners.size, 1);
+
+  env.files.set(target, { size: 9000, mtime: 1700000200, location: 2 });
+  const cb = [...env.progressListeners][0];
+  cb({ state: 4, error: 0 });
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+  assert.equal(state.archiveExists, true);
+  assert.equal(state.archiveSize, 9000);
+
+  state.watch(context, false);
+  assert.equal(env.progressListeners.size, 0);
 });
 
 test('prepareRestoreFile 对仅云端归档自动调用 CloudFileCache 下载后再返回路径', async () => {

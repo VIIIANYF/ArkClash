@@ -7869,12 +7869,76 @@
       "value": "Cloud backup found"
     },
     {
+      "name": "backup_cloud_found_title",
+      "value": "Cloud backup found"
+    },
+    {
+      "name": "backup_cloud_checking",
+      "value": "Checking Cloud Space…"
+    },
+    {
+      "name": "backup_cloud_check",
+      "value": "Check"
+    },
+    {
       "name": "backup_cloud_sync_now",
       "value": "Sync now"
     },
     {
       "name": "backup_cloud_restore",
       "value": "Restore from Cloud Space"
+    },
+    {
+      "name": "backup_cloud_restore_now",
+      "value": "Restore now"
+    },
+    {
+      "name": "backup_cloud_restoring",
+      "value": "Restoring…"
+    },
+    {
+      "name": "backup_cloud_archive_label",
+      "value": "Huawei Cloud Space archive"
+    },
+    {
+      "name": "backup_cloud_archive_updated",
+      "value": "Backed up %s"
+    },
+    {
+      "name": "backup_cloud_location_cloud",
+      "value": "Cloud"
+    },
+    {
+      "name": "backup_cloud_location_cached",
+      "value": "Cached"
+    },
+    {
+      "name": "backup_cloud_prompt_title",
+      "value": "Cloud Space backup found"
+    },
+    {
+      "name": "backup_cloud_prompt_subtitle",
+      "value": "A previous Huawei Cloud Space backup is ready to restore"
+    },
+    {
+      "name": "backup_cloud_prompt_later",
+      "value": "Not now"
+    },
+    {
+      "name": "backup_cloud_overwrite_title",
+      "value": "Overwrite cloud backup"
+    },
+    {
+      "name": "backup_cloud_overwrite_hint",
+      "value": "A cloud backup already exists. Syncing now will replace it with local data."
+    },
+    {
+      "name": "backup_cloud_overwrite_detail",
+      "value": "Cloud backup from %1$s · %2$s"
+    },
+    {
+      "name": "backup_cloud_overwrite_confirm",
+      "value": "Overwrite"
     },
     {
       "name": "backup_cloud_open_failed",

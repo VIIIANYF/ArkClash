@@ -1,6 +1,8 @@
 import { dashboardSettings } from '../features/home/DashboardSettings';
 import { BackupPage } from '../features/backup/BackupPage';
+import { CloudRestoreSheet } from '../features/backup/CloudRestoreSheet';
 import { applyBackupPreferences } from '../client/BackupPreferences';
+import { CloudBackupState, cloudBackupState } from '../client/CloudBackup';
 import { clearVpnNetworkSettingsCache } from '../client/VpnNetworkSettings';
 import { GeneralPage } from '../features/tools/GeneralPage';
 import { LogsPage } from '../features/tools/LogsPage';
@@ -387,6 +389,9 @@ struct Index {
   @Local private installSource: string = '';
   @Local private installShown: boolean = false;
   @Local private installingProfile: boolean = false;
+  @Local private cloudBackup: CloudBackupState = cloudBackupState;
+  @Local private cloudRestoreShown: boolean = false;
+  @Local private cloudRestoring: boolean = false;
   @Local conn: Connection = connection;
   @Local insets: WindowInsets = windowInsets();
   @Local private rowTransition: RowExpandController = new RowExpandController();
@@ -469,6 +474,7 @@ struct Index {
     this.conn.observe(this.context, false);
     this.profiles.setForeground(false);
     this.installInbox.finish();
+    this.cloudBackup.cancelStartupProbe();
     appUpdateState.setForeground(this.context, false);
     backgroundKeep.setPipHost(undefined);
     this.pipHost = undefined;
@@ -496,6 +502,15 @@ struct Index {
     this.installShown = true;
   }
 
+  @Monitor('cloudBackup.restoreOfferPending', 'shell.foreground', 'shell.mainVisible', 'installShown', 'profiles.items')
+  showCloudRestoreOffer(): void {
+    if (!this.cloudBackup.restoreOfferPending || !this.shell.foreground || !this.shell.mainVisible ||
+      this.installShown || this.cloudRestoreShown || this.profiles.items.length > 0) {
+      return;
+    }
+    this.cloudRestoreShown = true;
+  }
+
   private finishInstall(): void {
     this.installSource = '';
     this.installInbox.finish();
@@ -516,6 +531,11 @@ struct Index {
     if (this.shell.foreground && this.profiles.loadError === '' && !this.warmRequested) {
       this.warmRequested = true;
       this.conn.ensureReady(this.context, true).catch((): void => {});
+    }
+    if (this.shell.foreground && this.profiles.loadError === '' && this.profiles.items.length === 0) {
+      this.cloudBackup.scheduleStartupProbe(this.context);
+    } else if (this.profiles.items.length > 0) {
+      this.cloudBackup.cancelStartupProbe();
     }
   }
 
@@ -591,6 +611,7 @@ struct Index {
     this.shell.enteringProxies = false;
     this.warmRequested = false;
     this.shell.foreground = false;
+    this.cloudBackup.cancelStartupProbe();
     appUpdateState.setForeground(this.context, false);
   }
 
@@ -1048,7 +1069,11 @@ struct Index {
         onRuleTest: (target: string): void => this.openRuleTestForTarget(paths, target)
       })
     } else if (name === ToolRoute.Backup) {
-      BackupPage({ reduceMotion: this.shell.reduceMotion, onChanged: (): void => this.backupChanged() })
+      BackupPage({
+        foreground: this.routeForeground(paths),
+        reduceMotion: this.shell.reduceMotion,
+        onChanged: (): void => this.backupChanged()
+      })
     } else if (name === ToolRoute.About) {
       AboutPage({
         foreground: this.routeForeground(paths),
@@ -1069,6 +1094,29 @@ struct Index {
         this.installShown = false;
         if (this.shell.mainVisible) { this.tabs.changeIndex(Tab.Profiles); }
       } })
+  }
+
+  @Builder
+  CloudRestorePrompt() {
+    CloudRestoreSheet({
+      cloud: this.cloudBackup,
+      reduceMotion: this.shell.reduceMotion,
+      onBusy: (busy: boolean): void => { this.cloudRestoring = busy; },
+      onRestored: (pendingApply: boolean): void => {
+        this.cloudRestoring = false;
+        this.cloudRestoreShown = false;
+        this.backupChanged();
+        if (this.shell.foreground) {
+          this.getUIContext().getPromptAction().showToast({
+            message: pendingApply ? $r('app.string.backup_restore_pending') : $r('app.string.backup_restored')
+          });
+        }
+      },
+      onDismiss: (): void => {
+        this.cloudRestoreShown = false;
+        this.cloudBackup.dismissRestoreOffer(this.context).catch((): void => {});
+      }
+    })
   }
 
   // 页签：设计稿图标集，选中换实心并用主题色。
@@ -1234,6 +1282,21 @@ struct Index {
       }
     })
     .expandSafeArea([SafeAreaType.KEYBOARD])
+    .bindSheet($$this.cloudRestoreShown, this.CloudRestorePrompt(), adaptiveSheet({
+      scrollSizeMode: ScrollSizeMode.CONTINUOUS,
+      height: SheetSize.FIT_CONTENT,
+      systemMaterial: this.appStyle.sheetMaterial(),
+      showClose: false,
+      enableOutsideInteractive: false,
+      onWillDismiss: (action: DismissSheetAction): void => {
+        if (!this.cloudRestoring) { action.dismiss(); }
+      },
+      onDisappear: (): void => {
+        if (!this.cloudRestoring && this.cloudBackup.restoreOfferPending) {
+          this.cloudBackup.dismissRestoreOffer(this.context).catch((): void => {});
+        }
+      }
+    }, false))
   }
 
   @Builder

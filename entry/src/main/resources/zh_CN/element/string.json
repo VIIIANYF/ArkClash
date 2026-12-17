@@ -7842,11 +7842,23 @@
     },
     {
       "name": "backup_cloud_waiting",
-      "value": "备份已写入，等待云空间上传"
+      "value": "已写入，等待后台上传"
     },
     {
       "name": "backup_cloud_found",
       "value": "发现云端备份，可直接恢复"
+    },
+    {
+      "name": "backup_cloud_found_title",
+      "value": "发现云端备份"
+    },
+    {
+      "name": "backup_cloud_checking",
+      "value": "正在检查云端备份…"
+    },
+    {
+      "name": "backup_cloud_check",
+      "value": "检查备份"
     },
     {
       "name": "backup_cloud_sync_now",
@@ -7857,16 +7869,68 @@
       "value": "从云空间恢复"
     },
     {
+      "name": "backup_cloud_restore_now",
+      "value": "立即恢复"
+    },
+    {
+      "name": "backup_cloud_restoring",
+      "value": "正在恢复…"
+    },
+    {
+      "name": "backup_cloud_archive_label",
+      "value": "华为云空间归档"
+    },
+    {
+      "name": "backup_cloud_archive_updated",
+      "value": "备份于 %s"
+    },
+    {
+      "name": "backup_cloud_location_cloud",
+      "value": "云端"
+    },
+    {
+      "name": "backup_cloud_location_cached",
+      "value": "已缓存"
+    },
+    {
+      "name": "backup_cloud_prompt_title",
+      "value": "发现云空间备份"
+    },
+    {
+      "name": "backup_cloud_prompt_subtitle",
+      "value": "检测到此前同步到华为云空间的备份，可直接恢复到本机"
+    },
+    {
+      "name": "backup_cloud_prompt_later",
+      "value": "暂不恢复"
+    },
+    {
+      "name": "backup_cloud_overwrite_title",
+      "value": "覆盖云空间备份"
+    },
+    {
+      "name": "backup_cloud_overwrite_hint",
+      "value": "云空间已有备份，立即同步会用本机数据替换原有云端归档。"
+    },
+    {
+      "name": "backup_cloud_overwrite_detail",
+      "value": "云端备份于 %1$s · %2$s"
+    },
+    {
+      "name": "backup_cloud_overwrite_confirm",
+      "value": "仍要覆盖"
+    },
+    {
       "name": "backup_cloud_open_failed",
       "value": "无法打开华为云空间，请前往系统设置查看"
     },
     {
       "name": "backup_cloud_err_switch_off",
-      "value": "请先在华为云空间开启本应用同步"
+      "value": "请在云空间开启本应用同步"
     },
     {
       "name": "backup_cloud_err_network",
-      "value": "网络不可用，稍后可重试同步"
+      "value": "网络不可用，请稍后重试"
     },
     {
       "name": "backup_cloud_err_wifi",
@@ -7874,7 +7938,7 @@
     },
     {
       "name": "backup_cloud_err_battery",
-      "value": "电量偏低，系统已暂缓同步"
+      "value": "电量偏低，已暂缓同步"
     },
     {
       "name": "backup_cloud_err_storage_full",
@@ -7886,11 +7950,11 @@
     },
     {
       "name": "backup_cloud_err_overheat",
-      "value": "设备温度过高，系统已暂缓同步"
+      "value": "设备过热，已暂缓同步"
     },
     {
       "name": "backup_cloud_err_server",
-      "value": "云空间服务暂时异常，请稍后重试"
+      "value": "云空间服务异常，请稍后重试"
     },
     {
       "name": "backup_cloud_err_empty",

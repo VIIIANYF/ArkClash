@@ -14,6 +14,9 @@ import { BackupControl, exportBackupToFile } from './BackupService';
 export type CloudBackupStatus = 'synced' | 'pending' | 'disabled' | 'unavailable';
 export type CloudSyncErrorKey =
   '' | 'network' | 'wifi' | 'battery' | 'storage_full' | 'local_full' | 'overheat' | 'server' | 'switch_off' | 'io';
+export type CloudSyncOutcome = 'synced' | 'pending' | 'cloud_exists' | 'canceled' | 'failed';
+
+export const CLOUD_SYNC_ERROR_PREFIX = 'backup_cloud_sync_';
 
 interface CloudSyncRunResult {
   completed: boolean;
@@ -24,6 +27,7 @@ const DOMAIN = 0xD000;
 const TAG = 'CloudBackup';
 const PREF_CLOUD_ENABLED = 'cloudSyncUserEnabled';
 const PREF_CLOUD_SYNCED_AT = 'cloudLastSyncedAt';
+const PREF_CLOUD_DISMISSED = 'cloudRestoreDismissedStamp';
 const CLOUD_ARCHIVE_NAME = 'arkclash-backup.zip';
 // 华为云空间（com.huawei.hmos.clouddrive）MainAbility 声明的 DeepLink；
 // 系统设置 com.huawei.hmos.settings 无 cloud_space_settings 子页，传无效 uri 会显示空白页。
@@ -31,6 +35,12 @@ const CLOUD_DRIVE_LINK = 'hicloud://cloudDrive/getInfo?path=MainActivity';
 const SYNC_WAIT_TIMEOUT_MS = 15000;
 // 注册 progress 后若 SA 5204 未在窗口内进入 UPLOADING/DOWNLOADING（例如回放旧态或系统延后调度），及时回退核验文件真实上云位。
 const NO_ACTIVITY_SETTLE_MS = 2500;
+// 重装或换机拉取远端元数据时，给 SA 5204 稍宽裕的建连窗口。
+const PULL_NO_ACTIVITY_SETTLE_MS = 4000;
+// 进页自动只读拉取的冷却窗口，避免频繁进出备份页触发端云限流。
+const AUTO_PULL_COOLDOWN_MS = 15000;
+// 空态启动探测延后到首帧之后，不占用冷启动预算。
+const STARTUP_PROBE_DELAY_MS = 1200;
 const DOWNLOAD_TIMEOUT_MS = 60000;
 const ERR_CLOUD_NOT_READY = 22400001;
 const ERR_CLOUD_NO_NETWORK = 22400002;
@@ -84,6 +94,7 @@ function resolveCloudDir(context: common.UIAbilityContext): string {
 export class CloudBackupState {
   @Trace status: CloudBackupStatus = 'disabled';
   @Trace lastSyncedAt: number = 0;
+  @Trace localEnabled: boolean = false;
   @Trace archiveExists: boolean = false;
   @Trace archiveSize: number = 0;
   @Trace archiveUpdatedAt: number = 0;
@@ -93,8 +104,19 @@ export class CloudBackupState {
   @Trace profilesCount: number = 0;
   @Trace rulesCount: number = 0;
   @Trace busy: boolean = false;
+  @Trace checking: boolean = false;
   @Trace lastError: CloudSyncErrorKey = '';
+  @Trace restoreOfferPending: boolean = false;
   private prefs?: preferences.Preferences;
+  private dismissedStamp: string = '';
+  private lastPullAt: number = 0;
+  private cloudMetadataChecked: boolean = false;
+  private pullInFlight?: Promise<boolean>;
+  private watchSync?: cloudSync.FileSync;
+  private watchHandler?: (progress: cloudSync.SyncProgress) => void;
+  private watchContext?: common.UIAbilityContext;
+  private startupProbeTimer: number = -1;
+  private startupProbed: boolean = false;
 
   private supported(): boolean {
     return canIUse('SystemCapability.FileManagement.DistributedFileService.CloudSync.Core');
@@ -105,40 +127,11 @@ export class CloudBackupState {
     return dir === '' ? '' : `${dir}/${CLOUD_ARCHIVE_NAME}`;
   }
 
-  /** 读取本地数量与云空间目录内真实归档状态，不在每次进页时无条件触发 FileSync.start() 避免高频调用。 */
-  async refresh(context: common.UIAbilityContext): Promise<void> {
-    let enabled = false;
-    try {
-      this.prefs = await preferences.getPreferences(context, { name: 'settings' });
-      enabled = await this.prefs.get(PREF_CLOUD_ENABLED, false) as boolean;
-      this.lastSyncedAt = await this.prefs.get(PREF_CLOUD_SYNCED_AT, 0) as number;
-    } catch (_error) {}
+  private archiveStamp(): string {
+    return this.archiveExists ? `${this.archiveUpdatedAt}:${this.archiveSize}` : '';
+  }
 
-    const counts: Promise<void>[] = [
-      readListAsync(context.filesDir).then((list): void => {
-        this.profilesCount = list.profiles.length;
-      }).catch((): void => {}),
-      readAddedRules(context.filesDir).then((rules): void => {
-        this.rulesCount = rules.rules.length;
-      }).catch((): void => {})
-    ];
-    await Promise.all(counts);
-
-    const dir = resolveCloudDir(context);
-    if (!this.supported() || dir === '') {
-      this.clearArchiveState();
-      this.status = 'unavailable';
-      return;
-    }
-
-    const dirAccessible = await fs.access(dir).catch((): boolean => false);
-    if (!dirAccessible) {
-      this.clearArchiveState();
-      this.status = 'disabled';
-      return;
-    }
-
-    await this.inspectArchive(`${dir}/${CLOUD_ARCHIVE_NAME}`);
+  private applyStatus(enabled: boolean): void {
     if (!this.archiveExists) {
       // 旧版本未写入实际归档文件就保存了 enabled；没有真实文件时不再显示「已同步」。
       this.status = 'disabled';
@@ -157,26 +150,272 @@ export class CloudBackupState {
     }
   }
 
-  /** 打包真实备份到 /data/storage/el2/cloud 并触发一次端云同步。 */
-  async syncNow(context: common.UIAbilityContext, scope: BackupScope = 'all',
-    control: BackupControl = IDLE_CONTROL): Promise<boolean> {
-    if (this.busy) {
+  private syncRestoreOffer(): void {
+    if (this.status === 'unavailable' || this.localEnabled || !this.archiveExists ||
+      this.profilesCount > 0 || this.rulesCount > 0 || this.dismissedStamp === this.archiveStamp()) {
+      this.restoreOfferPending = false;
+    }
+  }
+
+  /** 读取本地数量与云空间目录内真实归档状态，不在每次进页时无条件触发 FileSync.start() 避免高频调用。 */
+  async refresh(context: common.UIAbilityContext): Promise<void> {
+    let enabled = false;
+    try {
+      this.prefs = await preferences.getPreferences(context, { name: 'settings' });
+      enabled = await this.prefs.get(PREF_CLOUD_ENABLED, false) as boolean;
+      this.lastSyncedAt = await this.prefs.get(PREF_CLOUD_SYNCED_AT, 0) as number;
+      this.dismissedStamp = await this.prefs.get(PREF_CLOUD_DISMISSED, '') as string;
+    } catch (_error) {}
+    this.localEnabled = enabled;
+
+    const counts: Promise<void>[] = [
+      readListAsync(context.filesDir).then((list): void => {
+        this.profilesCount = list.profiles.length;
+      }).catch((): void => {}),
+      readAddedRules(context.filesDir).then((rules): void => {
+        this.rulesCount = rules.rules.length;
+      }).catch((): void => {})
+    ];
+    await Promise.all(counts);
+
+    const dir = resolveCloudDir(context);
+    if (!this.supported() || dir === '') {
+      this.clearArchiveState();
+      this.status = 'unavailable';
+      this.restoreOfferPending = false;
+      return;
+    }
+
+    const dirAccessible = await fs.access(dir).catch((): boolean => false);
+    if (!dirAccessible) {
+      this.clearArchiveState();
+      this.status = 'disabled';
+      this.restoreOfferPending = false;
+      hilog.info(DOMAIN, TAG, 'refresh cloud dir missing');
+      return;
+    }
+
+    await this.inspectArchive(`${dir}/${CLOUD_ARCHIVE_NAME}`);
+    if (this.archiveExists && this.lastError === 'switch_off') {
+      this.lastError = '';
+    }
+    this.applyStatus(enabled);
+    this.syncRestoreOffer();
+  }
+
+  /** 只读拉取云端元数据目录并核验归档：不写入本地文件，用于重装/换机发现已有备份或用户手动检查。 */
+  async checkCloud(context: common.UIAbilityContext, force: boolean = false): Promise<boolean> {
+    await this.refresh(context);
+    if (this.status === 'unavailable') {
       return false;
+    }
+    if (this.archiveExists && !force) {
+      return true;
+    }
+    if (this.pullInFlight !== undefined) {
+      return await this.pullInFlight;
+    }
+    if (!force && (this.busy || (this.lastPullAt > 0 && Date.now() - this.lastPullAt < AUTO_PULL_COOLDOWN_MS &&
+      this.lastError !== 'switch_off'))) {
+      return this.archiveExists;
+    }
+
+    const dir = resolveCloudDir(context);
+    const targetPath = `${dir}/${CLOUD_ARCHIVE_NAME}`;
+    const task = (async (): Promise<boolean> => {
+      this.checking = true;
+      this.lastPullAt = Date.now();
+      try {
+        const result = await this.runFileSync(PULL_NO_ACTIVITY_SETTLE_MS);
+        await this.inspectArchive(targetPath);
+        if (result.errorKey !== '') {
+          this.cloudMetadataChecked = false;
+          this.lastError = result.errorKey;
+        } else {
+          this.cloudMetadataChecked = true;
+          this.lastError = '';
+        }
+        this.applyStatus(this.localEnabled);
+        this.syncRestoreOffer();
+        hilog.info(DOMAIN, TAG, 'checkCloud exists=%{public}d size=%{public}d err=%{public}s',
+          this.archiveExists ? 1 : 0, this.archiveSize, this.lastError);
+        return this.archiveExists;
+      } finally {
+        this.checking = false;
+        this.pullInFlight = undefined;
+      }
+    })();
+    this.pullInFlight = task;
+    return await task;
+  }
+
+  /** 订阅或退订端云同步进度通知：后台完成上云或下发元数据时原地刷新界面，避免依赖仅限公共目录的 registerChange。 */
+  watch(context: common.UIAbilityContext, active: boolean): void {
+    if (!active) {
+      if (this.watchSync !== undefined && this.watchHandler !== undefined) {
+        try {
+          this.watchSync.off('progress', this.watchHandler);
+        } catch (_error) {}
+      }
+      this.watchSync = undefined;
+      this.watchHandler = undefined;
+      this.watchContext = undefined;
+      return;
+    }
+    if (!this.supported()) {
+      return;
+    }
+    this.watchContext = context;
+    if (this.watchSync !== undefined) {
+      return;
+    }
+    try {
+      const observer = new cloudSync.FileSync();
+      // 忽略注册瞬间 SA 5204 回放的历史粘性态，只响应后续真实端云进度变化。
+      let armed = false;
+      const onProgress = (progress: cloudSync.SyncProgress): void => {
+        if (!armed || this.busy || this.checking) {
+          return;
+        }
+        const host = this.watchContext;
+        if (host === undefined) {
+          return;
+        }
+        if (progress.state === cloudSync.SyncState.COMPLETED ||
+          progress.state === cloudSync.SyncState.UPLOAD_FAILED ||
+          progress.state === cloudSync.SyncState.DOWNLOAD_FAILED ||
+          progress.state === cloudSync.SyncState.STOPPED) {
+          const errorKey = mapCloudErrorType(progress.error);
+          if (errorKey !== '') {
+            this.lastError = errorKey;
+          } else if (progress.state === cloudSync.SyncState.COMPLETED) {
+            this.lastError = '';
+          }
+          this.refresh(host).catch((): void => {});
+        }
+      };
+      observer.on('progress', onProgress);
+      armed = true;
+      this.watchSync = observer;
+      this.watchHandler = onProgress;
+    } catch (error) {
+      hilog.warn(DOMAIN, TAG, 'watch FileSync skipped %{public}d', (error as BusinessError).code ?? 0);
+    }
+  }
+
+  /** 空态冷启动延后探测：仅当本机无配置且未启用过云同步时静默拉取一次元数据，发现归档才触发恢复引导。 */
+  scheduleStartupProbe(context: common.UIAbilityContext): void {
+    if (this.startupProbed || this.startupProbeTimer !== -1 || !this.supported()) {
+      return;
+    }
+    this.startupProbeTimer = setTimeout((): void => {
+      this.startupProbeTimer = -1;
+      this.startupProbed = true;
+      this.probeForRestore(context).catch((): void => {});
+    }, STARTUP_PROBE_DELAY_MS);
+  }
+
+  cancelStartupProbe(): void {
+    if (this.startupProbeTimer !== -1) {
+      clearTimeout(this.startupProbeTimer);
+      this.startupProbeTimer = -1;
+    }
+  }
+
+  async probeForRestore(context: common.UIAbilityContext): Promise<boolean> {
+    await this.refresh(context);
+    if (this.status === 'unavailable' || this.localEnabled || this.profilesCount > 0 || this.rulesCount > 0) {
+      this.restoreOfferPending = false;
+      return false;
+    }
+    if (!this.archiveExists) {
+      await this.checkCloud(context, true);
+    }
+    if (this.archiveExists && !this.localEnabled && this.profilesCount === 0 && this.rulesCount === 0 &&
+      this.dismissedStamp !== this.archiveStamp()) {
+      this.restoreOfferPending = true;
+      return true;
+    }
+    this.restoreOfferPending = false;
+    return false;
+  }
+
+  async dismissRestoreOffer(context: common.UIAbilityContext): Promise<void> {
+    this.restoreOfferPending = false;
+    const stamp = this.archiveStamp();
+    if (stamp === '') {
+      return;
+    }
+    this.dismissedStamp = stamp;
+    try {
+      this.prefs = this.prefs ?? await preferences.getPreferences(context, { name: 'settings' });
+      this.prefs.putSync(PREF_CLOUD_DISMISSED, stamp);
+      await this.prefs.flush();
+    } catch (_error) {}
+  }
+
+  async markRestoredFromCloud(context: common.UIAbilityContext): Promise<void> {
+    this.restoreOfferPending = false;
+    this.localEnabled = true;
+    this.lastError = '';
+    const stamp = Math.max(this.archiveUpdatedAt, Date.now());
+    this.lastSyncedAt = stamp;
+    try {
+      this.prefs = this.prefs ?? await preferences.getPreferences(context, { name: 'settings' });
+      this.prefs.putSync(PREF_CLOUD_ENABLED, true);
+      this.prefs.putSync(PREF_CLOUD_SYNCED_AT, stamp);
+      await this.prefs.flush();
+    } catch (_error) {}
+    await this.refresh(context);
+  }
+
+  /**
+   * 打包真实备份到 /data/storage/el2/cloud 并触发一次端云同步。
+   * 首次在本机启用且未明确允许覆盖时，先做只读云端核验，避免重装后的空沙箱覆盖已有云端归档。
+   */
+  async syncNow(context: common.UIAbilityContext, scope: BackupScope = 'all',
+    control: BackupControl = IDLE_CONTROL, allowOverwrite: boolean = false): Promise<CloudSyncOutcome> {
+    if (this.busy) {
+      return 'failed';
+    }
+    if (this.pullInFlight !== undefined) {
+      await this.pullInFlight.catch((): boolean => false);
     }
     const dir = resolveCloudDir(context);
     if (!this.supported() || dir === '') {
       this.status = 'unavailable';
-      return false;
+      return 'failed';
     }
     this.busy = true;
     this.lastError = '';
     try {
       this.prefs = this.prefs ?? await preferences.getPreferences(context, { name: 'settings' });
       const wasEnabled = await this.prefs.get(PREF_CLOUD_ENABLED, false) as boolean;
+      this.localEnabled = wasEnabled;
+      const targetPath = `${dir}/${CLOUD_ARCHIVE_NAME}`;
+
+      if (!wasEnabled && !allowOverwrite) {
+        await this.inspectArchive(targetPath);
+        if (!this.archiveExists && !this.cloudMetadataChecked) {
+          const preflight = await this.runFileSync(PULL_NO_ACTIVITY_SETTLE_MS);
+          await this.inspectArchive(targetPath);
+          if (preflight.errorKey !== '') {
+            this.cloudMetadataChecked = false;
+            this.lastError = preflight.errorKey;
+            this.applyStatus(wasEnabled);
+            return 'failed';
+          }
+          this.cloudMetadataChecked = true;
+        }
+        if (this.archiveExists) {
+          this.applyStatus(wasEnabled);
+          return 'cloud_exists';
+        }
+      }
+
       if (!(await fs.access(dir).catch((): boolean => false))) {
         await fs.mkdir(dir);
       }
-      const targetPath = `${dir}/${CLOUD_ARCHIVE_NAME}`;
       await exportBackupToFile(context, scope, targetPath, control);
       await this.inspectArchive(targetPath);
       const uploadedBeforeSync = this.archiveUploaded;
@@ -185,19 +424,23 @@ export class CloudBackupState {
       await this.inspectArchive(targetPath);
 
       if (result.errorKey === 'switch_off') {
+        this.cloudMetadataChecked = false;
         this.lastError = 'switch_off';
         this.status = wasEnabled ? 'pending' : 'disabled';
-        return false;
+        return 'failed';
       }
 
+      this.localEnabled = true;
+      this.restoreOfferPending = false;
       this.prefs.putSync(PREF_CLOUD_ENABLED, true);
       if (result.errorKey !== '') {
         await this.prefs.flush();
         this.lastError = result.errorKey;
         this.status = 'pending';
-        return false;
+        return 'failed';
       }
 
+      this.cloudMetadataChecked = true;
       if (result.completed || (!uploadedBeforeSync && this.archiveUploaded)) {
         const now = Date.now();
         this.lastSyncedAt = now;
@@ -205,23 +448,24 @@ export class CloudBackupState {
         await this.prefs.flush();
         this.status = 'synced';
         this.lastError = '';
-        return true;
+        return 'synced';
       }
 
       // FileSync.start 已接受任务但受系统策略延后上传：如实显示待系统同步。
       await this.prefs.flush();
       this.status = 'pending';
       this.lastError = '';
-      return true;
+      return 'pending';
     } catch (error) {
       const message = (error as Error).message;
-      if (message !== 'backup_canceled') {
-        const code = (error as BusinessError).code ?? 0;
-        hilog.warn(DOMAIN, TAG, 'cloud backup sync failed %{public}d', code);
-        this.lastError = code !== 0 ? mapStartExceptionCode(code) : 'io';
-        this.status = this.archiveExists ? 'pending' : 'disabled';
+      if (message === 'backup_canceled') {
+        return 'canceled';
       }
-      return false;
+      const code = (error as BusinessError).code ?? 0;
+      hilog.warn(DOMAIN, TAG, 'cloud backup sync failed %{public}d', code);
+      this.lastError = code !== 0 ? mapStartExceptionCode(code) : 'io';
+      this.status = this.archiveExists && this.localEnabled ? 'pending' : 'disabled';
+      return 'failed';
     } finally {
       this.busy = false;
     }
@@ -236,12 +480,18 @@ export class CloudBackupState {
     const path = `${dir}/${CLOUD_ARCHIVE_NAME}`;
     await this.inspectArchive(path);
     if (!this.archiveExists) {
-      // 刚在新设备启用同步时，尝试拉取一次元数据目录。
-      await this.runFileSync();
+      // 刚在新设备或重装后启用同步时，尝试拉取一次元数据目录，并透传真实同步错误而非吞成空备份。
+      const result = await this.runFileSync(PULL_NO_ACTIVITY_SETTLE_MS);
       await this.inspectArchive(path);
-    }
-    if (!this.archiveExists) {
-      throw new Error('backup_cloud_empty');
+      if (!this.archiveExists) {
+        if (result.errorKey !== '') {
+          this.cloudMetadataChecked = false;
+          this.lastError = result.errorKey;
+          throw new Error(`${CLOUD_SYNC_ERROR_PREFIX}${result.errorKey}`);
+        }
+        this.cloudMetadataChecked = true;
+        throw new Error('backup_cloud_empty');
+      }
     }
     if (this.archiveCloudOnly) {
       await this.downloadCloudFile(path);
@@ -326,14 +576,14 @@ export class CloudBackupState {
       } else {
         this.archiveUploaded = this.archiveInCloud;
       }
-      hilog.info(DOMAIN, TAG, 'inspect archive loc=%{public}d state=%{public}d uploaded=%{public}d',
-        loc, fileState, this.archiveUploaded ? 1 : 0);
+      hilog.info(DOMAIN, TAG, 'inspect archive size=%{public}d loc=%{public}d state=%{public}d uploaded=%{public}d',
+        info.size, loc, fileState, this.archiveUploaded ? 1 : 0);
     } catch (_error) {
       this.clearArchiveState();
     }
   }
 
-  private async runFileSync(): Promise<CloudSyncRunResult> {
+  private async runFileSync(idleSettleMs: number = NO_ACTIVITY_SETTLE_MS): Promise<CloudSyncRunResult> {
     if (!canIUse('SystemCapability.FileManagement.DistributedFileService.CloudSync.Core')) {
       return { completed: false, errorKey: 'io' };
     }
@@ -366,8 +616,8 @@ export class CloudBackupState {
         try {
           sync.off('progress', onProgress);
         } catch (_error) {}
-        hilog.info(DOMAIN, TAG, 'FileSync finished completed=%{public}d active=%{public}d',
-          result.completed ? 1 : 0, sawActive ? 1 : 0);
+        hilog.info(DOMAIN, TAG, 'FileSync finished completed=%{public}d active=%{public}d err=%{public}s',
+          result.completed ? 1 : 0, sawActive ? 1 : 0, result.errorKey);
         resolve(result);
       };
       const armIdleSettle = (): void => {
@@ -376,7 +626,7 @@ export class CloudBackupState {
         }
         settleTimerId = setTimeout((): void => {
           finish({ completed: false, errorKey: '' });
-        }, NO_ACTIVITY_SETTLE_MS);
+        }, idleSettleMs);
       };
       const deliver = (result: CloudSyncRunResult): void => {
         if (startResolved) {
@@ -389,6 +639,8 @@ export class CloudBackupState {
         if (settled) {
           return;
         }
+        hilog.info(DOMAIN, TAG, 'FileSync progress state=%{public}d err=%{public}d started=%{public}d',
+          progress.state, progress.error, startInvoked ? 1 : 0);
         if (progress.state === cloudSync.SyncState.UPLOADING ||
           progress.state === cloudSync.SyncState.DOWNLOADING) {
           sawActive = true;
