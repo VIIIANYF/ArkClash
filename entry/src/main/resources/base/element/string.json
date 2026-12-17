@@ -5641,6 +5641,30 @@
       "value": "Connect on launch"
     },
     {
+      "name": "run_proxy_alert",
+      "value": "Proxy alerts"
+    },
+    {
+      "name": "run_proxy_alert_hint",
+      "value": "Notify me when the proxy on Home fails a health check"
+    },
+    {
+      "name": "run_proxy_alert_permission",
+      "value": "Allow notifications to turn on proxy alerts"
+    },
+    {
+      "name": "run_settings_load_failed",
+      "value": "Couldn’t load run settings"
+    },
+    {
+      "name": "proxy_alert_title",
+      "value": "Current proxy may be unavailable"
+    },
+    {
+      "name": "proxy_alert_text",
+      "value": "The health check failed. Tap to view proxies."
+    },
+    {
       "name": "run_keep_alive",
       "value": "Background keep-alive"
     },
@@ -5778,7 +5802,7 @@
     },
     {
       "name": "run_permission_notification_hint",
-      "value": "Required for progress notification"
+      "value": "For proxy alerts and progress notifications"
     },
     {
       "name": "run_permission_location",

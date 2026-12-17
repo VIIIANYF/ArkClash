@@ -58,6 +58,7 @@ type GeneralSettings struct {
 	CloseConnections *bool                  `json:"closeConnections,omitempty"`
 	LogLevel         string                 `json:"logLevel"`
 	CaptureLogs      bool                   `json:"captureLogs"`
+	NotifyProxyDown  bool                   `json:"notifyProxyDown,omitempty"`
 	// 日志页与导出是否额外抹掉链接、IP 等；缺省为 false，只遮凭据（ADR-0047）。
 	RedactLogs    bool                  `json:"redactLogs,omitempty"`
 	CoreOverrides *GeneralCoreOverrides `json:"coreOverrides,omitempty"`

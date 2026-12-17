@@ -143,6 +143,8 @@ type Engine struct {
 	usage           *usage.Recorder
 	geo             atomic.Pointer[geo.Manager]
 	routes          atomic.Pointer[runtimeRouteWatch]
+	proxyHealth     *proxyHealthWatch
+	proxyHealthSeq  uint64
 	ruleSetMutation chan struct{}
 	delaySlots      chan struct{}
 	muninBusy       atomic.Bool

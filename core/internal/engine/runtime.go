@@ -157,6 +157,7 @@ func (e *Engine) publishRuntimeLocked() {
 		MuninTest:       e.current.MuninTest,
 	}
 	e.view.Store(view)
+	e.syncProxyHealthLocked(&next)
 	ctrl.Emit(struct {
 		Type   string          `json:"type"`
 		Status *StatusResponse `json:"status"`

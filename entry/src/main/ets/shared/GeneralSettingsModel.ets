@@ -45,6 +45,7 @@ export interface GeneralSettings {
   closeConnections?: boolean;
   logLevel: string;
   captureLogs: boolean;
+  notifyProxyDown?: boolean;
   redactLogs?: boolean; // 日志页与导出额外抹掉链接、IP；缺省 = 不抹，只遮凭据（ADR-0047）
   coreOverrides?: GeneralCoreOverrides;
 }
@@ -129,6 +130,7 @@ export function checkedGeneralSettings(input: GeneralSettings): GeneralSettings 
     !GENERAL_TIMEOUTS.includes(input.delayTimeout) || typeof input.captureLogs !== 'boolean' ||
     (input.appendSystemDns !== undefined && typeof input.appendSystemDns !== 'boolean') ||
     (input.redactLogs !== undefined && typeof input.redactLogs !== 'boolean') ||
+    (input.notifyProxyDown !== undefined && typeof input.notifyProxyDown !== 'boolean') ||
     (input.controllerFromProfile !== undefined && typeof input.controllerFromProfile !== 'boolean') ||
     (input.closeConnections !== undefined && typeof input.closeConnections !== 'boolean')) {
     throw new Error(invalid);

@@ -5621,6 +5621,30 @@
       "value": "打开应用时连接"
     },
     {
+      "name": "run_proxy_alert",
+      "value": "节点异常提醒"
+    },
+    {
+      "name": "run_proxy_alert_hint",
+      "value": "首页节点未通过健康检查时通知"
+    },
+    {
+      "name": "run_proxy_alert_permission",
+      "value": "请先允许通知，再开启节点异常提醒"
+    },
+    {
+      "name": "run_settings_load_failed",
+      "value": "无法读取运行设置"
+    },
+    {
+      "name": "proxy_alert_title",
+      "value": "当前节点可能不可用"
+    },
+    {
+      "name": "proxy_alert_text",
+      "value": "节点未通过健康检查，轻触查看代理。"
+    },
+    {
       "name": "run_keep_alive",
       "value": "后台保活"
     },
@@ -5758,7 +5782,7 @@
     },
     {
       "name": "run_permission_notification_hint",
-      "value": "用于显示通知栏进度"
+      "value": "用于节点异常提醒和通知栏进度"
     },
     {
       "name": "run_permission_location",

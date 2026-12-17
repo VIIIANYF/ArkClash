@@ -28,6 +28,7 @@ import { ProfileStore } from '../features/profiles/Profiles';
 import { ProfilesPage } from '../features/profiles/ProfilesPage';
 import { ProfileImportSheet } from '../features/profiles/ProfileImportSheet';
 import { ProfileInstallInbox } from './ProfileInstallInbox';
+import { ProxyAlertLink, proxyAlertLink } from './ProxyAlertLink';
 import { ProxiesPage } from '../features/proxies/ProxiesPage';
 import { AboutPage } from '../features/tools/AboutPage';
 import { ContributorsPage } from '../features/tools/ContributorsPage';
@@ -355,6 +356,7 @@ struct Index {
   @Local private shell: MainTabShell = new MainTabShell();
   @Local stack: NavPathStack = new NavPathStack();
   @Local profiles: ProfileStore = new ProfileStore();
+  @Local private proxyAlert: ProxyAlertLink = proxyAlertLink;
   @Local private installInbox: ProfileInstallInbox = AppStorageV2.connect(ProfileInstallInbox,
     () => new ProfileInstallInbox())!;
   @Local private installSource: string = '';
@@ -428,6 +430,14 @@ struct Index {
   @Monitor('appStyle.configEpoch')
   refreshPipColors(): void {
     this.pipHost?.refreshColors();
+  }
+
+  // 不主动清空导航栈，以免通知打断正在编辑的配置。
+  @Monitor('proxyAlert.pending', 'shell.foreground', 'shell.mainVisible')
+  openProxyAlert(): void {
+    if (!this.proxyAlert.pending || !this.shell.foreground || !this.shell.mainVisible) { return; }
+    this.proxyAlert.pending = false;
+    this.tabs.changeIndex(Tab.Proxies);
   }
 
   @Monitor('installInbox.pending', 'shell.foreground', 'profiles.loaded', 'profiles.loadError')
@@ -522,6 +532,7 @@ struct Index {
       backgroundKeep.stopPipWindow().catch((): void => {});
     }
     this.shell.foreground = true;
+    this.openProxyAlert();
     appUpdateState.setForeground(this.context, true);
     this.scheduleNextPreload(INITIAL_PRELOAD_DELAY_MS);
   }

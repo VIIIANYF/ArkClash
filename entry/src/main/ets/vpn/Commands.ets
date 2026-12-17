@@ -37,6 +37,7 @@ async function routeCommand(scheduler: UpdateScheduler, env: UpdateEnv,
     case 'vpn/connect':
     case 'vpn/disconnect':
     case 'vpn/stalled':
+    case 'vpn/proxy-health':
       return vpnHandler(name.substring('vpn/'.length), body);
     case 'usage/connection-app':
       return connectionApps.resolve(parsed as ConnectionAppRequest);

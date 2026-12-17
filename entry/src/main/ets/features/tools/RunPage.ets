@@ -5,6 +5,7 @@ import {
   BackgroundKeepMode
 } from '../../client/BackgroundKeep';
 import { Connection, connection } from '../../client/Connection';
+import { cloneGeneralSettings, GeneralSettingsState, generalSettingsState } from '../../client/GeneralSettings';
 import { TrustedWifiState, trustedWifiState, normalizeWifiSsid } from '../../client/TrustedWifi';
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
 import { CapsuleSeg, CapsuleSegOption } from '../../components/CapsuleSeg';
@@ -47,6 +48,8 @@ export struct RunPage {
   @Local private appStyle: AppearanceState = appAppearance;
   @Local private insets: WindowInsets = windowInsets();
   @Local private conn: Connection = connection;
+  @Local private general: GeneralSettingsState = generalSettingsState;
+  @Local private pendingProxyAlert: boolean | undefined = undefined;
   @Local private keep: BackgroundKeep = backgroundKeep;
   @Local private trustedWifi: TrustedWifiState = trustedWifiState;
   @Local private autoConnectSaving: boolean = false;
@@ -82,6 +85,29 @@ export struct RunPage {
       this.toast($r('app.string.network_save_failed'));
     } finally {
       this.autoConnectSaving = false;
+    }
+  }
+
+  private async changeProxyAlert(isOn: boolean): Promise<void> {
+    if (this.pendingProxyAlert !== undefined || this.requestingNotification ||
+      isOn === (this.general.saved.notifyProxyDown === true)) {
+      return;
+    }
+    const context = this.context();
+    this.pendingProxyAlert = isOn;
+    try {
+      if (isOn && !await this.keep.requestNotificationPermission(context)) {
+        this.toast($r('app.string.run_proxy_alert_permission'));
+        return;
+      }
+      const draft = cloneGeneralSettings(this.general.saved);
+      draft.notifyProxyDown = isOn;
+      await this.general.save(context, draft);
+    } catch (_error) {
+      this.toast($r('app.string.network_save_failed'));
+      await this.general.load(context).catch((): void => {});
+    } finally {
+      this.pendingProxyAlert = undefined;
     }
   }
 
@@ -688,6 +714,14 @@ export struct RunPage {
     })
     this.Rule()
     RunToggleRow({
+      label: $r('app.string.run_proxy_alert'),
+      detail: $r('app.string.run_proxy_alert_hint'),
+      checked: this.pendingProxyAlert ?? (this.general.saved.notifyProxyDown === true),
+      available: this.general.loaded && this.pendingProxyAlert === undefined && !this.requestingNotification,
+      onToggle: (isOn: boolean): void => { this.changeProxyAlert(isOn); }
+    })
+    this.Rule()
+    RunToggleRow({
       label: $r('app.string.run_keep_alive'),
       checked: this.keep.enabled,
       available: !this.keepSaving,
@@ -841,7 +875,7 @@ export struct RunPage {
     .padding(0)
     .borderRadius(0)
     .backgroundColor(Color.Transparent)
-    .enabled(!this.keep.notificationAllowed && !this.requestingNotification)
+    .enabled(!this.keep.notificationAllowed && !this.requestingNotification && this.pendingProxyAlert === undefined)
     .onClick((): void => { this.authorizeNotification(); })
 
     if (this.keep.mode === 'location' && this.keep.locationSupported) {
@@ -1013,6 +1047,9 @@ export struct RunPage {
       pageShown: (): void => {
         this.active = true;
         this.keep.foreground();
+        if (this.pendingProxyAlert === undefined) {
+          this.general.load(this.context()).catch((): void => { this.toast($r('app.string.run_settings_load_failed')); });
+        }
         this.trustedWifi.refreshCurrent().catch((): void => {});
       },
       pageHidden: (): void => { this.active = false; }
@@ -1058,17 +1095,28 @@ export struct RunPage {
 struct RunToggleRow {
   @Local private appStyle: AppearanceState = appAppearance;
   @Param @Require label: Resource;
+  @Param detail: Resource | undefined = undefined;
   @Param checked: boolean = false;
   @Param available: boolean = true;
   @Event onToggle: (isOn: boolean) => void = (): void => {};
 
   build() {
     Row({ space: 12 }) {
-      Text(this.label)
-        .fontFamily(this.appStyle.fontFamily)
-        .fontSize(16)
-        .fontColor(this.available ? $r('sys.color.font_primary') : $r('sys.color.font_secondary'))
-        .layoutWeight(1)
+      Column({ space: 3 }) {
+        Text(this.label)
+          .fontFamily(this.appStyle.fontFamily)
+          .fontSize(16)
+          .fontColor(this.available ? $r('sys.color.font_primary') : $r('sys.color.font_secondary'))
+        if (this.detail !== undefined) {
+          Text(this.detail)
+            .fontFamily(this.appStyle.fontFamily)
+            .fontSize(12)
+            .fontColor($r('sys.color.font_secondary'))
+        }
+      }
+      .alignItems(HorizontalAlign.Start)
+      .layoutWeight(1)
+      .padding({ top: 12, bottom: 12 })
       Toggle({ type: ToggleType.Switch, isOn: this.checked })
         .accessibilityText(uiResourceText(this.getUIContext(), this.label))
         .selectedColor(this.appStyle.palette.brand)

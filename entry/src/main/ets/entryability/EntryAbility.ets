@@ -4,6 +4,7 @@ import { AppStorageV2, window } from '@kit.ArkUI';
 import { AppearanceLifecycle } from '../pages/AppearanceLifecycle';
 import { AppFaultLifecycle, startAppEventLog } from '../pages/AppEventLog';
 import { ProfileInstallInbox } from '../pages/ProfileInstallInbox';
+import { proxyAlertLink } from '../pages/ProxyAlertLink';
 import { observeWindowInsets } from '../pages/WindowInsets';
 
 const DOMAIN = 0x0A11;
@@ -19,12 +20,13 @@ export default class EntryAbility extends UIAbility {
     hilog.info(DOMAIN, TAG, 'onCreate');
     this.crashReporting = startAppEventLog(this.context, launchParam);
     this.appearance.load(this.context);
-    this.acceptInstall(want);
+    this.acceptWant(want);
   }
 
-  onNewWant(want: Want): void { this.acceptInstall(want); }
+  onNewWant(want: Want): void { this.acceptWant(want); }
 
-  private acceptInstall(want: Want): void {
+  private acceptWant(want: Want): void {
+    proxyAlertLink.accept(want.action);
     if (want.action !== 'ohos.want.action.viewData' || want.uri === undefined) { return; }
     AppStorageV2.connect(ProfileInstallInbox, () => new ProfileInstallInbox())?.offer(want.uri);
   }

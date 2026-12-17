@@ -2,7 +2,7 @@ import { common } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { Connection, connection } from '../../client/Connection';
 import { ControllerSocket, ControllerSocketState } from '../../client/ControllerSocket';
-import { GeneralSettingsState, generalSettingsState } from '../../client/GeneralSettings';
+import { cloneGeneralSettings, GeneralSettingsState, generalSettingsState } from '../../client/GeneralSettings';
 import {
   clearDiagnosticLogs, diagnosticHeader, DiagnosticState, exportDiagnostics, fetchDiagnosticLogSnapshot, LogFrame,
   LogRecord, logStream, LOG_LIMIT, redactLogRecord
@@ -28,7 +28,7 @@ import {
   AppEvent, clearEventLog, CoreCrashReport, EVENT_READ_LIMIT, flushEventLog, readCoreCrashes, readEventLog,
   redactAppEvent, redactDiagnosticLines, sanitizeDiagnosticText
 } from '../../shared/EventLog';
-import { GeneralSettings, GENERAL_LEVELS } from '../../shared/GeneralSettings';
+import { GENERAL_LEVELS } from '../../shared/GeneralSettings';
 import { LatestPill } from './LatestPill';
 import { appEventRecords } from './LogEvents';
 import { LogHistory, LogListRow } from './LogHistory';
@@ -55,26 +55,6 @@ interface CachedLogsState {
 let cachedLogsState: CachedLogsState | undefined = undefined;
 // 本进程内记住用户上次手动选的视图；没选过时按内核是否就绪决定。
 let chosenLogView: LogView | undefined = undefined;
-
-function cloneGeneralSettings(saved: GeneralSettings): GeneralSettings {
-  return {
-    revision: saved.revision,
-    ports: saved.ports,
-    authentication: saved.authentication,
-    controllerSecret: saved.controllerSecret,
-    controllerFromProfile: saved.controllerFromProfile,
-    userAgent: saved.userAgent,
-    userAgents: saved.userAgents,
-    appendSystemDns: saved.appendSystemDns,
-    hosts: saved.hosts,
-    delayTimeout: saved.delayTimeout,
-    closeConnections: saved.closeConnections,
-    logLevel: saved.logLevel,
-    captureLogs: saved.captureLogs,
-    redactLogs: saved.redactLogs,
-    coreOverrides: saved.coreOverrides
-  };
-}
 
 @ComponentV2
 export struct LogsPage {
