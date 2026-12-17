@@ -52,6 +52,13 @@ export class ToolDetailStack extends NavPathStack {
   guard?: () => boolean;
 }
 
+// 分栏根详情页首帧 build() 早于 onReady()，提前登记待打开的根页以在首帧即隐藏返回键，避免闪出后再消失。
+let pendingToolRootRoute: string = '';
+
+export function markPendingToolRoot(route: string): void {
+  pendingToolRootRoute = route;
+}
+
 @ComponentV2
 export struct DestinationToolbar {
   @Param leadingPadding: number = PAGE_GUTTER + HEADER_ACTION_SIZE;
@@ -138,6 +145,17 @@ export struct ScrollDestination {
 
   aboutToAppear(): void {
     this.search.depth++;
+    const nav = this.queryNavigationInfo();
+    if (nav !== undefined && nav.pathStack instanceof ToolDetailStack) {
+      this.tools = nav.pathStack;
+      this.inTools = true;
+      this.isRootInTools = nav.pathStack.size() <= 1;
+    } else if (pendingToolRootRoute !== '') {
+      // queryNavigationInfo 在首帧挂载前可能尚未就绪，先按待切换的分栏根页隐藏返回键；onReady 会覆写为真实栈状态。
+      this.inTools = true;
+      this.isRootInTools = true;
+    }
+    pendingToolRootRoute = '';
   }
 
   private releaseGuard(): void {
@@ -198,6 +216,10 @@ export struct ScrollDestination {
         this.tools = ctx.pathStack;
         this.inTools = true;
         this.isRootInTools = ctx.pathStack.size() <= 1;
+      } else {
+        this.tools = undefined;
+        this.inTools = false;
+        this.isRootInTools = false;
       }
     })
     .onShown((reason: VisibilityChangeReason): void => {

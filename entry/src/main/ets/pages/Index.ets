@@ -52,7 +52,7 @@ import { RequestFeed } from '../features/tools/RecordLogic';
 import { DnsPage } from '../features/tools/DnsPage';
 import { DnsOverridesPage } from '../features/tools/DnsOverridesPage';
 import { ProfileExtensionPage } from '../features/profiles/ProfileExtensionPage';
-import { ToolDetailStack } from '../components/ScrollDestination';
+import { markPendingToolRoot, ToolDetailStack } from '../components/ScrollDestination';
 import { image } from '@kit.ImageKit';
 import { ScriptEditorPage } from '../features/profiles/ScriptEditorPage';
 import { LocalProxiesPage } from '../features/profiles/LocalProxiesPage';
@@ -726,6 +726,7 @@ struct Index {
       this.toolStack.pop(false);
     } else if (this.shell.toolsActive && this.insets.wide && this.toolStack.size() === 0) {
       this.defaultTool = true;
+      markPendingToolRoot(ToolRoute.Connections);
       this.toolStack.pushPath({ name: ToolRoute.Connections }, false);
     }
   }
@@ -810,12 +811,14 @@ struct Index {
       // 分栏下 setPathStack 原地替换栈顶（1 -> 1）会在 libace_compatible.z.so 触发空指针 SIGSEGV，改用标准栈操作。
       const size = this.toolStack.size();
       if (size === 0) {
+        markPendingToolRoot(route);
         this.toolStack.pushPath({ name: route }, false);
       } else {
         if (size > 1) {
           this.toolStack.popToIndex(0, false);
         }
         if (this.toolStack.getAllPathName()[0] !== route) {
+          markPendingToolRoot(route);
           this.toolStack.replacePath({ name: route }, false);
         }
       }
