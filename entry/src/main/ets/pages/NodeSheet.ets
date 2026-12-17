@@ -21,8 +21,6 @@ import { ProxyGroupView, ProxyNodeView } from '../features/proxies/ProxyView';
 import { generalTestUrl } from '../shared/GeneralSettings';
 import { ProfileSummary } from '../shared/profiles/Summary';
 
-// 选中的勾先出现，稍停再收起抽屉。
-const CLOSE_DELAY_MS = 280;
 // 打开或切换代理组时滚到选中的节点，上方留两行做上下文。
 const ROWS_ABOVE_SELECTED = 2;
 // 延迟分档与代理页、代理组卡保持一致：150ms 以内绿、300ms 以内黄、其余及超时/失败红。
@@ -47,15 +45,12 @@ export struct NodeSheet {
   @Param profileReady: boolean = false;
   @Param summary: ProfileSummary | undefined = undefined;
   @Param initialGroup: string = '';
-  @Event onClose: () => void = (): void => {};
   @Local private browser: ProxyBrowser = new ProxyBrowser();
   @Local private conn: Connection = connection;
   @Local private general: GeneralSettingsState = generalSettingsState;
   @Local private current: string = '';
   @Local private selection: NodeGroupSelection = new NodeGroupSelection();
   @Local private reduceMotion: boolean = true;
-  private picking: string = '';
-  private closeTimer: number = -1;
   private context: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
 
   aboutToAppear(): void {
@@ -69,10 +64,6 @@ export struct NodeSheet {
   }
 
   aboutToDisappear(): void {
-    if (this.closeTimer !== -1) {
-      clearTimeout(this.closeTimer);
-      this.closeTimer = -1;
-    }
     this.browser.suspend();
   }
 
@@ -95,31 +86,13 @@ export struct NodeSheet {
     }
   }
 
-  // 切换成功（待定标记消失且节点已选中或固定）后收起抽屉；失败时留在抽屉里并给提示。
   @Monitor('browser.groups')
-  settlePick(): void {
+  syncGroupSelection(): void {
     this.selection.name = this.group()?.name ?? this.current;
-    const node = this.group()?.nodes.find((candidate: ProxyNodeView): boolean => candidate.id === this.picking);
-    if (node === undefined || node.pending) {
-      return;
-    }
-    this.picking = '';
-    if (node.selected || node.pinned) {
-      this.closeSoon();
-    }
   }
 
   private toast(message: ResourceStr): void {
     this.getUIContext().getPromptAction().showToast({ message: message });
-  }
-
-  private closeSoon(): void {
-    if (this.closeTimer === -1) {
-      this.closeTimer = setTimeout((): void => {
-        this.closeTimer = -1;
-        this.onClose();
-      }, CLOSE_DELAY_MS);
-    }
   }
 
   private group(): ProxyGroupView | undefined {
@@ -136,11 +109,6 @@ export struct NodeSheet {
       this.toast(proxyNoticeLabel(node.addressable ? 'unsupported' : 'notAddressable'));
       return;
     }
-    if (node.selected && group.type === 'Selector') {
-      this.closeSoon();
-      return;
-    }
-    this.picking = node.id;
     this.browser.choose(group.name, node.id);
   }
 
