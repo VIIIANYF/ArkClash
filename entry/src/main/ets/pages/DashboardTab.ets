@@ -99,8 +99,7 @@ export struct DashboardTab {
   @Builder
   Nodes() {
     NodeSheet({ visible: this.visible && this.nodeShown, profileId: this.activeProfile?.id ?? '',
-      profileReady: this.store.ready, summary: this.store.summary, initialGroup: this.nodeGroup,
-      onClose: (): void => { this.nodeShown = false; } })
+      profileReady: this.store.ready, summary: this.store.summary, initialGroup: this.nodeGroup })
   }
 
   @Computed
