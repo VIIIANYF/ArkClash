@@ -592,7 +592,8 @@ export struct ProxyGroupList {
     .contentEndOffset((this.appStyle.floating ? FLOATING_BAR_INSET : 16))
     .cachedCount(3)
     .sticky(StickyStyle.Header)
-    .scrollBar(BarState.Auto)
+    // 双列分栏时隐藏左列右侧滚动条，避免在两列中缝处出现一条竖线。
+    .scrollBar(this.browser.split && this.lane === this.browser.primary ? BarState.Off : BarState.Auto)
     .edgeEffect(EdgeEffect.Spring)
     .onAppear((): void => {
       this.listBound = true;
