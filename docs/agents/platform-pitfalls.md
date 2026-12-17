@@ -73,6 +73,7 @@ ARM64 的运行问题已在真机（Pura 70 Ultra，API 26）上验证；x86_64 
 - `scripts/core/patches/mihomo/dial-failure.patch` 给首页连接统计补拨号失败通知：`tunnel` 的 TCP、UDP 业务拨号重试用尽后调用 `statistic.NotifyDialFailure`，断开或热切换取消的拨号不计。升级 mihomo 后确认这两处仍是业务拨号的唯一失败出口，并跑 `TestForwardingReportsExhaustedDialAsFailure` 和 `TestForwardingDetachCancelsAndJoinsPreTrackerDial`。它依赖 `observation.patch` 和 `forward-lifecycle.patch`，在 `series` 里排在两者之后。
 - `scripts/core/patches/mihomo/rule-test-and-usage.patch` 新增 `tunnel/arkclash_match.go` 暴露干跑规则匹配（`tunnel.ArkClashMatch`，按当前运行规则与模式展开出口链，不建立真实外连），并在 `tunnel/statistic/observation.go` 增加独立于诊断观察者的 `SetUsageCloseObserver` 与 `CountsInManagerTotal`（跳过 `pushToManager=false` 的内部代理/DNS 传输追踪器，避免按出口统计重复计入直连流量）。升级 mihomo 后确认 `resolveMetadataContext`、`getRules`、`notifyTrackerClose` 与 `pushToManager` 字段未变并跑 `CORE_RACE=1 make test TESTS=core`。
 - `scripts/core/patches/mihomo/usage-open-observer.patch` 在追踪器加入 `Manager` 前通知用量记录器。升级 mihomo 后复查 `notifyTrackerOpen` 的执行顺序，以及两种 TUN 栈的 `RawSrcAddr`、`RawDstAddr` 是否保留入站原始地址，再用真机验证 TCP 和 UDP 的应用归因。
+- `scripts/core/patches/mihomo/health-result.patch` 只在 provider 健康检查结束后上报结果。升级时复查 `HealthCheck.execute`、各组测试地址与 URLTest 选路缓存的有效期。手动测速、已取消的检查和自动切走的旧节点都不应触发提醒。见 [ADR-0060](../adr/0060-proxy-health-alerts.md)。
 
 ## 7. 系统与 Go 不能共同关闭同一个 TUN fd
 
