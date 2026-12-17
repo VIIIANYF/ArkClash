@@ -259,7 +259,7 @@ export struct ContributorReplay {
       if (entry.person.key === this.focusKey) {
         focus = entry.index;
       }
-      this.personDoneAt[i] = entry.arriveAt + 800;
+      this.personDoneAt[i] = entry.arriveAt;
       sumCommits += entry.person.codeCount;
       sumIssues += entry.person.issueCount;
       this.cumCommits[i] = sumCommits;
@@ -689,7 +689,7 @@ export struct ContributorReplay {
       return;
     }
     for (const entry of model.people) {
-      const at = entry.arriveAt + 800;
+      const at = entry.arriveAt;
       if ((from < at) !== (to < at)) {
         this.lastScrubTickAt = now;
         this.sound.scrubTick(entry.index, this.panOf(entry));
