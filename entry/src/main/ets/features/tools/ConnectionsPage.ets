@@ -13,7 +13,8 @@ import { HeaderSearch } from '../../components/HeaderSearch';
 import { ScrollDestination } from '../../components/ScrollDestination';
 import { EmptyState } from '../../components/EmptyState';
 import { EmptyKind } from '../../components/IllustratedEmpty';
-import { HEADER_GAP, PAGE_GUTTER } from '../../components/Theme';
+import { SymbolIcon } from '../../components/SymbolIcon';
+import { HEADER_ACTION, HEADER_GAP, PAGE_GUTTER } from '../../components/Theme';
 import { ConnectionRecordDetails } from './RecordDetails';
 import { RecordFilterChips } from './RecordFilters';
 import {
@@ -30,8 +31,10 @@ export struct ConnectionsPage {
   @Param foreground: boolean = true;
   @Param initialFeed: RequestFeed = 'live';
   @Param initialQuery: string = '';
+  @Param inSheet: boolean = false;
   @Event onAddRule: (target: string) => void = () => {};
   @Event onRuleTest: (target: string) => void = () => {};
+  @Event onClose: () => void = () => {};
   @Local store: ConnectionRecordsStore = connectionRecords;
   @Local conn: Connection = connection;
   @Local shown: boolean = false;
@@ -61,6 +64,10 @@ export struct ConnectionsPage {
   aboutToAppear(): void {
     this.reduceMotion = accessibility.isAnimationReduceEnabledSync();
     accessibility.onAnimationReduceStateChange(this.reduceMotionChanged);
+    if (this.inSheet) {
+      this.shown = true;
+      this.syncLifecycle();
+    }
   }
 
   aboutToDisappear(): void {
@@ -480,7 +487,7 @@ export struct ConnectionsPage {
     }
     .height('100%')
     .alignItems(VerticalAlign.Center)
-    .padding({ right: PAGE_GUTTER })
+    .padding({ right: this.inSheet ? 0 : PAGE_GUTTER })
   }
 
   @Builder
@@ -575,16 +582,10 @@ export struct ConnectionsPage {
       this.store.error !== '' || this.store.streamState === 'failed' || this.store.streamState === 'retrying');
   }
 
-  build() {
-    ScrollDestination({
-      heading: (): void => this.SearchHeading(),
-      handleBack: (): boolean => this.closeSearchOnBack(),
-      actions: (): void => this.HeaderMenus(),
-      pageShown: (_reason: VisibilityChangeReason): void => { this.shown = true; this.syncLifecycle(); },
-      pageHidden: (_reason: VisibilityChangeReason): void => { this.shown = false; this.syncLifecycle(); }
-    }) {
-      ScrollControls({ controls: (): void => this.FilterControls() }) {
-        Stack() {
+  @Builder
+  Body() {
+    ScrollControls({ controls: (): void => this.FilterControls(), extendTop: !this.inSheet }) {
+      Stack() {
           ConnectionRecordList({
             store: this.store,
             active: this.shown && this.foreground,
@@ -653,6 +654,50 @@ export struct ConnectionsPage {
           onWillAppear: (): void => { this.actionOpen = true; },
           onDisappear: (): void => { this.actionOpen = false; this.actionRecord = undefined; }
         }))
+    }
+  }
+
+  build() {
+    if (this.inSheet) {
+      Column() {
+        Row({ space: HEADER_GAP }) {
+          Column() { this.SearchHeading() }
+            .layoutWeight(1)
+            .height(40)
+            .justifyContent(FlexAlign.Center)
+          if (!this.searchShown && this.store.query === '') {
+            this.HeaderMenus()
+          }
+          Button({ type: ButtonType.Circle }) {
+            SymbolIcon({ symbol: $r('sys.symbol.xmark'), iconSize: 20, iconColor: $r('sys.color.icon_primary') })
+          }
+          .attributeModifier(HEADER_ACTION)
+          .systemMaterial(this.appStyle.headerMaterial())
+          .accessibilityText($r('app.string.action_close'))
+          .onClick((): void => { this.onClose(); })
+        }
+        .width('100%')
+        .height(60)
+        .padding({ left: PAGE_GUTTER, right: PAGE_GUTTER, top: 12, bottom: 4 })
+        .alignItems(VerticalAlign.Center)
+        Column() {
+          this.Body()
+        }
+        .width('100%')
+        .layoutWeight(1)
+        .clip(true)
+      }
+      .width('100%')
+      .height('100%')
+    } else {
+      ScrollDestination({
+        heading: (): void => this.SearchHeading(),
+        handleBack: (): boolean => this.closeSearchOnBack(),
+        actions: (): void => this.HeaderMenus(),
+        pageShown: (_reason: VisibilityChangeReason): void => { this.shown = true; this.syncLifecycle(); },
+        pageHidden: (_reason: VisibilityChangeReason): void => { this.shown = false; this.syncLifecycle(); }
+      }) {
+        this.Body()
       }
     }
   }

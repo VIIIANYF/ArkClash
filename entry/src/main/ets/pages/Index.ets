@@ -452,6 +452,7 @@ struct Index {
   private preloadTimer: number = -1;
   private pipHost?: PipKeepHost;
   @Local private density: number = this.getUIContext().vp2px(1);
+  @Local private connectionsSheetShown: boolean = false;
 
   // 只改变窗口密度时物理宽高不变，windowSizeChange 和 onSizeChange 都可能不触发。
   private readonly onDensityUpdate = (): void => {
@@ -823,6 +824,11 @@ struct Index {
 
   private openHomeDiagnostic(target: DiagnosticFeedTarget, fromCard: boolean): void {
     if (this.rowTransition.active) { return; }
+    // 仪表盘顶栏波形按钮改为半屏/全屏抽屉，与节点切换等首页卡片交互统一。
+    if (!fromCard && target === 'live') {
+      this.connectionsSheetShown = true;
+      return;
+    }
     if (fromCard && !this.shell.reduceMotion && this.stack.size() === 0) {
       const rowId = connectionTileId(target);
       const rect = measureRowRect(this.getUIContext(), rowId, TRANSITION_HOST_ID, CONNECTION_TILE_CORNERS);
@@ -1324,6 +1330,13 @@ struct Index {
           ghost: (): void => this.TransitionRowGhost()
         })
       }
+      Column().bindSheet($$this.connectionsSheetShown, this.ConnectionsSheet(), adaptiveSheet({
+        detents: ['76%', SheetSize.LARGE],
+        scrollSizeMode: ScrollSizeMode.CONTINUOUS,
+        systemMaterial: this.appStyle.sheetMaterial(),
+        showClose: false,
+        onDisappear: (): void => { this.connectionsSheetShown = false; }
+      }))
     }
     .width('100%')
     .height('100%')
@@ -1351,6 +1364,24 @@ struct Index {
         }
       }
     }, false))
+  }
+
+  @Builder
+  ConnectionsSheet() {
+    ConnectionsPage({
+      foreground: this.shell.foreground && this.connectionsSheetShown,
+      initialFeed: 'live',
+      inSheet: true,
+      onClose: (): void => { this.connectionsSheetShown = false; },
+      onAddRule: (target: string): void => {
+        this.connectionsSheetShown = false;
+        this.openAddRuleForTarget(this.stack, target);
+      },
+      onRuleTest: (target: string): void => {
+        this.connectionsSheetShown = false;
+        this.openRuleTestForTarget(this.stack, target);
+      }
+    })
   }
 
   @Builder
