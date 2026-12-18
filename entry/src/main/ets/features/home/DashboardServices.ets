@@ -131,7 +131,7 @@ export struct DashboardServices {
   SheetHeader() {
     Row({ space: HEADER_GAP }) {
       Column({ space: 1 }) {
-        Text(this.managing ? $r('app.string.dash_service_manage_title') : $r('app.string.card_services'))
+        Text($r('app.string.card_services'))
           .fontFamily(this.appStyle.fontFamily)
           .fontSize(20)
           .lineHeight(26)
@@ -149,15 +149,22 @@ export struct DashboardServices {
       }
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
-      Button({ type: ButtonType.Circle, buttonStyle: ButtonStyleMode.TEXTUAL, stateEffect: true }) {
-        if (this.state.busy) {
-          LoadingProgress().width(HEADER_ICON_SIZE).height(HEADER_ICON_SIZE).color(this.appStyle.palette.brand)
-            .hitTestBehavior(HitTestMode.None)
-        } else {
-          AppGlyph({ name: 'sync', iconSize: HEADER_ICON_SIZE, iconColor: $r('sys.color.font_primary') })
+      Button({ type: ButtonType.Circle, stateEffect: true }) {
+        Stack() {
+          if (this.state.busy) {
+            LoadingProgress().width(HEADER_ICON_SIZE).height(HEADER_ICON_SIZE).color(this.appStyle.palette.brand)
+              .hitTestBehavior(HitTestMode.None)
+          } else {
+            AppGlyph({ name: 'bolt', iconSize: HEADER_ICON_SIZE, iconColor: $r('sys.color.font_primary') })
+          }
         }
+        .width('100%')
+        .height('100%')
+        .backgroundColor($r('sys.color.comp_background_tertiary'))
       }
       .attributeModifier(HEADER_ACTION)
+      .backgroundColor(Color.Transparent)
+      .clip(true)
       .systemMaterial(this.appStyle.headerMaterial())
       .enabled(!this.managing && !this.conn.busy && !this.conn.modePending)
       .visibility(this.managing ? Visibility.Hidden : Visibility.Visible)
@@ -171,15 +178,23 @@ export struct DashboardServices {
           this.run(this.enabledIds());
         }
       })
-      Button({ type: ButtonType.Circle, buttonStyle: ButtonStyleMode.TEXTUAL, stateEffect: true }) {
-        AppGlyph({ name: this.managing ? 'check' : 'edit', iconSize: HEADER_ICON_SIZE,
-          iconColor: this.managing ? this.appStyle.palette.brand : $r('sys.color.font_primary') })
+      // 内层补底色避免 systemMaterial 重跑时闪白；不用 enabled(!hasDraft) 防止 5ms 写盘期间对号闪灰。
+      Button({ type: ButtonType.Circle, stateEffect: true }) {
+        Stack() {
+          AppGlyph({ name: this.managing ? 'check' : 'edit', iconSize: HEADER_ICON_SIZE,
+            iconColor: this.managing ? this.appStyle.palette.brand : $r('sys.color.font_primary') })
+        }
+        .width('100%')
+        .height('100%')
+        .backgroundColor($r('sys.color.comp_background_tertiary'))
       }
       .attributeModifier(HEADER_ACTION)
+      .backgroundColor(Color.Transparent)
+      .clip(true)
       .systemMaterial(this.appStyle.headerMaterial())
-      .enabled(!this.settings.hasDraft)
       .accessibilityText(this.managing ? $r('app.string.dash_done') : $r('app.string.dash_service_manage'))
       .onClick((): void => {
+        if (this.settings.saving || this.settings.hasDraft) { return; }
         const next = !this.managing;
         if (next) {
           this.syncManageRows();
@@ -188,7 +203,7 @@ export struct DashboardServices {
       })
     }
     .width('100%')
-    .padding({ left: PAGE_GUTTER, right: PAGE_GUTTER, top: 16, bottom: 8 })
+    .padding({ left: PAGE_GUTTER, right: PAGE_GUTTER, top: 20, bottom: 8 })
   }
 
   @Builder
@@ -250,13 +265,12 @@ export struct DashboardServices {
         .fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(16) })
         .contentStartOffset(16)
         .contentEndOffset(20)
-        .enabled(!this.settings.hasDraft)
       }
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)
     .height('100%')
-    .padding({ top: 8, bottom: 24 })
+    .padding({ bottom: 24 })
   }
 
   // 仅首次尚无结果时显示转圈；已有结果后再次刷新保留旧读数，新结果到位原地替换。
