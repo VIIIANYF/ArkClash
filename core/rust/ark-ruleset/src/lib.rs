@@ -9,12 +9,14 @@ use std::fmt::{self, Write};
 use std::sync::LazyLock;
 
 use mahoro_rules::cidr::IpPrefix;
-use mahoro_rules::mrs::RuleBehavior;
+use mahoro_rules::mrs::{RuleBehavior, RuleFormat};
+use mahoro_rules::provider::ProviderRules;
 use mahoro_rules::rule::parser::{parse_rule_payload, parse_rule_with_subrules};
 use mahoro_rules::trie::valid_and_split_domain;
 use regex::{Regex, bytes::Regex as BytesRegex};
 
 pub const INPUT_LIMIT: usize = 8 << 20;
+pub const PROVIDER_LIMIT: usize = 16 << 20;
 pub const OUTPUT_LIMIT: usize = 16 << 20;
 pub const LINE_LIMIT: usize = 300_000;
 const MAX_LINE_BYTES: usize = 2048;
@@ -99,25 +101,92 @@ pub fn compile(
     if format == "mrs" {
         mrs::read(data, kind, Some(&mut output))?;
     } else {
-        let text = std::str::from_utf8(data.strip_prefix(UTF8_BOM).unwrap_or(data))
-            .map_err(|_| ContentError)?;
-        if text.contains('\0') {
-            return Err(ContentError);
-        }
-        match format {
-            "yaml" => yaml::lines(text, |line| output.push(kind, line.trim()))?,
-            "text" => {
-                for line in text.split('\n').map(str::trim).filter(|s| !ignored(s)) {
-                    output.push(kind, line)?;
-                }
-            }
-            _ => return Err(ContentError),
-        }
+        visit_lines(data, format, |line| output.push(kind, line))?;
     }
     if output.count == 0 {
         return Err(ContentError);
     }
     Ok((output.text.into_bytes(), output.count))
+}
+
+/// 预下载不会经过运行中的 provider，保存前还要确认内核确实能加载出可用规则。
+pub fn validate_provider(data: &[u8], behavior: &str, format: &str) -> Result<(), ContentError> {
+    validate_replacement(data, behavior, format)?;
+    let kind = RuleBehavior::parse(behavior).map_err(|_| ContentError)?;
+    let format = RuleFormat::parse(format).map_err(|_| ContentError)?;
+    let rules = ProviderRules::parse(data, kind, format).map_err(|_| ContentError)?;
+    (rules.count() > 0).then_some(()).ok_or(ContentError)
+}
+
+/// 运行中替换必须逐行检查；完整构建由 Mahoro 在原子换文件前执行一次。
+pub fn validate_replacement(data: &[u8], behavior: &str, format: &str) -> Result<(), ContentError> {
+    if data.is_empty() || data.len() > PROVIDER_LIMIT {
+        return Err(ContentError);
+    }
+    let kind = RuleBehavior::parse(behavior).map_err(|_| ContentError)?;
+    if format == "mrs" {
+        return mrs::read(data, kind, None);
+    }
+    let mut count = 0;
+    visit_lines(data, format, |line| {
+        if count == LINE_LIMIT {
+            return Err(ContentError);
+        }
+        validate_line(kind, line, false)?;
+        count += 1;
+        Ok(())
+    })?;
+    (count > 0).then_some(()).ok_or(ContentError)
+}
+
+fn visit_lines(
+    data: &[u8],
+    format: &str,
+    mut visit: impl FnMut(&str) -> Result<(), ContentError>,
+) -> Result<(), ContentError> {
+    let text = std::str::from_utf8(data.strip_prefix(UTF8_BOM).unwrap_or(data))
+        .map_err(|_| ContentError)?;
+    if text.contains('\0') {
+        return Err(ContentError);
+    }
+    match format {
+        "yaml" => yaml::lines(text, |line| visit(line.trim())),
+        "text" => {
+            for line in text.split('\n').map(str::trim).filter(|s| !ignored(s)) {
+                visit(line)?;
+            }
+            Ok(())
+        }
+        _ => Err(ContentError),
+    }
+}
+
+fn validate_line(
+    kind: RuleBehavior,
+    line: &str,
+    portable: bool,
+) -> Result<Option<IpPrefix>, ContentError> {
+    if line.len() > MAX_LINE_BYTES || line.contains(['\0', '\r', '\n']) || ignored(line) {
+        return Err(ContentError);
+    }
+    match kind {
+        RuleBehavior::Domain => {
+            if line.contains('/') || (portable && !DOMAIN.is_match(line)) {
+                return Err(ContentError);
+            }
+            valid_and_split_domain(line).map_err(|_| ContentError)?;
+        }
+        RuleBehavior::IpCidr => return line.parse().map(Some).map_err(|_| ContentError),
+        RuleBehavior::Classical => {
+            let context = if portable {
+                RuleContext::Portable
+            } else {
+                RuleContext::Provider
+            };
+            validate_rule(line, context)?;
+        }
+    }
+    Ok(None)
 }
 
 fn ignored(line: &str) -> bool {
@@ -132,23 +201,11 @@ struct Compiled {
 
 impl Compiled {
     fn push(&mut self, kind: RuleBehavior, line: &str) -> Result<(), ContentError> {
-        if self.count == LINE_LIMIT
-            || line.len() > MAX_LINE_BYTES
-            || line.contains(['\0', '\r', '\n'])
-            || ignored(line)
-        {
+        if self.count == LINE_LIMIT {
             return Err(ContentError);
         }
-        match kind {
-            RuleBehavior::Domain => {
-                if !DOMAIN.is_match(line) || valid_and_split_domain(line).is_err() {
-                    return Err(ContentError);
-                }
-            }
-            RuleBehavior::IpCidr => {
-                return self.push_prefix(line.parse().map_err(|_| ContentError)?);
-            }
-            RuleBehavior::Classical => validate_classical(line)?,
+        if let Some(prefix) = validate_line(kind, line, true)? {
+            return self.push_prefix(prefix);
         }
         if self.text.len() + line.len() + 1 > OUTPUT_LIMIT {
             return Err(ContentError);
@@ -173,16 +230,30 @@ impl Compiled {
     }
 }
 
-fn validate_classical(line: &str) -> Result<(), ContentError> {
-    let (kind, payload, target, params) = parse_rule_payload(line, false);
-    if matches!(kind.as_str(), "MATCH" | "RULE-SET" | "SUB-RULE" | "UID")
-        || kind.starts_with("PROCESS-")
-        || has_non_portable_child(line)
+/// 输入为附加规则拼好出口和参数的完整行；规则集存在性和可移植性由配置层检查。
+pub fn validate_added_rule(line: &str) -> Result<(), ContentError> {
+    validate_rule(line, RuleContext::Added)
+}
+
+#[derive(PartialEq, Eq)]
+enum RuleContext {
+    Portable,
+    Provider,
+    Added,
+}
+
+fn validate_rule(line: &str, context: RuleContext) -> Result<(), ContentError> {
+    let added = context == RuleContext::Added;
+    let (kind, payload, target, params) = parse_rule_payload(line, added);
+    if added && target.is_empty()
+        || !added && matches!(kind.as_str(), "MATCH" | "RULE-SET" | "SUB-RULE")
+        || context == RuleContext::Portable
+            && (kind == "UID" || kind.starts_with("PROCESS-") || has_non_portable_child(line))
     {
         return Err(ContentError);
     }
     // Mahoro 的逻辑规则递归构造子规则。进入解析器之前先给嵌套括号设上限，避免耗尽原生线程栈。
-    if matches!(kind.as_str(), "AND" | "OR" | "NOT") {
+    if matches!(kind.as_str(), "AND" | "OR" | "NOT" | "SUB-RULE") {
         let mut depth = 0usize;
         for byte in payload.bytes() {
             match byte {
@@ -193,6 +264,10 @@ fn validate_classical(line: &str) -> Result<(), ContentError> {
             }
         }
     }
-    parse_rule_with_subrules(&kind, &payload, &target, &params, None).map_err(|_| ContentError)?;
+    let rule = parse_rule_with_subrules(&kind, &payload, &target, &params, None)
+        .map_err(|_| ContentError)?;
+    if !added && !rule.provider_names().is_empty() {
+        return Err(ContentError);
+    }
     Ok(())
 }
