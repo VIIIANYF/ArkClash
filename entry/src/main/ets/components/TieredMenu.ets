@@ -1,20 +1,20 @@
 import { accessibility } from '@kit.AccessibilityKit';
 import { curves } from '@kit.ArkUI';
+import { withAlpha } from './AppearancePalette';
 import { AppearanceState, appAppearance } from './AppearanceState';
 import { HEADER_MENU_RADIUS, HEADER_MENU_WIDTH } from './HeaderMenu';
 import { menuIcon } from './MenuIcon';
 import { SymbolIcon } from './SymbolIcon';
 import { WindowInsets, windowInsets } from './WindowInsets';
 
-// 尺寸与画布「菜单与按压」一致：内边距 6、项高 48、分隔 12；侧边二级宽 220、与父菜单间隔 8。
 const PAD = 6;
 const ITEM = 48;
 const SEP = 12;
 const SIDE_WIDTH = 220;
 const SIDE_GAP = 8;
+const OVERHANG = 10;
 const ICON = 20;
 const PICK_BACK_MS = 160;
-const SWITCH_MS = 180;
 
 export interface TieredOption {
   key: string;
@@ -37,12 +37,15 @@ export interface TieredRow {
   selected?: string;
 }
 
-function panelTransition(motion: boolean, offset: number): TransitionEffect {
+function sideTransition(motion: boolean, anchorEnd: boolean): TransitionEffect {
   if (!motion) { return TransitionEffect.IDENTITY; }
-  const enter = TransitionEffect.OPACITY.combine(TransitionEffect.translate({ x: offset }))
-    .animation({ duration: SWITCH_MS, curve: Curve.EaseOut });
-  const exit = TransitionEffect.OPACITY.combine(TransitionEffect.translate({ x: offset }))
-    .animation({ duration: 120, curve: Curve.EaseIn });
+  const centerX = anchorEnd ? '100%' : '0%';
+  const centerY = PAD + ITEM / 2;
+  const enter = TransitionEffect.OPACITY.animation({ duration: 90, curve: Curve.EaseOut })
+    .combine(TransitionEffect.scale({ x: 0.82, y: 0.82, centerX, centerY })
+      .animation({ curve: curves.springMotion(0.32, 0.84) }));
+  const exit = TransitionEffect.OPACITY.combine(TransitionEffect.scale({ x: 0.92, y: 0.92, centerX, centerY }))
+    .animation({ duration: 135, curve: Curve.EaseIn });
   return TransitionEffect.asymmetric(enter, exit);
 }
 
@@ -51,12 +54,13 @@ struct TieredMenuLine {
   @Local private appStyle: AppearanceState = appAppearance;
   @Param @Require label: ResourceStr;
   @Param icon: Resource | undefined = undefined;
-  @Param back: boolean = false;
+  @Param heading: boolean = false;
+  @Param indent: boolean = false;
   @Param value: ResourceStr | undefined = undefined;
   @Param checked: boolean = false;
   @Param picked: boolean = false;
   @Param hasOptions: boolean = false;
-  @Param opensLeft: boolean = false;
+  @Param arrow: Resource = $r('sys.symbol.chevron_down');
   @Param danger: boolean = false;
   @Param disabled: boolean = false;
   @Param hot: boolean = false;
@@ -66,9 +70,7 @@ struct TieredMenuLine {
 
   @Builder
   Glyph() {
-    if (this.back) {
-      SymbolGlyph($r('sys.symbol.chevron_left')).fontSize(18).fontColor([this.appStyle.palette.brand])
-    } else if (this.icon !== undefined) {
+    if (this.icon !== undefined) {
       if (menuIcon(this.icon, this.danger) !== '') {
         Image(menuIcon(this.icon, this.danger)).width(ICON).height(ICON).draggable(false)
       } else {
@@ -85,7 +87,7 @@ struct TieredMenuLine {
         .fontFamily(this.appStyle.fontFamily)
         .fontSize(15)
         .lineHeight(20)
-        .fontWeight(this.back || this.picked || this.hot ? FontWeight.Medium : FontWeight.Normal)
+        .fontWeight(this.heading || this.picked || this.hot ? FontWeight.Medium : FontWeight.Normal)
         .fontColor(this.danger ? $r('app.color.status_error') :
           (this.picked ? this.appStyle.palette.brand : $r('sys.color.font_primary')))
         .maxLines(2)
@@ -109,15 +111,15 @@ struct TieredMenuLine {
             .animation({ curve: curves.springMotion(0.3, 0.6) }) : TransitionEffect.IDENTITY)
       }
       if (this.hasOptions) {
-        SymbolGlyph(this.opensLeft ? $r('sys.symbol.chevron_left') : $r('sys.symbol.chevron_right'))
+        SymbolGlyph(this.arrow)
           .fontSize(16)
-          .fontColor([this.hot ? this.appStyle.palette.brand : $r('sys.color.font_tertiary')])
+          .fontColor([this.hot || this.heading ? this.appStyle.palette.brand : $r('sys.color.font_tertiary')])
           .margin({ left: -6 })
       }
     }
     .width('100%')
     .constraintSize({ minHeight: ITEM })
-    .padding({ left: 12, right: 12 })
+    .padding({ left: this.indent ? 12 + ICON + 12 : 12, right: 12 })
     .borderRadius(14)
     .backgroundColor(this.pressed ? $r('sys.color.interactive_pressed') :
       (this.hot || this.picked ? this.appStyle.palette.brandSoft : Color.Transparent))
@@ -149,6 +151,7 @@ struct TieredMenuLine {
 @ComponentV2
 export struct TieredMenu {
   @Local private insets: WindowInsets = windowInsets();
+  @Local private appStyle: AppearanceState = appAppearance;
   @Param @Require rows: TieredRow[];
   @Param menuWidth: number = HEADER_MENU_WIDTH;
   // 菜单右缘贴锚点（标题栏 ⋯）为 true，二级向左长；左缘贴锚点（长按卡片）为 false，二级向右长
@@ -158,8 +161,10 @@ export struct TieredMenu {
   @Event onOption: (row: string, option: string) => void = (_row: string, _option: string): void => {};
   @Event onClose: () => void = (): void => {};
   @Local private subKey: string = '';
+  @Local private lifted: boolean = false;
   @Local private systemReduceMotion: boolean = false;
   private timer: number = -1;
+  private rowHeights: Map<string, number> = new Map<string, number>();
   private readonly reduceMotionChanged = (enabled: boolean): void => { this.systemReduceMotion = enabled; };
 
   aboutToAppear(): void {
@@ -208,8 +213,9 @@ export struct TieredMenu {
   }
 
   @Computed
-  get sideBySide(): boolean {
-    return this.insets.wide && this.rows.some((row: TieredRow): boolean => row.options !== undefined);
+  get reservedWidth(): number {
+    if (!this.rows.some((row: TieredRow): boolean => row.options !== undefined)) { return this.menuWidth; }
+    return this.menuWidth + (this.insets.wide ? SIDE_GAP + SIDE_WIDTH : 2 * OVERHANG);
   }
 
   @Computed
@@ -217,36 +223,68 @@ export struct TieredMenu {
     return this.subKey !== '' && this.findRow(this.subKey)?.options !== undefined;
   }
 
-  // 改变原生菜单的测量范围会让长按预览重新定位。只让内部面板改变高度。
+  // 两个面板的内边距相同，首项自然对准触发行。
+  private rowTop(): number {
+    let top = 0;
+    for (const row of this.rows) {
+      if (row.divider) { top += SEP; }
+      if (row.key === this.subKey) { break; }
+      top += this.rowHeights.get(row.key) ?? ITEM;
+    }
+    return top;
+  }
+
+  // 一开始就留足每个分类向下展开的空间，避免系统重新定位长按预览。
   @Computed
   get reservedHeight(): number {
-    let primary = PAD * 2;
-    let secondary = 0;
+    let top = 0;
+    let bottom = 0;
     for (const row of this.rows) {
-      primary += ITEM + (row.divider ? SEP : 0);
+      if (row.divider) { top += SEP; }
       if (row.options !== undefined) {
-        const heading = this.sideBySide ? 0 : ITEM + SEP;
-        secondary = Math.max(secondary, PAD * 2 + heading + row.options.length * ITEM);
+        const heading = this.insets.wide ? 0 : ITEM + SEP;
+        bottom = Math.max(bottom, top + heading + row.options.length * ITEM);
       }
+      top += ITEM;
     }
-    return Math.max(primary, secondary);
+    return Math.max(top, bottom) + PAD * 2;
+  }
+
+  // 透明菜单宿主里系统材质可能不生效。保留主题底色，磨砂不可用时也能遮住下层文字。
+  private panelColor(raised: boolean): number {
+    const color = raised ? this.appStyle.palette.pageBackground : this.appStyle.palette.tileBackground;
+    if (this.appStyle.glass === 'none') { return color; }
+    return withAlpha(color, this.appStyle.glass === 'ultra' ? 0.82 : 0.93);
   }
 
   private showSub(key: string): void {
     this.clearTimer();
     if (!this.motion()) {
       this.subKey = key;
+      this.lifted = key !== '';
       return;
     }
-    this.getUIContext().animateTo({ duration: SWITCH_MS, curve: Curve.EaseOut }, (): void => {
+    const ui = this.getUIContext();
+    if (!this.insets.wide && key === '') {
+      ui.animateTo({ duration: 155, curve: Curve.FastOutSlowIn, onFinish: (): void => {
+        if (!this.lifted) { this.subKey = ''; }
+      } }, (): void => { this.lifted = false; });
+      return;
+    }
+    // 窄屏先以原行高度挂载。换分类时保留同一面板，让位置和高度同时过渡。
+    if (!this.insets.wide && !this.showingOptions) { this.subKey = key; }
+    const timing: AnimateParam = this.showingOptions && key !== '' ? { curve: curves.springMotion(0.36, 0.88) } :
+      { duration: 150, curve: Curve.EaseOut };
+    ui.animateTo(timing, (): void => {
       this.subKey = key;
+      this.lifted = key !== '';
     });
   }
 
   private tapRow(row: TieredRow): void {
     if (row.disabled) { return; }
     if (row.options !== undefined) {
-      this.showSub(this.subKey === row.key ? '' : row.key);
+      this.showSub(this.lifted && this.subKey === row.key ? '' : row.key);
       return;
     }
     if (this.subKey !== '') { this.showSub(''); }
@@ -255,7 +293,7 @@ export struct TieredMenu {
   }
 
   private tapOption(row: TieredRow, option: TieredOption): void {
-    if (row.disabled || row.key !== this.subKey) { return; }
+    if (!this.lifted || row.disabled || row.key !== this.subKey) { return; }
     this.clearTimer();
     if (row.selected === undefined) {
       this.onClose();
@@ -285,7 +323,7 @@ export struct TieredMenu {
   }
 
   @Builder
-  PrimaryRows() {
+  PrimaryPanel() {
     Column() {
       // 只按 key 遍历、行内容现查：ForEach 不会重建 key 没变的项，直接用项对象的话选中值、禁用态都不刷新。
       ForEach(this.rowKeys(), (key: string): void => {
@@ -298,78 +336,82 @@ export struct TieredMenu {
           value: this.rowAt(key).value,
           checked: this.rowAt(key).checked === true,
           hasOptions: this.rowAt(key).options !== undefined,
-          opensLeft: this.sideBySide && this.anchorEnd,
+          arrow: this.insets.wide ? (this.anchorEnd ? $r('sys.symbol.chevron_left') :
+            $r('sys.symbol.chevron_right')) : $r('sys.symbol.chevron_down'),
           danger: this.rowAt(key).danger === true,
           disabled: this.rowAt(key).disabled === true,
-          hot: this.subKey === key,
+          hot: this.insets.wide && this.subKey === key,
           motionEnabled: this.motion(),
           onTap: (): void => this.tapRow(this.rowAt(key))
         })
+          .onSizeChange((_old: SizeOptions, size: SizeOptions): void => {
+            this.rowHeights.set(key, Number(size.height));
+          })
+          .opacity(!this.insets.wide && this.lifted ? 0.45 : 1)
       }, (key: string): string => key)
     }
-    .width('100%')
-    .transition(panelTransition(this.motion() && !this.sideBySide, -20))
+    .width(this.menuWidth)
+    .padding(PAD)
+    .borderRadius(HEADER_MENU_RADIUS)
+    .backgroundColor(this.panelColor(false))
+    .backdropBlur(this.appStyle.glass === 'none' ? 0 : 32)
+    .shadow(ShadowStyle.OUTER_DEFAULT_MD)
+    .onClick((): void => {})
   }
 
   @Builder
-  Options() {
+  FloatingPanel() {
     Column() {
-      if (!this.sideBySide) {
-        TieredMenuLine({ label: this.current().label, back: true, motionEnabled: this.motion(),
+      if (!this.insets.wide) {
+        TieredMenuLine({ label: this.current().label, icon: this.current().icon, heading: true,
+          hasOptions: true, arrow: $r('sys.symbol.chevron_up'), motionEnabled: this.motion(),
           onTap: (): void => this.showSub('') })
         this.Separator()
       }
       ForEach(this.current().options ?? [], (option: TieredOption): void => {
         TieredMenuLine({
           label: option.label,
+          indent: !this.insets.wide && this.current().icon !== undefined,
           checked: this.current().selected === option.key,
           picked: this.current().selected === option.key,
           disabled: this.current().disabled === true,
           motionEnabled: this.motion(),
           onTap: (): void => this.tapOption(this.current(), option)
         })
+          .transition(TransitionEffect.IDENTITY)
       }, (option: TieredOption): string => `${this.subKey}:${option.key}`)
     }
-    .width('100%')
-    .transition(panelTransition(this.motion(), this.sideBySide ? 0 : 28))
-  }
-
-  @Builder
-  Panel(side: boolean) {
-    Stack({ alignContent: Alignment.TopStart }) {
-      if (side || (!this.sideBySide && this.showingOptions)) {
-        this.Options()
-      } else {
-        this.PrimaryRows()
-      }
-    }
-    .width(side ? SIDE_WIDTH : this.menuWidth)
+    .width(this.insets.wide ? SIDE_WIDTH : this.lifted ? this.reservedWidth : this.menuWidth)
+    .height(this.lifted ? 'auto' : ITEM + PAD * 2)
     .padding(PAD)
     .clip(true)
-    .backgroundColor($r('sys.color.comp_background_list_card'))
     .borderRadius(HEADER_MENU_RADIUS)
+    .backgroundColor(this.panelColor(!this.insets.wide))
+    .backdropBlur(this.appStyle.glass === 'none' ? 0 : 32)
     .shadow(ShadowStyle.OUTER_DEFAULT_MD)
+    .position({ x: this.insets.wide ? (this.anchorEnd ? 0 : this.menuWidth + SIDE_GAP) :
+      (this.lifted ? 0 : OVERHANG), y: 0 })
+    .translate({ y: this.rowTop() })
+    .transition(this.insets.wide ? sideTransition(this.motion(), this.anchorEnd) : TransitionEffect.IDENTITY)
+    .hitTestBehavior(this.lifted ? HitTestMode.Default : HitTestMode.None)
     .onClick((): void => {})
   }
 
   build() {
-    Stack({ alignContent: this.anchorEnd ? Alignment.TopEnd : Alignment.TopStart }) {
+    Stack({ alignContent: !this.insets.wide ? Alignment.Top :
+      (this.anchorEnd ? Alignment.TopEnd : Alignment.TopStart) }) {
       // MenuPattern 沿首个子节点寻找 Menu，缺少它时点击任意选项都会关闭整个原生菜单。
       Menu() {
       }
       .width(0)
       .height(0)
       .visibility(Visibility.None)
-      this.Panel(false)
-      if (this.sideBySide && this.showingOptions) {
-        Column() {
-          this.Panel(true)
-        }
-        .position(this.anchorEnd ? { top: 0, left: 0 } : { top: 0, right: 0 })
-        .transition(panelTransition(this.motion(), this.anchorEnd ? 16 : -16))
+      this.PrimaryPanel()
+      if (this.showingOptions) {
+        this.FloatingPanel()
       }
     }
-    .width(this.sideBySide ? this.menuWidth + SIDE_GAP + SIDE_WIDTH : this.menuWidth)
+    .width(this.reservedWidth)
     .constraintSize({ minHeight: this.reservedHeight })
     .onClick((): void => {
       if (this.showingOptions) {

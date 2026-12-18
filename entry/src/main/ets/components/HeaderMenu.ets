@@ -14,8 +14,8 @@ export const HEADER_MENU_FONT: Font = { size: 15, weight: FontWeight.Normal };
 const HEADER_MENU_TARGET_SPACE = 8;
 const VALUE_MENU_TARGET_SPACE = 6;
 // 退出严禁使用弹簧：系统文档明确指出弹簧拖尾会导致菜单消失后短暂无法响应下层事件。
-const MENU_ENTER_MS = 190;
-const MENU_EXIT_MS = 125;
+const MENU_ENTER_FADE_MS = 100;
+const MENU_EXIT_MS = 135;
 
 export interface MenuAnchorOptions {
   placement?: Placement;
@@ -55,13 +55,11 @@ export function menuTransition(motionEnabled: boolean, centerX: string | number 
   if (!motionEnabled) {
     return TransitionEffect.IDENTITY;
   }
-  const enter = TransitionEffect.OPACITY
-    .combine(TransitionEffect.scale({ x: 0.92, y: 0.92, centerX, centerY }))
-    .combine(TransitionEffect.translate({ y: -6 }))
-    .animation({ duration: MENU_ENTER_MS, curve: curves.cubicBezierCurve(0.2, 0, 0, 1) });
+  const enter = TransitionEffect.OPACITY.animation({ duration: MENU_ENTER_FADE_MS, curve: Curve.EaseOut })
+    .combine(TransitionEffect.scale({ x: 0.8, y: 0.8, centerX, centerY })
+      .animation({ curve: curves.springMotion(0.34, 0.82) }));
   const exit = TransitionEffect.OPACITY
-    .combine(TransitionEffect.scale({ x: 0.96, y: 0.96, centerX, centerY }))
-    .combine(TransitionEffect.translate({ y: -4 }))
+    .combine(TransitionEffect.scale({ x: 0.88, y: 0.88, centerX, centerY }))
     .animation({ duration: MENU_EXIT_MS, curve: Curve.EaseIn });
   return TransitionEffect.asymmetric(enter, exit);
 }
