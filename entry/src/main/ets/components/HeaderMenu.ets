@@ -113,17 +113,19 @@ export function confirmDialogTransition(motionEnabled?: boolean): TransitionEffe
   return TransitionEffect.asymmetric(enter, exit);
 }
 
-/** 长按跟随菜单共用参数：保留 IMAGE 预览缩放与触觉反馈，并复用统一非对称过渡。 */
+/**
+ * 长按跟随菜单共用参数：保留 IMAGE 预览缩放与触觉反馈。
+ * 不设自定义 transition：它作用在「预览图 + 菜单」整个外层上，按外层顶边缩放会让卡片缩小后从上方飞下来；
+ * 系统默认动效让菜单从抬起的卡片边上长出。
+ */
 export function contextMenuOptions(motionEnabled?: boolean, extra?: ContextMenuOptions,
   previewRadius?: Length): ContextMenuOptions {
   const motion = resolveMotion(motionEnabled);
-  // bindContextMenu 未暴露菜单相对手指的最终偏移，缩放原点统一取 50%。
   const merged: ContextMenuOptions = {
     preview: extra?.preview ?? MenuPreviewMode.IMAGE,
     previewBorderRadius: extra?.previewBorderRadius ?? previewRadius,
     previewAnimationOptions: extra?.previewAnimationOptions ?? (motion ? { scale: [0.965, 1.015] } : undefined),
     hapticFeedbackMode: extra?.hapticFeedbackMode ?? HapticFeedbackMode.ENABLED,
-    transition: menuTransition(motion, '50%', '0%'),
     placement: extra?.placement,
     offset: extra?.offset,
     borderRadius: extra?.borderRadius,
