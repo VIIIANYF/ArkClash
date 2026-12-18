@@ -19,7 +19,7 @@ mahoro-api = { path = "../../third_party/mahoro/crates/mahoro-api", features = [
 mahoro-common = { path = "../../third_party/mahoro/crates/mahoro-common" }
 mahoro-core = { path = "../../third_party/mahoro/crates/mahoro-core", default-features = false, features = ["tun-userspace", "embed"] }
 mahoro-dns = { path = "../../third_party/mahoro/crates/mahoro-dns", features = ["embed"] }
-mahoro-inbound = { path = "../../third_party/mahoro/crates/mahoro-inbound" }
+mahoro-inbound = { path = "../../third_party/mahoro/crates/mahoro-inbound", features = ["embed"] }
 mahoro-net = { path = "../../third_party/mahoro/crates/mahoro-net", features = ["embed"] }
 mahoro-transport = { path = "../../third_party/mahoro/crates/mahoro-transport", default-features = false }
 

@@ -252,6 +252,7 @@ dependencies = [
  "serde_json",
  "socket2",
  "tokio",
+ "tokio-util",
  "tower",
 ]
 
@@ -4187,6 +4188,7 @@ dependencies = [
  "tar",
  "tempfile",
  "tokio",
+ "tokio-util",
  "url",
  "uuid",
  "zip 9.9.0",
@@ -4217,6 +4219,7 @@ name = "mahoro-dns"
 version = "1.19.35"
 dependencies = [
  "base64 0.22.1",
+ "futures-util",
  "getrandom 0.4.4",
  "h3",
  "hickory-proto 0.26.4",
@@ -4274,6 +4277,7 @@ dependencies = [
  "sha2 0.11.3",
  "tokio",
  "tokio-rustls",
+ "tokio-util",
  "tower-http",
  "tower-service",
  "url",
@@ -4334,6 +4338,7 @@ dependencies = [
  "aes 0.9.4",
  "aes-gcm 0.11.1",
  "arc-swap",
+ "futures-util",
  "getifs",
  "hkdf 0.13.0",
  "httlib-huffman",
