@@ -1,0 +1,19 @@
+[package]
+name = "ark-ruleset"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+granit-parser = { version = "3", default-features = false }
+mahoro-rules.workspace = true
+regex = "1"
+zstd = "0.13.6"
+
+[dev-dependencies]
+serde_json = "1"

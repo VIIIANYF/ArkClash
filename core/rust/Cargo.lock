@@ -311,6 +311,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ark-ruleset"
+version = "0.1.0"
+dependencies = [
+ "granit-parser",
+ "mahoro-rules",
+ "regex",
+ "serde_json",
+ "zstd",
+]
+
+[[package]]
 name = "ark-script"
 version = "0.1.0"
 dependencies = [
