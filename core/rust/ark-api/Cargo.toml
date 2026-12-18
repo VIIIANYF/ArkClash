@@ -16,7 +16,14 @@ mahoro-core.workspace = true
 mahoro-outbound.workspace = true
 
 [dev-dependencies]
+ark-config.workspace = true
+ark-ctrl.workspace = true
 ark-platform.workspace = true
+ark-proxylink.workspace = true
+ark-ruleset.workspace = true
+ark-ruletunnel.workspace = true
+ark-script.workspace = true
+futures-util = "0.3"
 hickory-proto = { version = "0.26", default-features = false }
 mahoro-common.workspace = true
 mahoro-dns.workspace = true

@@ -13,6 +13,8 @@ use mahoro_core::tunnel::Tunnel;
 use serde_json::Value;
 use tower::ServiceExt;
 
+mod contracts;
+
 fn running() -> RunningConfig {
     configured(
         br#"

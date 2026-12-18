@@ -238,8 +238,15 @@ dependencies = [
 name = "ark-api"
 version = "0.1.0"
 dependencies = [
+ "ark-config",
+ "ark-ctrl",
  "ark-platform",
+ "ark-proxylink",
+ "ark-ruleset",
+ "ark-ruletunnel",
+ "ark-script",
  "axum",
+ "futures-util",
  "hickory-proto 0.26.4",
  "mahoro-api",
  "mahoro-common",

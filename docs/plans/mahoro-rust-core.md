@@ -2,7 +2,7 @@
 
 关联决策：[ADR-0061](../adr/0061-mahoro-rust-core.md) · 现行架构：[架构文档](../architecture.md) · 平台约束：[平台陷阱](../agents/platform-pitfalls.md)
 
-> **状态**：Stage 1 进行中。Stage 0 交叉编译、ELF/TLS 审计与 API 26 x86_64 模拟器原生冒烟已通过；生产内核仍为 Go。ARM64 真机 TUN 转发、物理网络绑定与四项产品底线仍待真机验收。本规划基于 ArkClash（`exp/rust-core` @ `e11195f`，mihomo `v1.19.34`）与 `/run/media/xfy/Plextor512/Developer/mahoro`（`v1.19.34`–`v1.19.35`）编写。
+> **状态**：Stage 1 的七项嵌入接口已集成，Stage 2 从 M2.1 开始。生产内核仍为 Go。ARM64 真机 TUN 转发、物理网络绑定与四项产品底线仍待真机验收。本规划基于 ArkClash（`exp/rust-core` @ `e11195f`，mihomo `v1.19.34`）与 `/run/media/xfy/Plextor512/Developer/mahoro`（`v1.19.34`–`v1.19.35`）编写。
 
 ---
 

@@ -23,7 +23,8 @@ CI 和本机都只经 `Makefile` 进入 `scripts/`。脚本按领域组织：一
 
 先按[首次准备](agents/fork-setup.md)初始化 `third_party/mahoro` 并安装 Rust 目标和 `protoc`。内核测试和构建任务检出锁定的子模块提交。升级子模块时，须同步其工作区根清单的 `[patch]` 到 `core/rust/Cargo.toml`，再刷新 `core/rust/Cargo.lock`。常规构建、测试与 Clippy 均用 `--locked`。
 
-- `make test TESTS=rust`：只跑 Rust 宿主回归，覆盖备份库、嵌入式 controller、回环转发、Mixed 关闭后同端口重绑、物理 DNS 筛选、出站保护与外部 fd 收发；`make test TESTS=core` 包含这些用例。
+- `make test TESTS=rust`：只跑 Rust 宿主回归，包括共享契约、备份、脚本限额、分享链接与规则集差分、控制面背压、规则拨号、平台监听和 Mahoro 嵌入；`make test TESTS=core` 包含这些用例。
+- `make lint CHECKS=rust`：检查格式、工作区依赖方向、原生符号与 OHOS 系统库边界，再执行 Clippy。Rust 脚本库用 `prepare-quickjs.sh` 校验并缓存与 Go 相同的 QuickJS 源码；单独编译 `arkstore` 不需要它。
 - `make mahoro-check`：交叉编译并链接 ARM64 嵌入测试；`ABI=x86_64` 选择模拟器。CI 在内核检查时构建 ARM64 版本。
 - `make mahoro-smoke ABI=x86_64`：编译后通过 hdc 在匹配架构的设备运行测试，可传 `HDC_TARGET`。测试用本地 `SOCK_SEQPACKET` 队列驱动真实用户态栈，检查 ICMP 收发与 fd 释放；用内建 REJECT、REJECT-DROP 和 FakeIP 验证连接生命周期、DNS 观察、FakeIPv6 开关、规则试匹配、暂停回收已退出统计的 TCP 任务与内部规则拨号取消。Provider 用临时目录离线检查节点定义、文件替换、主动取消测速和热重载复用；不请求订阅站点。无网络权限的 shell 可验证 Network Kit 拒绝出站与 DNS 查询，不能证明物理网络绑定或系统 VPN 转发成功。
 

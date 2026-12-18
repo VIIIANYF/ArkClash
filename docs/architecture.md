@@ -162,7 +162,8 @@ ZIP 快照与恢复机制、旧版目录兼容及 WebDAV 路由见 [ADR-0031](ad
 | 路径 | 层级 | 职责 |
 |---|---|---|
 | `core/cmd/clash/lib.go` | L0 入口 | `//go:build ohos`：`libclash.so` 唯一 C ABI 入口（全部 16 个 `ArkClash*` 导出符号）、平台日志回调装配与 `api.InstallOnce` 初始化，不直接访问核心状态或锁 |
-| `core/rust/arkstore/` | L0 入口 | `libarkstore_impl.so` 独立备份库纯 Rust 实现（`ArkStoreRun`/`ArkStoreFree`），零 Go 运行时、零 mihomo 依赖 |
+| `core/rust/arkstore/` | L0 入口 | `libarkstore_impl.so` 的 JSON 请求分派与 `ArkStoreRun`/`ArkStoreFree`，不链接代理内核 |
+| `core/rust/ark-backup-core/` | L5 基础 | 快照、归档、原子目录交换与 WebDAV；不依赖 Go 或 Mahoro |
 | `core/internal/api/` | L1 控制面 | 零 `init()`：显式 `Mount(chi.Router)` 装配全部 `/arkclash/*` 路由、进程级幂等 `InstallOnce(eng)` 与跨进程存储锁路由中间件 |
 | `core/internal/engine/` | L2 核心引擎 | 唯一持有 `lifecycle` 与 `mu` 锁的 `Engine` 状态机：无 TUN 启动/热切换/回滚事务（`ReloadTx`）、业务入口与 `TunHandle`、`127.0.0.1:9090` 外部面板、代理身份表、幂等节点选择、8 槽测速取消、Tailscale 登录、未变 `rule-provider` 复用与 `WithPortableMutation` 锁守卫 |
 | `core/internal/config/` | L3 配置域 | 零核心锁配置域：`StartOptions`、`ApplyOverrides` 与只读预览组装、常规/DNS/附加规则/规则集/QuickJS 脚本设置与自定义代理/筛选正则校验 |
@@ -192,7 +193,9 @@ TUN 由 `core/internal/engine/tun.go` 单独持有，不走配置文件，所以
 
 系统 TUN 原件归宿主，Mahoro 只接收副本。OHOS 用户态栈按无 PI/VNET 头的 IP 包读写，不探测 `io_uring`；挂载期间共享非阻塞标志，关闭须等待监听器释放副本。读包计数和写故障通知按挂载隔离。
 
-这条链路仅在[嵌入验证](ci.md#mahoro-嵌入验证)中启用，不替代应用 VPN 内核。`arkstore` 只与它共享工作区和锁文件，不依赖 Mahoro。
+这条链路仅在[嵌入验证](ci.md#mahoro-嵌入验证)中启用，不替代应用 VPN 内核。`arkstore` 只链接独立的 `ark-backup-core` 和 JSON 依赖，不引入转发、脚本或异步运行时。
+
+Rust 基础库之间不相互依赖。`ark-ctrl` 提供请求解码、事件与反向命令，`ark-proxylink` 只处理内存中的分享链接。`ark-ruleset` 限制解压窗口与展开大小，`ark-ruletunnel` 持有单次请求及响应流，取消或丢弃时释放规则连接。`ark-script` 与 Go 复用 QuickJS C 桥，单并发、独立上下文，另按中断检查和 Promise 任务计步。`ark-platform` 统一接入系统库；仅在 Tailscale 设备订阅期间监听链路，按设备发布去掉 VPN 接口的地址快照。`ark-config` 当前承担共享设置格式与脚本后附加规则合成，不接管应用的加载或热切换。
 
 ## 构建产物
 
