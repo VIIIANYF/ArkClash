@@ -141,3 +141,13 @@ Issues and pull requests are welcome — please read [CONTRIBUTING.md](CONTRIBUT
 Licensed under [GPL-3.0](LICENSE).
 
 This project is intended solely for studying and researching networking technologies. Please comply with applicable local laws and regulations; users assume all responsibility for how this software is used.
+
+## Star History
+
+<a href="https://www.star-history.com/?repos=VOD-Studio%2FArkClash&type=date&legend=bottom-right">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=VOD-Studio/ArkClash&type=date&theme=dark&legend=bottom-right" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=VOD-Studio/ArkClash&type=date&legend=bottom-right" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=VOD-Studio/ArkClash&type=date&legend=bottom-right" />
+ </picture>
+</a>
