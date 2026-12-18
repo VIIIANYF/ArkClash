@@ -275,6 +275,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ark-config"
+version = "0.1.0"
+dependencies = [
+ "ark-ruleset",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ark-ctrl"
 version = "0.1.0"
 dependencies = [
