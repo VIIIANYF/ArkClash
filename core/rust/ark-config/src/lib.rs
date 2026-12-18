@@ -4,7 +4,16 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+pub mod compose;
+pub mod dns;
+mod document;
+pub mod filters;
+pub mod general;
+pub mod options;
+pub mod panel;
 pub mod rules;
+pub mod rulesets;
+pub mod scripts;
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -14,7 +23,7 @@ pub struct SettingsRequest<T> {
     pub settings: T,
 }
 
-#[derive(Default, Deserialize, Serialize)]
+#[derive(Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Ports {
     pub mixed: i32,
@@ -24,7 +33,7 @@ pub struct Ports {
     pub tproxy: i32,
 }
 
-#[derive(Default, Deserialize, Serialize)]
+#[derive(Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Authentication {
     pub enabled: bool,
@@ -32,7 +41,7 @@ pub struct Authentication {
     pub password: String,
 }
 
-#[derive(Default, Deserialize, Serialize)]
+#[derive(Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CoreOverrides {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -47,7 +56,7 @@ pub struct CoreOverrides {
     pub geodata_loader: Option<String>,
 }
 
-#[derive(Default, Deserialize, Serialize)]
+#[derive(Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default, rename_all = "camelCase", deny_unknown_fields)]
 pub struct GeneralSettings {
     pub revision: String,

@@ -285,9 +285,32 @@ dependencies = [
 name = "ark-config"
 version = "0.1.0"
 dependencies = [
+ "ark-backup-core",
+ "ark-geo",
+ "ark-proxylink",
  "ark-ruleset",
+ "ark-ruletunnel",
+ "ark-script",
+ "fancy-regex",
+ "granit-parser",
+ "hex",
+ "http",
+ "http-body-util",
+ "mahoro-common",
+ "mahoro-core",
+ "mahoro-crypto",
+ "mahoro-outbound",
+ "mahoro-rules",
+ "rustix",
  "serde",
+ "serde-saphyr",
  "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "url",
 ]
 
 [[package]]
@@ -6971,6 +6994,8 @@ version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
+ "foldhash 0.2.0",
+ "indexmap 2.14.2",
  "itoa",
  "memchr",
  "serde",
