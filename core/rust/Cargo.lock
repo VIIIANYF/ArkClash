@@ -502,6 +502,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "ark-usage"
+version = "0.1.0"
+dependencies = [
+ "ark-ctrl",
+ "futures-util",
+ "http",
+ "mahoro-common",
+ "mahoro-core",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "uuid",
+]
+
+[[package]]
 name = "arkstore_impl"
 version = "0.1.0"
 dependencies = [

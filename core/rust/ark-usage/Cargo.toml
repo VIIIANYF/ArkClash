@@ -1,0 +1,26 @@
+[package]
+name = "ark-usage"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ark-ctrl.workspace = true
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+http = "1"
+mahoro-common.workspace = true
+mahoro-core.workspace = true
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
+tokio-util = "0.7"
+uuid = "1"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["test-util"] }
