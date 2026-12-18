@@ -8,7 +8,7 @@ import { GeneralPage } from '../features/tools/GeneralPage';
 import { LogsPage } from '../features/tools/LogsPage';
 import { common } from '@kit.AbilityKit';
 import { accessibility } from '@kit.AccessibilityKit';
-import { AppStorageV2 } from '@kit.ArkUI';
+import { AppStorageV2, ComponentContent } from '@kit.ArkUI';
 import { HdsBarStyle, HdsTabs, HdsTabsAttribute, HdsTabsBarChangeMode, HdsAnimationMode, HdsTabsController,
   HdsTabsFloatingStyle } from '@kit.UIDesignKit';
 import { appUpdateState } from '../client/AppUpdate';
@@ -200,6 +200,22 @@ class MainTabShell {
   }
 }
 
+interface MainTabItemArgs {
+  shell: MainTabShell;
+  icon: string;
+  label: Resource;
+  index: Tab;
+}
+
+@Builder
+function mainTabItem(args: MainTabItemArgs) {
+  MainTabBarItem({ shell: args.shell, icon: args.icon, label: args.label, index: args.index })
+}
+
+function useTabRail(insets: WindowInsets, style: AppearanceState): boolean {
+  return insets.large && !style.floating;
+}
+
 @ComponentV2
 struct MainTabBarItem {
   @Local private appStyle: AppearanceState = appAppearance;
@@ -207,7 +223,7 @@ struct MainTabBarItem {
   @Param @Require icon: string;
   @Param @Require label: Resource;
   @Param @Require index: number;
-  @Param rail: boolean = false;
+  @Local private insets: WindowInsets = windowInsets();
 
   build() {
     Column({ space: 3 }) {
@@ -223,7 +239,7 @@ struct MainTabBarItem {
     }
     .justifyContent(FlexAlign.Center)
     .width('100%')
-    .height(this.rail ? 72 : '100%')
+    .height(useTabRail(this.insets, this.appStyle) ? 72 : '100%')
   }
 }
 
@@ -423,6 +439,8 @@ struct Index {
     }
   };
   private tabs: HdsTabsController = new HdsTabsController();
+  // 页签内容预加载时，原生 Tabs 会重新调用 tabBar 的构建函数。每个按钮独立持有节点，避免图标和文字短暂消失。
+  private readonly tabItems: ComponentContent<MainTabItemArgs>[] = [];
   // 每个页签一个 Scroller，绑定给 HdsTabs：首页之外的页面滚动时页签栏收起、连接条展开。
   private scrollers: Scroller[] = [new Scroller(), new ListScroller(), new ListScroller(), new Scroller()];
   private context: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
@@ -443,6 +461,17 @@ struct Index {
   };
 
   aboutToAppear(): void {
+    const ui = this.getUIContext();
+    const itemBuilder = wrapBuilder(mainTabItem);
+    const addItem = (index: Tab, icon: string, label: Resource): void => {
+      this.tabItems[index] = new ComponentContent<MainTabItemArgs>(ui, itemBuilder, {
+        shell: this.shell, index: index, icon: icon, label: label
+      });
+    };
+    addItem(Tab.Home, 'dashboard', $r('app.string.tab_home'));
+    addItem(Tab.Proxies, 'proxies', $r('app.string.tab_proxies'));
+    addItem(Tab.Profiles, 'profiles', $r('app.string.tab_profiles'));
+    addItem(Tab.Tools, 'tools', $r('app.string.tab_tools'));
     this.shell.reduceMotion = accessibility.isAnimationReduceEnabledSync();
     this.insets.beforeReflow = (): void => this.captureLayout();
     this.getUIContext().getUIObserver().on('densityUpdate', this.onDensityUpdate);
@@ -469,6 +498,8 @@ struct Index {
     this.getUIContext().getUIObserver().off('densityUpdate', this.onDensityUpdate);
     this.clearLayout();
     this.cancelPreload();
+    this.tabItems.forEach((item: ComponentContent<MainTabItemArgs>): void => item.dispose());
+    this.tabItems.length = 0;
     this.rowTransition.cancelImmediately();
     this.pendingToolOrigin = undefined;
     this.activeRootOrigin = undefined;
@@ -651,7 +682,7 @@ struct Index {
 
   @Computed
   get rail(): boolean {
-    return this.insets.large && !this.appStyle.floating;
+    return useTabRail(this.insets, this.appStyle);
   }
 
   @Computed
@@ -1140,10 +1171,9 @@ struct Index {
     })
   }
 
-  // 页签：设计稿图标集，选中换实心并用主题色。
-  @Builder
-  TabItem(icon: string, label: Resource, index: number) {
-    MainTabBarItem({ shell: this.shell, icon: icon, label: label, index: index, rail: this.rail })
+  @Monitor('appStyle.configEpoch')
+  refreshTabConfiguration(): void {
+    this.tabItems.forEach((item: ComponentContent<MainTabItemArgs>): void => item.updateConfiguration());
   }
 
   build() {
@@ -1171,7 +1201,7 @@ struct Index {
                 this.openHomeDiagnostic(target, fromCard)
             })
           }
-          .tabBar(this.TabItem('dashboard', $r('app.string.tab_home'), Tab.Home))
+          .tabBar(this.tabItems[Tab.Home])
 
           TabContent() {
             ProxiesTabHost({
@@ -1181,7 +1211,7 @@ struct Index {
               onSearchingChanged: (searching: boolean): void => { this.proxySearching = searching; }
             })
           }
-          .tabBar(this.TabItem('proxies', $r('app.string.tab_proxies'), Tab.Proxies))
+          .tabBar(this.tabItems[Tab.Proxies])
 
           TabContent() {
             ProfilesTabHost({
@@ -1190,7 +1220,7 @@ struct Index {
               onExtension: (profile: string): void => this.openProfileExtension(profile)
             })
           }
-          .tabBar(this.TabItem('profiles', $r('app.string.tab_profiles'), Tab.Profiles))
+          .tabBar(this.tabItems[Tab.Profiles])
 
           TabContent() {
             Navigation(this.toolStack) {
@@ -1211,7 +1241,7 @@ struct Index {
             .onNavBarStateChange((visible: boolean): void => { this.shell.toolsListVisible = visible; })
             .navDestination(this.ToolRoutes)
           }
-          .tabBar(this.TabItem('tools', $r('app.string.tab_tools'), Tab.Tools))
+          .tabBar(this.tabItems[Tab.Tools])
         }
         .scrollable(false)
         .cachedMaxCount(3, TabsCacheMode.CACHE_BOTH_SIDE)
