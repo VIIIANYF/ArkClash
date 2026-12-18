@@ -17,13 +17,11 @@ import { appearanceHex } from './AppearancePalette';
 import { AppearanceState, appAppearance } from './AppearanceState';
 import { AppGlyph } from './AppGlyph';
 import { formatBytes } from './Format';
-import {
-  HEADER_MENU_FONT, HEADER_MENU_RADIUS, HEADER_MENU_WIDTH, headerMenuCheckMark, headerMenuOptions
-} from './HeaderMenu';
-import { menuIcon } from './MenuIcon';
+import { MenuSwitch, headerMenuOptions } from './HeaderMenu';
 import { pressEffect, sectionTransition, SETTLE_SPRING, SHEET_CARD_RADIUS } from './SheetParts';
 import { SourceCodeWebView, SourceCodeWebViewController } from './SourceCodeWebView';
 import { SymbolIcon } from './SymbolIcon';
+import { TieredMenu, TieredOption, TieredRow } from './TieredMenu';
 import { PAGE_GUTTER } from './Theme';
 import { activeSectionForLine, extractYamlSections, utf8ByteLength, YamlSection } from './YamlSourceModel';
 import {
@@ -124,6 +122,7 @@ export struct SourceCodeEditor {
 
   @Local private searchOpen: boolean = false;
   @Local private editorMenuOpen: boolean = false;
+  private readonly editorMenu: MenuSwitch = new MenuSwitch();
   @Local private replaceOpen: boolean = false;
   @Local private searchQuery: string = '';
   @Local private appliedQuery: string = '';
@@ -719,57 +718,74 @@ export struct SourceCodeEditor {
     .onClick((): void => $$.invoke())
   }
 
+  private editorFontOptions(): TieredOption[] {
+    return [
+      { key: '0', label: $r('app.string.script_font_standard') },
+      { key: '1', label: $r('app.string.script_font_large') },
+      { key: '2', label: $r('app.string.script_font_extra_large') }
+    ];
+  }
+
+  private editorMenuRows(): TieredRow[] {
+    const rows: TieredRow[] = [];
+    if (this.language !== 'rules') {
+      rows.push({ key: 'complete', label: $r('app.string.script_complete'), icon: $r('sys.symbol.list_bullet') });
+    }
+    const fontOptions = this.editorFontOptions();
+    rows.push(
+      { key: 'selectAll', label: $r('app.string.added_rules_select_all'), icon: $r('sys.symbol.checkmark_circle') },
+      { key: 'copySel', label: $r('app.string.script_copy_selection'), icon: $r('sys.symbol.rectangle_on_rectangle') },
+      { key: 'copyAll', label: $r('app.string.yaml_copy_all'), icon: $r('sys.symbol.rectangle_on_rectangle') },
+      { key: 'wrap', label: $r('app.string.script_editor_wrap'), icon: $r('sys.symbol.doc_text'), checked: this.wrapLines },
+      {
+        key: 'numbers', label: $r('app.string.source_viewer_line_numbers'), icon: $r('sys.symbol.list_bullet'),
+        checked: this.showLineNumbers
+      },
+      {
+        key: 'font', label: $r('app.string.script_editor_font'), icon: $r('sys.symbol.textformat'),
+        value: fontOptions[this.fontIndex]?.label ?? $r('app.string.script_font_standard'),
+        selected: `${this.fontIndex}`, divider: true, options: fontOptions
+      }
+    );
+    return rows;
+  }
+
+  private onEditorMenuRow(key: string): void {
+    if (key === 'complete') {
+      this.command('complete');
+    } else if (key === 'selectAll') {
+      this.command('selectAll');
+    } else if (key === 'copySel') {
+      this.copyText(false);
+    } else if (key === 'copyAll') {
+      this.copyText(true);
+    } else if (key === 'wrap') {
+      this.wrapLines = !this.wrapLines;
+      this.savePreferences();
+    } else if (key === 'numbers') {
+      this.showLineNumbers = !this.showLineNumbers;
+      this.savePreferences();
+    }
+  }
+
+  private onEditorMenuOption(row: string, option: string): void {
+    if (row !== 'font') { return; }
+    const next = Number(option);
+    if (Number.isInteger(next) && next >= 0 && next < 3 && next !== this.fontIndex) {
+      this.fontIndex = next;
+      this.savePreferences();
+    }
+  }
+
   @Builder
   EditorMenu() {
-    Menu() {
-      if (this.language !== 'rules') {
-        MenuItem({ content: $r('app.string.script_complete'), startIcon: menuIcon($r('sys.symbol.list_bullet')) })
-          .onClick((): void => this.command('complete'))
-      }
-      MenuItem({ content: $r('app.string.added_rules_select_all'), startIcon: menuIcon($r('sys.symbol.checkmark_circle')) })
-        .onClick((): void => this.command('selectAll'))
-      MenuItem({ content: $r('app.string.script_copy_selection'), startIcon: menuIcon($r('sys.symbol.rectangle_on_rectangle')) })
-        .onClick((): void => { this.copyText(false); })
-      MenuItem({ content: $r('app.string.yaml_copy_all'), startIcon: menuIcon($r('sys.symbol.rectangle_on_rectangle')) })
-        .onClick((): void => { this.copyText(true); })
-      MenuItem({
-        content: $r('app.string.script_editor_wrap'),
-        startIcon: menuIcon($r('sys.symbol.doc_text')),
-        symbolEndIcon: headerMenuCheckMark(this.wrapLines, this.appStyle.palette.brand)
-      })
-        .accessibilitySelected(this.wrapLines)
-        .onClick((): void => { this.wrapLines = !this.wrapLines; this.savePreferences(); })
-      MenuItem({
-        content: $r('app.string.source_viewer_line_numbers'),
-        startIcon: menuIcon($r('sys.symbol.list_bullet')),
-        symbolEndIcon: headerMenuCheckMark(this.showLineNumbers, this.appStyle.palette.brand)
-      })
-        .accessibilitySelected(this.showLineNumbers)
-        .onClick((): void => { this.showLineNumbers = !this.showLineNumbers; this.savePreferences(); })
-      MenuItemGroup({ header: $r('app.string.script_editor_font') }) {
-        MenuItem({
-          content: $r('app.string.script_font_standard'),
-          symbolEndIcon: headerMenuCheckMark(this.fontIndex === 0, this.appStyle.palette.brand)
-        })
-          .accessibilitySelected(this.fontIndex === 0)
-          .onClick((): void => { this.fontIndex = 0; this.savePreferences(); })
-        MenuItem({
-          content: $r('app.string.script_font_large'),
-          symbolEndIcon: headerMenuCheckMark(this.fontIndex === 1, this.appStyle.palette.brand)
-        })
-          .accessibilitySelected(this.fontIndex === 1)
-          .onClick((): void => { this.fontIndex = 1; this.savePreferences(); })
-        MenuItem({
-          content: $r('app.string.script_font_extra_large'),
-          symbolEndIcon: headerMenuCheckMark(this.fontIndex === 2, this.appStyle.palette.brand)
-        })
-          .accessibilitySelected(this.fontIndex === 2)
-          .onClick((): void => { this.fontIndex = 2; this.savePreferences(); })
-      }
-    }
-    .font(HEADER_MENU_FONT)
-    .width(HEADER_MENU_WIDTH)
-    .radius(HEADER_MENU_RADIUS)
+    TieredMenu({
+      rows: this.editorMenuRows(),
+      motionEnabled: !this.reduceMotion,
+      onRow: (key: string): void => this.onEditorMenuRow(key),
+      onOption: (row: string, option: string): void => this.onEditorMenuOption(row, option),
+      onClose: (): void => this.editorMenu.close()
+    })
   }
 
   @Builder
@@ -832,8 +848,11 @@ export struct SourceCodeEditor {
       .backgroundColor($r('sys.color.comp_background_tertiary'))
       .accessibilityText($r('app.string.action_more'))
       .enabled(this.ready && this.editorEnabled)
-      .bindMenu((): void => this.EditorMenu(), headerMenuOptions(!this.reduceMotion, {
-        onOpenChange: (open: boolean): void => { this.editorMenuOpen = open; }
+      .onClick((): void => { this.editorMenu.shown = true; })
+      .bindMenu(this.editorMenu.shown, (): void => this.EditorMenu(), headerMenuOptions(!this.reduceMotion, {
+        bare: true,
+        onOpenChange: (open: boolean): void => { this.editorMenuOpen = open; },
+        onDisappear: (): void => { this.editorMenu.shown = false; }
       }))
     }
     .width('100%')

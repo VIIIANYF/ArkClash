@@ -4,13 +4,11 @@ import { pasteboard } from '@kit.BasicServicesKit';
 import { LengthMetrics } from '@kit.ArkUI';
 import { AppearanceState, appAppearance } from './AppearanceState';
 import { formatBytes } from './Format';
-import {
-  HEADER_MENU_FONT, HEADER_MENU_RADIUS, HEADER_MENU_WIDTH, HeaderMoreButton, headerMenuCheckMark
-} from './HeaderMenu';
-import { menuIcon } from './MenuIcon';
+import { HeaderMoreButton, MenuSwitch } from './HeaderMenu';
 import { INTERACTIVE_FRAME_RATE } from './Motion';
 import { pressEffect, sectionTransition, SETTLE_SPRING, SHEET_CARD_RADIUS } from './SheetParts';
 import { SymbolIcon } from './SymbolIcon';
+import { TieredMenu, TieredOption, TieredRow } from './TieredMenu';
 import { HEADER_ACTION, HEADER_GAP, PAGE_GUTTER } from './Theme';
 import {
   activeSectionForLine, findYamlMatches, parseYamlSourceDocument, YamlSearchMatch, YamlSection, YamlSourceDocument,
@@ -27,6 +25,11 @@ const SCROLL_TOP_THRESHOLD = 40;
 const JUMP_ANIMATION_LINES = 6;
 const UNWRAPPED_MAX_WIDTH = 3600;
 const UNWRAPPED_MAX_CHARS = 260;
+const FONT_OPTIONS: TieredOption[] = [
+  { key: '0', label: $r('app.string.script_font_standard') },
+  { key: '1', label: $r('app.string.script_font_large') },
+  { key: '2', label: $r('app.string.script_font_extra_large') }
+];
 
 interface SourceLineJump {
   near: number;
@@ -168,6 +171,7 @@ export struct SourceCodeViewer {
   @Local private showLineNumbers: boolean = true;
   @Local private wrapLines: boolean = true;
   @Local private fontIndex: number = SOURCE_DEFAULT_FONT_INDEX;
+  private readonly viewerMenu: MenuSwitch = new MenuSwitch();
   @Local private styleRevision: number = 0;
   @Local private copiedAll: boolean = false;
   @Local private copyTick: number = 0;
@@ -511,53 +515,57 @@ export struct SourceCodeViewer {
     }
   }
 
+  private viewerMenuRows(): TieredRow[] {
+    return [
+      {
+        key: 'copy', label: $r('app.string.yaml_copy_all'), icon: $r('sys.symbol.rectangle_on_rectangle'),
+        disabled: this.document.lines.length === 0
+      },
+      {
+        key: 'wrap', label: $r('app.string.script_editor_wrap'), icon: $r('sys.symbol.doc_text'),
+        checked: this.wrapLines
+      },
+      {
+        key: 'numbers', label: $r('app.string.source_viewer_line_numbers'), icon: $r('sys.symbol.list_bullet'),
+        checked: this.showLineNumbers
+      },
+      {
+        key: 'font', label: $r('app.string.script_editor_font'), icon: $r('sys.symbol.textformat'),
+        value: FONT_OPTIONS[this.fontIndex]?.label ?? $r('app.string.script_font_standard'),
+        selected: `${this.fontIndex}`, divider: true, options: FONT_OPTIONS
+      }
+    ];
+  }
+
+  private onViewerMenuRow(key: string): void {
+    if (key === 'copy') {
+      this.copyFullSource();
+    } else if (key === 'wrap') {
+      this.toggleWrapLines();
+    } else if (key === 'numbers') {
+      this.showLineNumbers = !this.showLineNumbers;
+      this.savePreferences();
+    }
+  }
+
+  private onViewerMenuOption(row: string, option: string): void {
+    if (row !== 'font') { return; }
+    const next = Number(option);
+    if (Number.isInteger(next) && next >= 0 && next < FONT_OPTIONS.length && next !== this.fontIndex) {
+      this.fontIndex = next;
+      this.savePreferences();
+    }
+  }
+
   @Builder
   ViewerMenu() {
-    Menu() {
-      MenuItem({ content: $r('app.string.yaml_copy_all'), startIcon: menuIcon($r('sys.symbol.rectangle_on_rectangle')) })
-        .enabled(this.document.lines.length > 0)
-        .onClick((): void => { this.copyFullSource(); })
-      MenuItem({
-        content: $r('app.string.script_editor_wrap'),
-        startIcon: menuIcon($r('sys.symbol.doc_text')),
-        symbolEndIcon: headerMenuCheckMark(this.wrapLines, this.appStyle.palette.brand)
-      })
-        .accessibilitySelected(this.wrapLines)
-        .onClick((): void => { this.toggleWrapLines(); })
-      MenuItem({
-        content: $r('app.string.source_viewer_line_numbers'),
-        startIcon: menuIcon($r('sys.symbol.list_bullet')),
-        symbolEndIcon: headerMenuCheckMark(this.showLineNumbers, this.appStyle.palette.brand)
-      })
-        .accessibilitySelected(this.showLineNumbers)
-        .onClick((): void => {
-          this.showLineNumbers = !this.showLineNumbers;
-          this.savePreferences();
-        })
-      MenuItemGroup({ header: $r('app.string.script_editor_font') }) {
-        MenuItem({
-          content: $r('app.string.script_font_standard'),
-          symbolEndIcon: headerMenuCheckMark(this.fontIndex === 0, this.appStyle.palette.brand)
-        })
-          .accessibilitySelected(this.fontIndex === 0)
-          .onClick((): void => { this.fontIndex = 0; this.savePreferences(); })
-        MenuItem({
-          content: $r('app.string.script_font_large'),
-          symbolEndIcon: headerMenuCheckMark(this.fontIndex === 1, this.appStyle.palette.brand)
-        })
-          .accessibilitySelected(this.fontIndex === 1)
-          .onClick((): void => { this.fontIndex = 1; this.savePreferences(); })
-        MenuItem({
-          content: $r('app.string.script_font_extra_large'),
-          symbolEndIcon: headerMenuCheckMark(this.fontIndex === 2, this.appStyle.palette.brand)
-        })
-          .accessibilitySelected(this.fontIndex === 2)
-          .onClick((): void => { this.fontIndex = 2; this.savePreferences(); })
-      }
-    }
-    .font(HEADER_MENU_FONT)
-    .width(HEADER_MENU_WIDTH)
-    .radius(HEADER_MENU_RADIUS)
+    TieredMenu({
+      rows: this.viewerMenuRows(),
+      motionEnabled: !this.reduceMotion,
+      onRow: (key: string): void => this.onViewerMenuRow(key),
+      onOption: (row: string, option: string): void => this.onViewerMenuOption(row, option),
+      onClose: (): void => this.viewerMenu.close()
+    })
   }
 
   @Builder
@@ -610,7 +618,9 @@ export struct SourceCodeViewer {
 
         HeaderMoreButton({
           menu: (): void => this.ViewerMenu(),
-          motionEnabled: !this.reduceMotion
+          motionEnabled: !this.reduceMotion,
+          menuSwitch: this.viewerMenu,
+          bareMenu: true
         })
 
         Button({ type: ButtonType.Circle }) {
@@ -670,7 +680,9 @@ export struct SourceCodeViewer {
 
         HeaderMoreButton({
           menu: (): void => this.ViewerMenu(),
-          motionEnabled: !this.reduceMotion
+          motionEnabled: !this.reduceMotion,
+          menuSwitch: this.viewerMenu,
+          bareMenu: true
         })
       }
     }
