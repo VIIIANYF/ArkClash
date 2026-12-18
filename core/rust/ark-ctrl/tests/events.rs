@@ -1,6 +1,6 @@
 use std::{convert::Infallible, sync::Arc, time::Duration};
 
-use ark_ctrl::EventBus;
+use ark_ctrl::{EventBus, SocketSessions, SocketUpgrade};
 use axum::{body::Body, response::IntoResponse};
 use hyper::{server::conn::http1, service::service_fn};
 use hyper_util::rt::TokioIo;
@@ -8,6 +8,7 @@ use tokio::{
     io::{AsyncReadExt, AsyncWriteExt, DuplexStream, duplex},
     time::{advance, timeout},
 };
+use tokio_util::sync::CancellationToken;
 
 #[tokio::test]
 async fn saturation_drops_new_events_only_for_the_slow_subscriber() {
@@ -64,6 +65,14 @@ async fn shutdown_can_retire_a_subscription_while_http_still_owns_the_socket() {
 }
 
 async fn handshake(bus: &Arc<EventBus>, connection: &str, key: &str) -> DuplexStream {
+    exchange(connection, key, |req| bus.serve(req).into_response()).await
+}
+
+async fn exchange(
+    connection: &str,
+    key: &str,
+    route: impl Fn(axum::extract::Request) -> axum::response::Response,
+) -> DuplexStream {
     // 走真实 HTTP/1.1 升级，不绑定端口；512 字节的传输窗口可以确定性制造写背压。
     let (mut client, server) = duplex(512);
     let request = format!(
@@ -71,7 +80,7 @@ async fn handshake(bus: &Arc<EventBus>, connection: &str, key: &str) -> DuplexSt
     );
     client.write_all(request.as_bytes()).await.unwrap();
     let service = service_fn(|request| {
-        let response = bus.serve(request.map(Body::new)).into_response();
+        let response = route(request.map(Body::new));
         std::future::ready(Ok::<_, Infallible>(response))
     });
     let connection = http1::Builder::new()
@@ -150,6 +159,61 @@ async fn text_frame_lengths_and_partial_ping_do_not_block_push() {
     client.read_to_end(&mut close).await.unwrap();
     assert_eq!(close, [0x88, 0]);
     bus.shutdown().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn data_frames_close_push_only_streams_with_protocol_error() {
+    let bus = Arc::new(EventBus::default());
+    for op in [0x81, 0x82] {
+        let mut client = open(&bus).await;
+        client
+            .write_all(&[op, 0x81, 1, 2, 3, 4, b'x' ^ 1])
+            .await
+            .unwrap();
+        let mut close = Vec::new();
+        client.read_to_end(&mut close).await.unwrap();
+        assert_eq!(close, [0x88, 2, 3, 234]);
+    }
+    bus.shutdown().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn retiring_a_generation_interrupts_just_its_blocked_writer() {
+    let sessions = SocketSessions::default();
+    let old = CancellationToken::new();
+    let mut client = exchange("Upgrade", KEY, |req| {
+        let frames = futures_util::stream::iter(["x".repeat(64 << 10).into()]);
+        sessions
+            .serve_cancellable(
+                SocketUpgrade::new(req, "invalid").unwrap(),
+                frames,
+                old.clone(),
+            )
+            .unwrap()
+    })
+    .await;
+    let mut data = Vec::new();
+    while !data.ends_with(b"\r\n\r\n") {
+        data.push(client.read_u8().await.unwrap());
+    }
+    assert_eq!(client.read_u8().await.unwrap(), 0x81);
+    old.cancel();
+    let n = timeout(Duration::from_secs(1), client.read_to_end(&mut data))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(n < 64 << 10);
+    let mut current = exchange("Upgrade", KEY, |req| {
+        let frames = futures_util::stream::iter(["current".into()]);
+        sessions
+            .serve(SocketUpgrade::new(req, "invalid").unwrap(), frames)
+            .unwrap()
+    })
+    .await;
+    data.clear();
+    current.read_to_end(&mut data).await.unwrap();
+    assert!(data.ends_with(b"\x81\x07current"));
+    sessions.shutdown().await;
 }
 
 #[tokio::test(start_paused = true)]

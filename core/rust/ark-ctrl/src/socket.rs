@@ -16,7 +16,7 @@ use tokio_tungstenite::{
     tungstenite::{
         Message, Utf8Bytes,
         handshake::server::create_response_with_body,
-        protocol::{Role, WebSocketConfig},
+        protocol::{CloseFrame, Role, WebSocketConfig, frame::coding::CloseCode},
     },
 };
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
@@ -85,12 +85,23 @@ impl SocketSessions {
         upgrade: SocketUpgrade,
         frames: impl Stream<Item = Utf8Bytes> + Send + 'static,
     ) -> Result<Response, ApiError> {
+        self.serve_cancellable(upgrade, frames, self.stop.clone())
+    }
+
+    /// 配置换代时即使写端正被慢客户端阻塞，也要释放这一代持有的订阅。
+    pub fn serve_cancellable(
+        &self,
+        upgrade: SocketUpgrade,
+        frames: impl Stream<Item = Utf8Bytes> + Send + 'static,
+        cancel: CancellationToken,
+    ) -> Result<Response, ApiError> {
         // 连等待 101 写出的阶段也要可取消，不能交给 axum 的独立 on_upgrade 任务。
         let stop = self.stop.clone();
         let task = self.tasks.track_future(async move {
             tokio::select! {
                 biased;
                 _ = stop.cancelled() => (),
+                _ = cancel.cancelled() => (),
                 _ = push(upgrade.connection, frames) => (),
             }
         });
@@ -140,7 +151,12 @@ async fn push(connection: OnUpgrade, frames: impl Stream<Item = Utf8Bytes>) {
                     let _ = timeout(WRITE_TIMEOUT, socket.flush()).await;
                     return;
                 }
-                Some(Ok(_)) => continue,
+                Some(Ok(Message::Pong(_))) => continue,
+                Some(Ok(_)) => {
+                    let close = CloseFrame { code: CloseCode::Protocol, reason: Utf8Bytes::default() };
+                    let _ = timeout(WRITE_TIMEOUT, socket.close(Some(close))).await;
+                    return;
+                }
                 _ => return,
             },
             frame = frames.next() => {
