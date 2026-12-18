@@ -40,6 +40,8 @@ export struct DashboardServices {
   private context: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
   private manualGeneration: number = 0;
   private manageRows: KeyedListSource<ServiceManageRowItem> = new KeyedListSource<ServiceManageRowItem>();
+  private listScroller: ListScroller = new ListScroller();
+  private manageScroller: ListScroller = new ListScroller();
 
   private syncManageRows(): void {
     this.manageRows.replace(this.settings.services.map((slot: ServiceSlot): ServiceManageRowItem => ({ key: slot.id })));
@@ -191,10 +193,12 @@ export struct DashboardServices {
       heading: $r('app.string.card_services'),
       subheading: this.managing ? $r('app.string.dash_service_manage_hint') :
         $r('app.string.dash_service_count', this.enabledSlots().length),
+      scroller: this.listScroller,
+      secondaryScroller: this.manageScroller,
       actions: (): void => { this.HeaderActions(); }
     }) {
       if (this.managing) {
-        List({ space: 8 }) {
+        List({ space: 8, scroller: this.manageScroller }) {
           LazyForEach(this.manageRows, (row: ServiceManageRowItem): void => {
             ListItem() {
               DashboardServiceRow({
@@ -220,7 +224,7 @@ export struct DashboardServices {
         .cachedCount(2, true)
         .contentEndOffset(24)
       } else {
-        List({ space: 8 }) {
+        List({ space: 8, scroller: this.listScroller }) {
           ForEach(this.enabledSlots(), (slot: ServiceSlot): void => {
             ListItem() {
               DashboardServiceRow({

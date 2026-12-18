@@ -24,6 +24,7 @@ export struct DashboardExit {
   @Local settings: DashboardSettings = dashboardSettings;
   @Local probe: ExitIpProbe = exitIpProbe;
   @Local details: boolean = false;
+  private detailScroller: Scroller = new Scroller();
   private appeared: boolean = false;
   private refreshGeneration: number = 0;
 
@@ -95,9 +96,11 @@ export struct DashboardExit {
     ScrollSheet({
       heading: $r('app.string.dash_exit_details'),
       showClose: true,
+      scroller: this.detailScroller,
       onClose: (): void => { this.details = false; }
     }) {
-      DashboardExitDetails({ visible: this.visible && this.details, onRefresh: (): void => { this.refresh(); } })
+      DashboardExitDetails({ visible: this.visible && this.details, scroller: this.detailScroller,
+        onRefresh: (): void => { this.refresh(); } })
     }
   }
 

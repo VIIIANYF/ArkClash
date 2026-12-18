@@ -1,8 +1,11 @@
 import { LengthMetrics } from '@kit.ArkUI';
-import { HdsNavigation, HdsNavigationTitleMode, TitleBarContentOptions } from '@kit.UIDesignKit';
-import { AppearanceState, appAppearance } from './AppearanceState';
+import {
+  HdsNavigation, HdsNavigationTitleMode, HdsTitleBarContentStyle, ScrollEffectType, TitleBarContentOptions,
+  TitleBarStyleOptions
+} from '@kit.UIDesignKit';
+import { AppearanceGlass, AppearanceState, appAppearance } from './AppearanceState';
 import { SymbolIcon } from './SymbolIcon';
-import { HEADER_ACTION, HEADER_GAP, PAGE_GUTTER, immersiveTitleStyle } from './Theme';
+import { HEADER_ACTION, HEADER_GAP, PAGE_GUTTER, hdsGlass } from './Theme';
 import { WindowInsets, windowInsets } from './WindowInsets';
 
 /** 抽屉标题栏顶距（16vp），与系统原生 bindSheet 标题栏齐平；配合 dragBar: false 避免系统在顶部 16vp 处裁切按钮与模糊层。 */
@@ -17,6 +20,27 @@ const SINGLE_LINE_HEADER_HEIGHT = 40;
 /** 主标题 26vp 相对 40vp 圆形按钮居中时的顶偏：(40 - 26) / 2 = 7vp，单双行标题统一以此对齐。 */
 const TITLE_BASELINE_OFFSET = 7;
 const TWO_LINE_HEADER_HEIGHT = TITLE_BASELINE_OFFSET + 26 + 1 + 17;
+
+const SHEET_TITLE_CONTENT_STYLE: HdsTitleBarContentStyle = {
+  titleStyle: { mainTitleColor: $r('sys.color.font_primary') },
+  backIconStyle: { iconColor: $r('sys.color.icon_primary'), backgroundColor: $r('sys.color.comp_background_tertiary') },
+  menuStyle: { iconColor: $r('sys.color.icon_primary'), backgroundColor: $r('sys.color.comp_background_tertiary') }
+};
+
+function sheetTitleStyle(glass: AppearanceGlass): TitleBarStyleOptions {
+  // 抽屉首行可能紧贴标题栏（如无外卡的纯文字行）；启用滚动过渡，未滚动时完全透明不模糊内容，上滑后再渐进显现。
+  return {
+    scrollEffectOpts: {
+      enableScrollEffect: true,
+      scrollEffectType: ScrollEffectType.IMMERSIVE_GRADIENT_BLUR,
+      blurEffectiveStartOffset: LengthMetrics.vp(0),
+      blurEffectiveEndOffset: LengthMetrics.vp(24)
+    },
+    systemMaterialEffect: hdsGlass(glass),
+    originalStyle: { contentStyle: SHEET_TITLE_CONTENT_STYLE },
+    scrollEffectStyle: { contentStyle: SHEET_TITLE_CONTENT_STYLE }
+  };
+}
 
 interface ScrollSheetHeaderState {
   heading: ResourceStr;
@@ -62,6 +86,9 @@ export struct ScrollSheet {
   @Param titleContent?: () => void = undefined;
   /** 可选标题栏右侧操作按钮（位于关闭按钮左侧）。 */
   @Param actions?: () => void = undefined;
+  /** 可选绑定内部滚动容器的 Scroller，供 HDS 在滚动偏移为 0 时保持标题栏透明、上滑后渐进模糊。 */
+  @Param scroller?: Scroller = undefined;
+  @Param secondaryScroller?: Scroller = undefined;
   @BuilderParam content: () => void = emptySheetSlot;
   @Event onClose: () => void = (): void => {};
 
@@ -162,6 +189,13 @@ export struct ScrollSheet {
     .clip(false)
   }
 
+  private boundScrollers(): Scroller[] {
+    const list: Scroller[] = [];
+    if (this.scroller !== undefined) { list.push(this.scroller); }
+    if (this.secondaryScroller !== undefined) { list.push(this.secondaryScroller); }
+    return list;
+  }
+
   build() {
     Stack({ alignContent: Alignment.Top }) {
       HdsNavigation() {
@@ -175,7 +209,7 @@ export struct ScrollSheet {
       .titleBar({
         padding: { start: LengthMetrics.vp(0), end: LengthMetrics.vp(0) },
         avoidLayoutSafeArea: false,
-        style: immersiveTitleStyle(this.appStyle.glass),
+        style: sheetTitleStyle(this.appStyle.glass),
         content: this.titleBarContent()
       })
       .titleMode(HdsNavigationTitleMode.MINI)
@@ -183,6 +217,7 @@ export struct ScrollSheet {
       .hideToolBar(true)
       .mode(NavigationMode.Stack)
       .backgroundColor(Color.Transparent)
+      .bindToScrollable(this.boundScrollers())
       .width('100%')
       .height('100%')
 

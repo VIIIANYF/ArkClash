@@ -43,6 +43,7 @@ export struct NodeSheet {
   @Local private selection: NodeGroupSelection = new NodeGroupSelection();
   @Local private nodeMenu: ProxyNodeMenuState = new ProxyNodeMenuState();
   @Local private listEnv: ProxyListEnv = new ProxyListEnv();
+  private listScroller: ListScroller = new ListScroller();
   private reductionListener: (enabled: boolean) => void = (enabled: boolean): void => {
     this.listEnv.motionEnabled = !enabled;
   };
@@ -226,7 +227,7 @@ export struct NodeSheet {
 
   @Builder
   NodeList() {
-    List({ space: PROXY_ENTRY_GAP, initialIndex: this.startIndex() }) {
+    List({ space: PROXY_ENTRY_GAP, initialIndex: this.startIndex(), scroller: this.listScroller }) {
       Repeat<ProxyNodeView>(this.group()?.nodes ?? [])
         .each((item: RepeatItem<ProxyNodeView>): void => {
           ListItem() {
@@ -264,6 +265,7 @@ export struct NodeSheet {
     ScrollSheet({
       heading: this.headerTitle(),
       subheading: $r('app.string.dash_node_count', this.group()?.nodes.length ?? 0),
+      scroller: this.listScroller,
       actions: (): void => { this.HeaderActions(); }
     }) {
       Column() {

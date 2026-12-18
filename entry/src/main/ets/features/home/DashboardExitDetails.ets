@@ -18,6 +18,7 @@ interface DashboardExitDetailField {
 export struct DashboardExitDetails {
   @Local private appStyle: AppearanceState = appAppearance;
   @Param visible: boolean = false;
+  @Param scroller: Scroller = new Scroller();
   @Event onRefresh: () => void = (): void => {};
   @Local probe: ExitIpProbe = exitIpProbe;
   @Local settings: DashboardSettings = dashboardSettings;
@@ -126,7 +127,7 @@ export struct DashboardExitDetails {
 
   build() {
     Column() {
-      Scroll() {
+      Scroll(this.scroller) {
         Column({ space: 16 }) {
           Column({ space: 16 }) {
             Column({ space: 6 }) {

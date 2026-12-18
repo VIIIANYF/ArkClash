@@ -21,6 +21,7 @@ export struct DashboardMemory {
   @Local core: MemoryStats = memoryStats;
   @Local ui: UiMemoryStats = uiMemoryStats;
   @Local details: boolean = false;
+  private detailScroller: Scroller = new Scroller();
   // 只把格式化后确实发生可见变化的派生值提交到卡片树，避免切页和 5 秒轮询空转重建。
   @Local private staleState: boolean = false;
   @Local private appAmount: string = '—';
@@ -129,9 +130,11 @@ export struct DashboardMemory {
     ScrollSheet({
       heading: $r('app.string.card_memory'),
       showClose: true,
+      scroller: this.detailScroller,
       onClose: (): void => { this.details = false; }
     }) {
-      DashboardMemoryDetails({ conn: this.conn, core: this.core, ui: this.ui, stale: this.staleState })
+      DashboardMemoryDetails({ conn: this.conn, core: this.core, ui: this.ui, stale: this.staleState,
+        scroller: this.detailScroller })
     }
   }
 
@@ -186,6 +189,7 @@ struct DashboardMemoryDetails {
   @Param @Require core: MemoryStats;
   @Param @Require ui: UiMemoryStats;
   @Param stale: boolean = false;
+  @Param scroller: Scroller = new Scroller();
 
   private usePss(): boolean {
     return !this.conn.coreReady || !this.core.received || this.core.corePssSwapBytes > 0;
@@ -205,7 +209,7 @@ struct DashboardMemoryDetails {
   }
 
   build() {
-    Scroll() {
+    Scroll(this.scroller) {
       Column({ space: 16 }) {
         Column({ space: 8 }) {
           if (this.usePss()) {

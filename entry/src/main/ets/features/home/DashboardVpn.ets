@@ -14,6 +14,7 @@ export struct DashboardVpn {
   @Param motionEnabled: boolean = false;
   @Local conn: Connection = connection;
   @Local details: boolean = false;
+  private detailScroller: Scroller = new Scroller();
 
   @Monitor('visible')
   sync(): void {
@@ -32,9 +33,10 @@ export struct DashboardVpn {
     ScrollSheet({
       heading: $r('app.string.dash_vpn'),
       showClose: true,
+      scroller: this.detailScroller,
       onClose: (): void => { this.details = false; }
     }) {
-      Scroll() {
+      Scroll(this.detailScroller) {
         Column({ space: 16 }) {
           Text(this.conn.sessionMode === 'tun' ? $r('app.string.dash_vpn_mode_tun') :
             $r('app.string.dash_vpn_mode_proxy'))

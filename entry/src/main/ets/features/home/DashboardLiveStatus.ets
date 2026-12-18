@@ -21,6 +21,7 @@ export struct DashboardLiveStatus {
   @Local private appStyle: AppearanceState = appAppearance;
   @Local private conn: Connection = connection;
   @Local private expanded: boolean = false;
+  private sheetScroller: Scroller = new Scroller();
   @Local private resources: GeoResourceStatus[] = [];
   @Local private resourceError: boolean = false;
   @Local private updates: AppUpdateState = appUpdateState;
@@ -239,9 +240,10 @@ export struct DashboardLiveStatus {
       heading: $r('app.string.live_status_title'),
       dragBar: false,
       showClose: true,
+      scroller: this.sheetScroller,
       onClose: (): void => { this.expanded = false; }
     }) {
-      Scroll() {
+      Scroll(this.sheetScroller) {
       Column({ space: 12 }) {
         Column() {
           ListRow({ title: $r('app.string.about_core'), value: this.coreLabel(), chevron: false })
