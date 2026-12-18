@@ -186,9 +186,13 @@ TUN 由 `core/internal/engine/tun.go` 单独持有，不走配置文件，所以
 
 ## Mahoro 嵌入边界（实验）
 
-[ADR-0061](adr/0061-mahoro-rust-core.md) 的 Rust 工作区位于 `core/rust/`。`ark-api` 用宿主凭据创建内嵌 controller，不挂载订阅指定的公开 UI 或 DoH 服务，不允许独立进程的配置写入和重启升级。`ark-platform` 在 OHOS 上将 Mahoro 的 Unix socket 保护回调接到 Network Kit；首次构造 `Tunnel` 前安装，回调和网络句柄缓存随 VPN 进程存活。当前上游通过 `mahoro-net` 的 `android-cmfa` 特性提供该钩子，不链接 `mahoro-cli`。
+[ADR-0061](adr/0061-mahoro-rust-core.md) 的 Rust 工作区位于 `core/rust/`。`ark-api` 用宿主凭据创建内嵌 controller，不挂载订阅指定的公开 UI 或 DoH 服务，不允许独立进程的配置写入和重启升级。使用 Mahoro 库的 `embed` 特性，不链接 Android 宿主或 `mahoro-cli`。
 
-这条链路仅在[嵌入验证](ci.md#mahoro-嵌入验证)中启用。上游未挂载 Tunnel 的资源下载可绕过 Dialer，系统 DNS 注入仍限 Android；尚不能将其作为应用 VPN 内核。`arkstore` 只与它共享工作区和锁文件，不依赖 Mahoro。
+在首次资源下载或创建 `Tunnel` 之前，OHOS 宿主调用 `ark_platform::install_network_hooks()`，安装进程级出站保护和系统 DNS 来源。默认网络或链路属性变化只使两个缓存失效；下次查询在阻塞线程读取 Network Kit，排除 TUN DNS，不清空仍有效的 DNS 应答。未安装保护或物理网络不可用时不放行出站，系统 DNS 发现失败时不改用公共服务器。
+
+系统 TUN 原件归宿主，Mahoro 只接收副本。OHOS 用户态栈按无 PI/VNET 头的 IP 包读写，不探测 `io_uring`；挂载期间共享非阻塞标志，关闭须等待监听器释放副本。读包计数和写故障通知按挂载隔离。
+
+这条链路仅在[嵌入验证](ci.md#mahoro-嵌入验证)中启用，不替代应用 VPN 内核。`arkstore` 只与它共享工作区和锁文件，不依赖 Mahoro。
 
 ## 构建产物
 

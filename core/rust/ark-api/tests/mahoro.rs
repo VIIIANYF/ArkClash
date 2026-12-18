@@ -15,7 +15,7 @@ use tower::ServiceExt;
 
 fn running() -> RunningConfig {
     #[cfg(target_env = "ohos")]
-    ark_platform::install_socket_protector();
+    ark_platform::install_network_hooks();
     let config = parse_and_validate(
         br#"
 mode: rule
@@ -189,6 +189,112 @@ async fn mixed_proxy_and_udp_require_protected_outbound_sockets() {
 
 #[cfg(target_env = "ohos")]
 #[tokio::test]
+async fn system_dns_uses_network_kit_without_public_fallback() {
+    ark_platform::install_network_hooks();
+    let provider = mahoro_dns::system_dns_provider().unwrap();
+    match provider.servers().await {
+        Ok(servers) => {
+            assert!(!servers.is_empty());
+            assert!(servers.iter().all(|server| server.port() == 53));
+        }
+        Err(error) => {
+            let detail = error.to_string();
+            assert!(
+                matches!(
+                    detail.as_str(),
+                    "OH_NetConn_GetDefaultNet: 201" | "OH_NetConn_GetDefaultNet: 2100208"
+                ),
+                "{detail}"
+            );
+            println!("Network Kit refused DNS discovery: {detail}");
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn embedded_tun_echoes_ip_packets_and_releases_only_its_duplicate() {
+    use std::io::Read;
+    use std::os::fd::AsFd;
+    use std::time::Duration;
+
+    use mahoro_inbound::tun::{
+        TunFdOptions, TunHealthCounters, TunListener, TunOptions, UdpSessions,
+    };
+    use socket2::{Domain, Socket, Type};
+    use tokio::io::Interest;
+    use tokio::io::unix::AsyncFd;
+    use tokio::time::timeout;
+
+    // OHOS shell 禁止 Unix 数据报收发。SEQPACKET 保留 IP 包边界，不需要系统 VPN 权限。
+    let echo = [
+        0x45, 0, 0, 32, 0, 0, 0, 0, 64, 1, 0x0c, 0x4e, 172, 19, 0, 1, 192, 0, 2, 123, 8, 0, 0x06,
+        0xfa, 0x12, 0x34, 0, 1, b'p', b'i', b'n', b'g',
+    ];
+    let options = TunOptions {
+        device: "vpn".into(),
+        mtu: 1500,
+        gso: false,
+        inet4_address: vec!["172.19.0.1/30".parse().unwrap()],
+        inet6_address: vec![],
+        loopback_addresses: vec![],
+        dns_hijack: vec![],
+        disable_icmp_forwarding: true,
+        icmp_timeout: Duration::from_secs(1),
+        congestion: None,
+        route: Default::default(),
+    };
+    let tunnel = running().tunnel;
+    timeout(Duration::from_secs(5), async {
+        for _ in 0..20 {
+            let (mut original, host) = Socket::pair(Domain::UNIX, Type::SEQPACKET, None).unwrap();
+            host.set_nonblocking(true).unwrap();
+            // SAFETY: AsyncFd 独占 host，传给 Mahoro 的是另一端的副本。
+            let host = unsafe { AsyncFd::register(host) }.unwrap();
+            let health = Arc::new(TunHealthCounters::new(Duration::from_secs(8), || {
+                panic!("healthy queue reported a write stall");
+            }));
+            let current = tunnel.clone();
+            let listener = TunListener::start_from_fd_with_options(
+                &options,
+                Arc::new(move || current.clone()),
+                original.as_fd().try_clone_to_owned().unwrap(),
+                TunFdOptions {
+                    allow_io_uring: false,
+                    health: Some(health.clone()),
+                },
+                UdpSessions::default(),
+            )
+            .unwrap();
+            assert_eq!(host.get_ref().send(&echo).unwrap(), echo.len());
+            let mut reply = [0; 1500];
+            let n = host
+                .async_io(Interest::READABLE, |mut fd| fd.read(&mut reply))
+                .await
+                .unwrap();
+            assert_eq!(&reply[12..16], &echo[16..20]);
+            assert_eq!(&reply[16..20], &echo[12..16]);
+            assert_eq!(reply[20], 0);
+            assert_eq!(&reply[24..n], &echo[24..]);
+            assert_eq!(health.read_packets(), 1);
+            listener.close().await;
+            assert_eq!(host.get_ref().send(b"owner").unwrap(), 5);
+            let n = original.read(&mut reply).unwrap();
+            assert_eq!(&reply[..n], b"owner");
+            drop(original);
+            assert_eq!(
+                host.get_ref().read(&mut reply).unwrap(),
+                0,
+                "TUN duplicate leaked"
+            );
+        }
+    })
+    .await
+    .unwrap();
+}
+
+#[cfg(target_env = "ohos")]
+#[tokio::test]
 async fn network_kit_protects_or_refuses_the_socket_before_binding() {
     use std::io::ErrorKind;
     use std::os::fd::OwnedFd;
@@ -198,7 +304,7 @@ async fn network_kit_protects_or_refuses_the_socket_before_binding() {
     use mahoro_net::loopback::LoopbackDetector;
     use socket2::{Domain, Protocol, Socket, Type};
 
-    ark_platform::install_socket_protector();
+    ark_platform::install_network_hooks();
     assert!(underlay_hooks_active());
     assert!(LoopbackDetector::from_environment().is_none());
     // 在裸 hdc shell 中，socket(AF_INET) 本身就可能被拒绝，尚未进入 Mahoro 钩子。

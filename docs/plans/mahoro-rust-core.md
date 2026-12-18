@@ -2,7 +2,7 @@
 
 关联决策：[ADR-0061](../adr/0061-mahoro-rust-core.md) · 现行架构：[架构文档](../architecture.md) · 平台约束：[平台陷阱](../agents/platform-pitfalls.md)
 
-> **状态**：规划稿 — **Stage 0 交叉编译、ELF/TLS 审计与 API 26 x86_64 模拟器原生冒烟已通过**（2026-12-18 实测，未修改生产构建脚本或业务代码；ARM64 真机 TUN 转发、物理网络绑定与四项产品底线仍待真机验收）。本规划基于 ArkClash（`exp/rust-core` @ `e11195f`，mihomo `v1.19.34`）与 `/run/media/xfy/Plextor512/Developer/mahoro`（`v1.19.34`–`v1.19.35`）编写。
+> **状态**：Stage 1 进行中。Stage 0 交叉编译、ELF/TLS 审计与 API 26 x86_64 模拟器原生冒烟已通过；生产内核仍为 Go。ARM64 真机 TUN 转发、物理网络绑定与四项产品底线仍待真机验收。本规划基于 ArkClash（`exp/rust-core` @ `e11195f`，mihomo `v1.19.34`）与 `/run/media/xfy/Plextor512/Developer/mahoro`（`v1.19.34`–`v1.19.35`）编写。
 
 ---
 
@@ -252,6 +252,17 @@ flowchart LR
   - **Tag 命名约定**：同一 Mihomo 基线下的嵌入接口迭代或紧急修补，在 `mahoro` 的 `main` 上打**非 `v*` 前缀的不可变 tag**，格式为 `embed/v<mihomo版本>-<递增序号>`（如 `embed/v1.19.35-1`），既遵守 `mahoro` ADR-011 不单独涨基线版本号，又避免触发 `mahoro/.github/workflows/release.yml` 对 `v*` tag 的全平台公开发版流水线；后续遇到无需附加修补的正式基线版本时，也可直接切到 `v<mihomo版本>` 正式 tag。
   - **升级流程**：`git -C third_party/mahoro fetch --tags && git -C third_party/mahoro checkout <tag>` → 刷新 `core/rust/Cargo.lock` → 跑宿主回归与双 ABI 构建 → 单独提交 gitlink 与 lockfile 变更。
 - **门禁**：`mahoro` 工作区 `cargo test --workspace` 全绿 + OHOS 双 ABI `cargo check` 全绿 + 零绕过 `SocketProtector` 的出站路径审计记录。
+
+#### PR-1 / PR-2 的出站与 fd 边界
+
+| 当前库入口 | 物理出站路径 |
+| --- | --- |
+| 资源预下载、重定向、DNS bootstrap | 无 `Tunnel` 时域名经 `lookup_system_host`，TCP 经 `Dialer`；已有 `Tunnel` 时沿用内部规则拨号。 |
+| `system://`、UDP、TCP、DoT、DoH、DoQ、DoH3、DHCP | 普通 DNS 经 `Dialer`，QUIC 直接端点用 `bind_udp_for`，路由端点使用隧道数据报。DHCP 在 bind 前单独保护。 |
+| EasyTier、WireGuard/Amnezia、MASQUE、OpenVPN、Mieru、KCP | 宿主适配器经 `Dialer`、已保护的 QUIC socket 或委托代理；协议栈内的虚拟 IP 包不是物理 socket。FakeTCP 的握手与 RAW 各保护一次。 |
+| ZeroTier、Tailscale | ZeroTier 的独立 `NetDialer` 由 Mahoro underlay 替换；Tailscale 注入 TCP/UDP，重绑复用 binder，Tailnet Lock 的引导和后台 RPC 共用设备拨号配置。 |
+
+该范围不含独立调用 vendor、未启用的端口映射或出口转发。FakeTCP 的特权 RAW fd、Tailscale 实际联网和 OHOS 真机出站仍需专项验证；Tailscale 的实验性运行门禁不因编译了 feature 而解除。`TunListener::start_from_fd_with_options` 使用宿主提供的单队列副本；本地队列收发、写故障与回收测试不能替代真机 VPN 验收。
 
 ### Stage 2：ArkClash Rust 控制面自底向上构建（L5 → L0）
 

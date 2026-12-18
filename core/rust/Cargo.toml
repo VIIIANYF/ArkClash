@@ -15,12 +15,12 @@ publish = false
 
 [workspace.dependencies]
 ark-platform = { path = "ark-platform" }
-mahoro-api = { path = "../../third_party/mahoro/crates/mahoro-api" }
+mahoro-api = { path = "../../third_party/mahoro/crates/mahoro-api", features = ["embed"] }
 mahoro-common = { path = "../../third_party/mahoro/crates/mahoro-common" }
-mahoro-core = { path = "../../third_party/mahoro/crates/mahoro-core", default-features = false, features = ["tun-userspace"] }
+mahoro-core = { path = "../../third_party/mahoro/crates/mahoro-core", default-features = false, features = ["tun-userspace", "embed"] }
+mahoro-dns = { path = "../../third_party/mahoro/crates/mahoro-dns", features = ["embed"] }
 mahoro-inbound = { path = "../../third_party/mahoro/crates/mahoro-inbound" }
-# 当前 main 只在 mahoro-net 的这个特性下公开 Unix socket 保护钩子并停用 netlink 回环检测。不引入 CLI/JNI。
-mahoro-net = { path = "../../third_party/mahoro/crates/mahoro-net", features = ["android-cmfa"] }
+mahoro-net = { path = "../../third_party/mahoro/crates/mahoro-net", features = ["embed"] }
 mahoro-transport = { path = "../../third_party/mahoro/crates/mahoro-transport", default-features = false }
 
 [workspace.dependencies.mahoro-outbound]

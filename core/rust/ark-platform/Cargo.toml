@@ -10,4 +10,6 @@ publish.workspace = true
 workspace = true
 
 [target.'cfg(target_env = "ohos")'.dependencies]
+libc = "0.2"
+mahoro-dns.workspace = true
 mahoro-net.workspace = true

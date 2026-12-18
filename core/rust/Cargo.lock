@@ -243,6 +243,7 @@ dependencies = [
  "mahoro-api",
  "mahoro-common",
  "mahoro-core",
+ "mahoro-dns",
  "mahoro-inbound",
  "mahoro-net",
  "mahoro-outbound",
@@ -257,6 +258,8 @@ dependencies = [
 name = "ark-platform"
 version = "0.1.0"
 dependencies = [
+ "libc",
+ "mahoro-dns",
  "mahoro-net",
 ]
 
@@ -4576,6 +4579,8 @@ dependencies = [
  "ipnet",
  "md-5",
  "portable-atomic",
+ "rustix",
+ "smallvec",
  "tcpip",
  "tokio",
  "tokio-smoltcp",
