@@ -61,7 +61,7 @@ export struct DashboardAddSheet {
         .lineHeight(26)
         .fontWeight(600)
         .width('100%')
-        .padding({ left: 16, right: 16, top: 24, bottom: 8 })
+        .padding({ left: 16, right: 16, top: 20, bottom: 8 })
       if (this.cards.length === 0) {
         Text($r('app.string.dash_all_added'))
           .fontFamily(this.appStyle.fontFamily)

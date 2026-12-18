@@ -485,7 +485,7 @@ export struct ConnectionsPage {
         }
       })
     }
-    .height('100%')
+    .height(this.inSheet ? 40 : '100%')
     .alignItems(VerticalAlign.Center)
     .padding({ right: this.inSheet ? 0 : PAGE_GUTTER })
   }
@@ -677,8 +677,7 @@ export struct ConnectionsPage {
           .onClick((): void => { this.onClose(); })
         }
         .width('100%')
-        .height(60)
-        .padding({ left: PAGE_GUTTER, right: PAGE_GUTTER, top: 12, bottom: 4 })
+        .padding({ left: PAGE_GUTTER, right: PAGE_GUTTER, top: 20, bottom: 8 })
         .alignItems(VerticalAlign.Center)
         Column() {
           this.Body()

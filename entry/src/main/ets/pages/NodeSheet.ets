@@ -169,7 +169,7 @@ export struct NodeSheet {
       .onClick((): void => { if (!(this.group()?.testing ?? false)) { this.testAll(); } })
     }
     .width('100%')
-    .padding({ left: 20, right: 16, top: 24, bottom: 8 })
+    .padding({ left: 20, right: 16, top: 20, bottom: 8 })
   }
 
   @Builder
