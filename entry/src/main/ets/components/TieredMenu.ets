@@ -18,6 +18,7 @@ const PICK_BACK_MS = 160;
 export interface TieredOption {
   key: string;
   label: ResourceStr;
+  icon?: Resource;
 }
 
 export interface TieredRow {
@@ -51,6 +52,10 @@ class MenuSurface implements AttributeModifier<ColumnAttribute> {
 
 const MENU_SURFACE = new MenuSurface();
 const OPEN_MS = 300;
+const CLOSE_MS = 200;
+const FADE_IN_MS = 100;
+const FADE_OUT_DELAY_MS = 100;
+const FADE_OUT_MS = 110;
 
 function sideTransition(motion: boolean, anchorEnd: boolean): TransitionEffect {
   if (!motion) { return TransitionEffect.IDENTITY; }
@@ -76,6 +81,7 @@ struct TieredMenuLine {
   @Param picked: boolean = false;
   @Param hasOptions: boolean = false;
   @Param arrow: Resource = $r('sys.symbol.chevron_down');
+  @Param arrowRotated: boolean = false;
   @Param danger: boolean = false;
   @Param disabled: boolean = false;
   @Param hot: boolean = false;
@@ -126,9 +132,12 @@ struct TieredMenuLine {
             .animation({ curve: curves.springMotion(0.3, 0.6) }) : TransitionEffect.IDENTITY)
       }
       if (this.hasOptions) {
-        SymbolGlyph(this.arrow)
-          .fontSize(16)
-          .fontColor([this.hot || this.heading ? this.appStyle.palette.brand : $r('sys.color.font_tertiary')])
+        SymbolIcon({
+          symbol: this.arrow,
+          iconSize: 16,
+          iconColor: this.hot || this.heading ? this.appStyle.palette.brand : $r('sys.color.font_tertiary')
+        })
+          .rotate({ angle: this.arrowRotated ? 180 : 0 })
           .margin({ left: -6 })
       }
     }
@@ -176,7 +185,10 @@ export struct TieredMenu {
   @Event onClose: () => void = (): void => {};
   @Local private subKey: string = '';
   @Local private lifted: boolean = false;
+  @Local private panelOpacity: number = 0;
   private opening: boolean = false;
+  private mounted: boolean = true;
+  private animGen: number = 0;
   @Local private systemReduceMotion: boolean = false;
   private timer: number = -1;
   private rowHeights: Map<string, number> = new Map<string, number>();
@@ -192,6 +204,8 @@ export struct TieredMenu {
   }
 
   aboutToDisappear(): void {
+    this.mounted = false;
+    ++this.animGen;
     this.clearTimer();
     try {
       accessibility.offAnimationReduceStateChange(this.reduceMotionChanged);
@@ -272,33 +286,78 @@ export struct TieredMenu {
     return PAD * 2 + header + options;
   }
 
-  // 先布置和原行重合的面板，初次测量完成后才有可插值的起始尺寸。
+  // 先布置和原行重合的透明面板，初次测量完成后再展开尺寸并淡入浮层与阴影。
   private expandAfterLayout(): void {
-    if (!this.opening) { return; }
+    if (!this.opening || !this.mounted) { return; }
     this.opening = false;
-    this.getUIContext().animateTo({ duration: OPEN_MS, curve: curves.cubicBezierCurve(0.2, 0, 0.18, 1) }, (): void => {
+    ++this.animGen;
+    const ui = this.getUIContext();
+    ui.animateTo({ duration: OPEN_MS, curve: curves.cubicBezierCurve(0.2, 0, 0.18, 1) }, (): void => {
       this.lifted = true;
+    });
+    ui.animateTo({ duration: FADE_IN_MS, curve: Curve.EaseOut }, (): void => {
+      this.panelOpacity = 1;
     });
   }
 
   private showSub(key: string): void {
     this.clearTimer();
+    const wasOpening = this.opening;
     this.opening = false;
     if (!this.motion()) {
+      ++this.animGen;
       this.subKey = key;
       this.lifted = key !== '';
+      this.panelOpacity = key !== '' ? 1 : 0;
       return;
     }
     if (!this.insets.wide && !this.showingOptions && key !== '') {
+      ++this.animGen;
       this.opening = true;
+      this.panelOpacity = 0;
       this.subKey = key;
       return;
     }
     const ui = this.getUIContext();
     if (!this.insets.wide && key === '') {
-      ui.animateTo({ duration: 180, curve: Curve.FastOutSlowIn, onFinish: (): void => {
-        if (!this.lifted) { this.subKey = ''; }
-      } }, (): void => { this.lifted = false; });
+      if (!this.lifted) {
+        if (wasOpening) {
+          ++this.animGen;
+          this.subKey = '';
+          this.panelOpacity = 0;
+        }
+        return;
+      }
+      const gen = ++this.animGen;
+      ui.animateTo({ duration: CLOSE_MS, curve: Curve.FastOutSlowIn }, (): void => {
+        this.lifted = false;
+      });
+      // 收起尾段把浮层与阴影淡出到透明后再卸载，避免缩回单行时硬切消失。
+      ui.animateTo({
+        delay: FADE_OUT_DELAY_MS,
+        duration: FADE_OUT_MS,
+        curve: Curve.EaseOut,
+        onFinish: (): void => {
+          if (this.mounted && this.animGen === gen && !this.lifted) {
+            this.subKey = '';
+          }
+        }
+      }, (): void => {
+        this.panelOpacity = 0;
+      });
+      return;
+    }
+    ++this.animGen;
+    if (!this.insets.wide && key !== '') {
+      const timing: AnimateParam = this.subKey !== key ? { curve: curves.springMotion(0.36, 0.88) } :
+        { duration: OPEN_MS, curve: curves.cubicBezierCurve(0.2, 0, 0.18, 1) };
+      ui.animateTo(timing, (): void => {
+        this.subKey = key;
+        this.lifted = true;
+      });
+      ui.animateTo({ duration: FADE_IN_MS, curve: Curve.EaseOut }, (): void => {
+        this.panelOpacity = 1;
+      });
       return;
     }
     const timing: AnimateParam = this.showingOptions && key !== '' ? { curve: curves.springMotion(0.36, 0.88) } :
@@ -306,6 +365,7 @@ export struct TieredMenu {
     ui.animateTo(timing, (): void => {
       this.subKey = key;
       this.lifted = key !== '';
+      this.panelOpacity = key !== '' ? 1 : 0;
     });
   }
 
@@ -388,21 +448,23 @@ export struct TieredMenu {
   FloatingPanel() {
     Column() {
       if (!this.insets.wide) {
-        TieredMenuLine({ label: this.current().label, icon: this.current().icon, heading: true,
-          hasOptions: true, arrow: $r('sys.symbol.chevron_up'), motionEnabled: this.motion(),
-          onTap: (): void => this.showSub('') })
+        TieredMenuLine({ label: this.current().label, icon: this.current().icon, heading: this.lifted,
+          hasOptions: true, arrow: $r('sys.symbol.chevron_down'), arrowRotated: this.lifted,
+          motionEnabled: this.motion(), onTap: (): void => this.showSub('') })
         this.Separator()
       }
       ForEach(this.current().options ?? [], (option: TieredOption): void => {
         TieredMenuLine({
           label: option.label,
-          indent: !this.insets.wide && this.current().icon !== undefined,
+          icon: option.icon,
+          indent: option.icon === undefined && !this.insets.wide && this.current().icon !== undefined,
           checked: this.current().selected === option.key,
           picked: this.current().selected === option.key,
           disabled: this.current().disabled === true,
           motionEnabled: this.motion(),
           onTap: (): void => this.tapOption(this.current(), option)
         })
+          .opacity(this.insets.wide || this.lifted ? 1 : 0)
           .transition(TransitionEffect.IDENTITY)
       }, (option: TieredOption): string => `${this.subKey}:${option.key}`)
     }
@@ -415,6 +477,7 @@ export struct TieredMenu {
     .position({ x: this.insets.wide ? (this.anchorEnd ? 0 : this.menuWidth + SIDE_GAP) :
       (this.lifted ? 0 : OVERHANG), y: 0 })
     .translate({ y: this.rowTop() })
+    .opacity(this.insets.wide ? 1 : this.panelOpacity)
     .transition(this.insets.wide ? sideTransition(this.motion(), this.anchorEnd) : TransitionEffect.IDENTITY)
     .hitTestBehavior(this.lifted ? HitTestMode.Default : HitTestMode.None)
     .onClick((): void => {})

@@ -14,6 +14,7 @@ function rule(key: string, solid: boolean = false): SymbolIconRule {
 const SYMBOL_RULES: Map<number, SymbolIconRule> = new Map<number, SymbolIconRule>([
   [$r('sys.symbol.bolt').id, rule('speedtest')],
   [$r('sys.symbol.bolt_fill').id, rule('speedtest', true)],
+  [$r('sys.symbol.chevron_left').id, rule('back')],
   [$r('sys.symbol.chevron_right').id, rule('forward')],
   [$r('sys.symbol.chevron_down').id, rule('expand')],
   [$r('sys.symbol.chevron_up').id, rule('collapse')],
