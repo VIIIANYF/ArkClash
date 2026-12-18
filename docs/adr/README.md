@@ -65,3 +65,4 @@
 | [0058](0058-mixed-port-conflict-does-not-block-vpn.md) | 混合代理端口占用时保持 VPN 转发 | 已采纳，真机待验收 |
 | [0059](0059-phone-task-keeping-and-notice-channel.md) | 手机端计算任务保活（ACL）与通知子方式选择 | 已采纳 |
 | [0060](0060-proxy-health-alerts.md) | 根据 mihomo 健康检查结果发送节点异常提醒 | 已实现，待真机验收 |
+| [0061](0061-mahoro-rust-core.md) | 用纯 Rust 内核 Mahoro 替代 Go mihomo 实现 `libclash.so` | 提议 |
