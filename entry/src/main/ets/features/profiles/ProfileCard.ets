@@ -96,16 +96,12 @@ export struct ProfileCard {
 
   private detailOptions(): TieredOption[] {
     const options: TieredOption[] = [];
-    if (this.extensionAvailable) {
-      options.push({ key: 'extension', label: $r('app.string.profile_extension') });
-    }
-    options.push({ key: 'runtime', label: $r('app.string.profile_runtime_preview') });
-    options.push({ key: 'details', label: $r('app.string.profile_details_title') });
     if (this.item.isSubscription) {
-      options.push({ key: 'copy', label: $r('app.string.action_copy_link') });
-      options.push({ key: 'share', label: $r('app.string.profile_qr_share') });
+      options.push({ key: 'copy', label: $r('app.string.action_copy_link'), icon: $r('sys.symbol.link') });
+      options.push({ key: 'share', label: $r('app.string.profile_qr_share'), icon: $r('sys.symbol.qrcode') });
     }
-    options.push({ key: 'export', label: $r('app.string.profile_export') });
+    options.push({ key: 'runtime', label: $r('app.string.profile_runtime_preview'), icon: $r('sys.symbol.layer') });
+    options.push({ key: 'export', label: $r('app.string.profile_export'), icon: $r('sys.symbol.arrow_down_to_line') });
     return options;
   }
 
@@ -116,6 +112,12 @@ export struct ProfileCard {
     ];
     if (this.item.isSubscription) {
       rows.push({ key: 'update', label: $r('app.string.action_update'), icon: $r('sys.symbol.arrow_clockwise'),
+        disabled: busy });
+    }
+    rows.push({ key: 'details', label: $r('app.string.profile_details_title'), icon: $r('sys.symbol.info_circle'),
+      disabled: busy });
+    if (this.extensionAvailable) {
+      rows.push({ key: 'extension', label: $r('app.string.profile_extension'), icon: $r('sys.symbol.square_stack_3d'),
         disabled: busy });
     }
     rows.push({ key: 'more', label: $r('app.string.action_more'), icon: $r('sys.symbol.ellipsis_circle'),
