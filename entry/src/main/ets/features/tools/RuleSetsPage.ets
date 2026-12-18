@@ -515,7 +515,6 @@ export struct RuleSetsPage {
       searchLabel: $r('app.string.diagnostics_search'),
       clearLabel: $r('app.string.header_search_clear'),
       closeLabel: $r('app.string.header_search_close'),
-      matchCount: this.query.trim() !== '' ? this.visibleCount : -1,
       leadingGap: HEADER_GAP,
       trailingGap: HEADER_GAP,
       available: !this.loading && !this.failed && !this.sorting,

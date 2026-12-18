@@ -265,7 +265,6 @@ export struct DnsPage {
       searchLabel: $r('app.string.diagnostics_search'),
       clearLabel: $r('app.string.header_search_clear'),
       closeLabel: $r('app.string.header_search_close'),
-      matchCount: this.store.query.trim() !== '' ? this.store.visibleRecords : -1,
       leadingGap: HEADER_GAP,
       trailingGap: HEADER_GAP,
       motionEnabled: !this.reduceMotion,

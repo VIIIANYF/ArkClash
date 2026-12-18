@@ -202,15 +202,6 @@ export struct ProxyToolbar {
       .textOverflow({ overflow: TextOverflow.Ellipsis })
   }
 
-  private matchCount(): number {
-    if (this.browser.query.trim() === '') {
-      return -1;
-    }
-    let count = 0;
-    this.browser.groups.forEach((group: ProxyGroupView): void => { count += group.nodes.length; });
-    return count;
-  }
-
   @Builder
   private searchHeader() {
     HeaderSearch({
@@ -223,7 +214,6 @@ export struct ProxyToolbar {
       searchLabel: $r('app.string.proxy_search'),
       clearLabel: $r('app.string.header_search_clear'),
       closeLabel: $r('app.string.header_search_close'),
-      matchCount: this.matchCount(),
       motionEnabled: this.motionEnabled,
       onOpen: (): void => this.onSearch(true),
       onClose: (): void => this.onSearch(false),

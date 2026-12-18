@@ -468,7 +468,6 @@ export struct ConnectionsPage {
       searchLabel: this.searchPlaceholder(),
       clearLabel: $r('app.string.header_search_clear'),
       closeLabel: $r('app.string.header_search_close'),
-      matchCount: this.store.query.trim() !== '' ? this.store.visibleRecords : -1,
       leadingGap: this.inSheet ? 0 : HEADER_GAP,
       trailingGap: this.inSheet ? 0 : HEADER_GAP,
       motionEnabled: !this.reduceMotion,

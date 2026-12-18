@@ -750,7 +750,6 @@ export struct LogsPage {
       searchLabel: $r('app.string.logs_search'),
       clearLabel: $r('app.string.header_search_clear'),
       closeLabel: $r('app.string.header_search_close'),
-      matchCount: this.query.trim() !== '' ? this.shownCount : -1,
       leadingGap: HEADER_GAP,
       trailingGap: HEADER_GAP,
       available: this.searchAvailable(),

@@ -522,7 +522,6 @@ export struct LocalProxiesPage {
       searchLabel: $r('app.string.proxy_search'),
       clearLabel: $r('app.string.header_search_clear'),
       closeLabel: $r('app.string.header_search_close'),
-      matchCount: this.query.trim() !== '' ? this.visible.length : -1,
       leadingGap: HEADER_GAP,
       trailingGap: HEADER_GAP,
       available: !this.loading && !this.failed && !this.busy,

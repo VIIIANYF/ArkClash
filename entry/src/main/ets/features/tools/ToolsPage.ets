@@ -185,7 +185,6 @@ export struct ToolsPage {
         searchLabel: $r('app.string.tools_search_placeholder'),
         clearLabel: $r('app.string.header_search_clear'),
         closeLabel: $r('app.string.header_search_close'),
-        matchCount: this.searchQuery.trim() !== '' ? this.filteredSearchItems().length : -1,
         motionEnabled: !this.reduceMotion,
         onOpen: (): void => this.setSearchOpen(true),
         onClose: (): void => this.setSearchOpen(false),

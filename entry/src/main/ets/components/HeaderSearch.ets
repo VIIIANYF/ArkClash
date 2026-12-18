@@ -14,7 +14,6 @@ const FIELD_OPEN_DURATION = 167;
 const FIELD_CLOSE_DURATION = 120;
 const FIELD_DELAY = 50;
 const FIELD_ICON_SIZE = 20;
-const COUNT_WIDTH = 30;
 const CLEAR_SIZE = 28;
 const CLEAR_ICON_SIZE = 14;
 // 输入框等搜索框伸展起来再淡入（+100ms 起 90ms，同时从模糊对焦），避免文字挤在半宽的框里；收起时先 45ms 淡掉。
@@ -48,8 +47,6 @@ export struct HeaderSearch {
   @Param searchLabel: ResourceStr = '';
   @Param clearLabel: ResourceStr = '';
   @Param closeLabel: ResourceStr = '';
-  /** 命中条数；小于 0 时不显示。 */
-  @Param matchCount: number = -1;
   /** 展开后左缘离标题区起点的距离：二级页留出与返回键的间隔，一级页为 0。 */
   @Param leadingGap: number = 0;
   /** 圆键与右侧下一个圆键之间的间隔；标题区右边紧接着别的圆键时传 HEADER_GAP。 */
@@ -185,7 +182,7 @@ export struct HeaderSearch {
               .placeholderColor($r('sys.color.font_tertiary'))
               .layoutWeight(1)
               .height(HEADER_ACTION_SIZE)
-              .padding(0)
+              .padding({ right: this.dest.provided ? 14 : 0 })
               .borderRadius(0)
               .backgroundColor(Color.Transparent)
               .caretColor(this.appStyle.palette.brand)
@@ -213,18 +210,6 @@ export struct HeaderSearch {
                   TransitionEffect.OPACITY.animation({ duration: INPUT_FADE_OUT, curve: Curve.Linear })
                 ) :
                 TransitionEffect.IDENTITY)
-
-            // 命中数和清除键宽度固定，数字变化不挤动输入区。
-            Text(this.matchCount >= 0 ? this.matchCount.toString() : '')
-              .width(COUNT_WIDTH)
-              .textAlign(TextAlign.End)
-              .fontFamily(this.appStyle.fontFamily)
-              .fontSize(13)
-              .fontWeight(500)
-              .fontFeature('"tnum" on')
-              .fontColor($r('sys.color.font_tertiary'))
-              .maxLines(1)
-              .visibility(this.query.trim() !== '' && this.matchCount >= 0 ? Visibility.Visible : Visibility.Hidden)
 
             if (!this.dest.provided) { Button({ type: ButtonType.Circle }) {
               AppGlyph({ name: 'close', iconSize: CLEAR_ICON_SIZE, iconColor: $r('sys.color.font_secondary') })
