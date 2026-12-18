@@ -13,9 +13,6 @@ export const HEADER_MENU_FONT: Font = { size: 15, weight: FontWeight.Normal };
 
 const HEADER_MENU_TARGET_SPACE = 8;
 const VALUE_MENU_TARGET_SPACE = 6;
-// 退出严禁使用弹簧：系统文档明确指出弹簧拖尾会导致菜单消失后短暂无法响应下层事件。
-const MENU_ENTER_FADE_MS = 100;
-const MENU_EXIT_MS = 135;
 
 export interface MenuAnchorOptions {
   placement?: Placement;
@@ -49,34 +46,17 @@ function resolveMotion(motionEnabled?: boolean): boolean {
   }
 }
 
-/** 背板与文字同时抵达锚点，避免纵横缩放速度不同造成字形拉伸。 */
-export function menuTransition(motionEnabled: boolean, centerX: string | number = '90%',
-  centerY: string | number = '0%'): TransitionEffect {
-  if (!motionEnabled) {
-    return TransitionEffect.IDENTITY;
-  }
-  const enter = TransitionEffect.OPACITY.animation({ duration: MENU_ENTER_FADE_MS, curve: Curve.EaseOut })
-    .combine(TransitionEffect.scale({ x: 0.8, y: 0.8, centerX, centerY })
-      .animation({ curve: curves.springMotion(0.34, 0.82) }));
-  const exit = TransitionEffect.OPACITY
-    .combine(TransitionEffect.scale({ x: 0.88, y: 0.88, centerX, centerY }))
-    .animation({ duration: MENU_EXIT_MS, curve: Curve.EaseIn });
-  return TransitionEffect.asymmetric(enter, exit);
-}
-
 /** 标题栏与行内下拉菜单共用定位与过渡；锚点在 aboutToDisappear 即刻松开，与收回动画同步。 */
 export function headerMenuOptions(motionEnabled?: boolean, options?: MenuAnchorOptions): MenuOptions {
   const motion = resolveMotion(motionEnabled);
   const space = options?.targetSpace ?? HEADER_MENU_TARGET_SPACE;
   const placement = options?.placement ?? Placement.BottomRight;
-  const centerX = options?.centerX ?? '90%';
-  // 系统未回调菜单是否因空间不足自动翻转到上方，未指定时统一按顶边锚定。
-  const centerY = options?.centerY ?? (placement === Placement.TopRight || placement === Placement.TopLeft ||
-    placement === Placement.Top ? '100%' : '0%');
   const result: MenuOptions = {
     placement: placement,
     targetSpace: LengthMetrics.vp(space),
-    transition: menuTransition(motion, centerX, centerY),
+    // MenuOptions.transition 作用在外层 MenuWrapper 上，按百分比缩放会在居中抽屉或行内偏离锚点按钮；
+    // 常规态留空走系统原生过渡（精确锚定被点按钮），减弱动态时直接关闭动效。
+    transition: motion ? undefined : TransitionEffect.IDENTITY,
     onWillAppear: (): void => { options?.onOpenChange?.(true); },
     aboutToDisappear: (): void => { options?.onOpenChange?.(false); },
     onDisappear: (): void => {
