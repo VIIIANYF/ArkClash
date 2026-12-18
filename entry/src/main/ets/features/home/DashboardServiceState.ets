@@ -29,7 +29,7 @@ export class DashboardServiceState {
       this.abort();
       this.results = {};
       this.failed = false;
-    } else if (targetsChanged && this.busyIds.some((id: string): boolean => !ids.includes(id))) {
+    } else if (visible && targetsChanged && this.busyIds.some((id: string): boolean => !ids.includes(id))) {
       this.abort();
     }
     if (routeChanged || entering) {
@@ -46,9 +46,10 @@ export class DashboardServiceState {
     this.routed = routed;
     this.visible = visible;
     this.watchedIds = ids;
-    if (!visible) {
+    // 离页不中断已有的一次性检测，避免切页再切回重新加载；仅在断开/路由变更时中止，且离页后不新起检测。
+    if (!routed) {
       this.abort();
-    } else {
+    } else if (visible) {
       this.startPending();
     }
   }
@@ -60,7 +61,9 @@ export class DashboardServiceState {
 
   suspend(): void {
     this.visible = false;
-    this.abort();
+    if (!this.routed) {
+      this.abort();
+    }
   }
 
   private abort(): void {
@@ -115,7 +118,7 @@ export class DashboardServiceState {
     this.busyIds = targets.map((target: ServiceTarget): string => target.id);
     try {
       await task.run(this.filesDir, targets, this.route, this.routed, (result: ServiceResult): void => {
-        if (generation !== this.generation || !this.visible) {
+        if (generation !== this.generation) {
           return;
         }
         const merged: Record<string, ServiceResult> = {};
