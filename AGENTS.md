@@ -56,7 +56,7 @@ UI 进程只做界面，内核和 TUN 在 VPN 进程里，两者只通过 mihomo
 
 写或改 ArkUI 页面、组件前读 `docs/agents/ui.md`。
 
-所有可纵向滚动的页面沿用「工具」页的沉浸滚动。一级页面复用 `TabPage`，二级页面复用 `ScrollDestination`，可纵向滚动的抽屉（详情、列表类 `bindSheet`）统一复用 `ScrollSheet`（顶距对齐原生 `bindSheet` 标题栏、标题与正文间距统一为 `12vp`、上滑时正文从模糊标题栏后穿过，细则见 `docs/agents/ui-patterns.md`）。停在顶部时，首项完整显示在标题栏下方。上滑时，正文从固定的标题和操作按钮背后穿过，标题区呈现渐变模糊。标题与按钮避让系统状态栏，按钮保持可点击。验收覆盖首屏、滚动中和回到顶部三个状态。
+所有可纵向滚动的页面沿用「工具」页的沉浸滚动。一级页面复用 `TabPage`，二级页面复用 `ScrollDestination`，可纵向滚动的抽屉（详情、列表类 `bindSheet`）统一复用 `ScrollSheet`（顶距对齐原生 `bindSheet` 标题栏、标题与正文间距统一为 `12vp`、上滑时正文从模糊标题栏后穿过，细则见 `docs/agents/ui-patterns.md`）。停在顶部时，首项完整显示在标题栏下方，**未向上滚动时沉浸模糊必须保持透明、不得遮挡或柔化首行内容**（全局 `immersiveTitleStyle` 统一开启 `enableScrollEffect: true` 并配合 `bindToScrollable`）。上滑时，正文从固定的标题和操作按钮背后穿过，标题区呈现渐变模糊。标题与按钮避让系统状态栏，按钮保持可点击。验收覆盖首屏、滚动中和回到顶部三个状态。
 
 ## Agent skills
 

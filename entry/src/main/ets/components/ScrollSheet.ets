@@ -1,11 +1,8 @@
 import { LengthMetrics } from '@kit.ArkUI';
-import {
-  HdsNavigation, HdsNavigationTitleMode, HdsTitleBarContentStyle, ScrollEffectType, TitleBarContentOptions,
-  TitleBarStyleOptions
-} from '@kit.UIDesignKit';
-import { AppearanceGlass, AppearanceState, appAppearance } from './AppearanceState';
+import { HdsNavigation, HdsNavigationTitleMode, TitleBarContentOptions } from '@kit.UIDesignKit';
+import { AppearanceState, appAppearance } from './AppearanceState';
 import { SymbolIcon } from './SymbolIcon';
-import { HEADER_ACTION, HEADER_GAP, PAGE_GUTTER, hdsGlass } from './Theme';
+import { HEADER_ACTION, HEADER_GAP, PAGE_GUTTER, immersiveTitleStyle } from './Theme';
 import { WindowInsets, windowInsets } from './WindowInsets';
 
 /** 抽屉标题栏顶距（16vp），与系统原生 bindSheet 标题栏齐平；配合 dragBar: false 避免系统在顶部 16vp 处裁切按钮与模糊层。 */
@@ -20,27 +17,6 @@ const SINGLE_LINE_HEADER_HEIGHT = 40;
 /** 主标题 26vp 相对 40vp 圆形按钮居中时的顶偏：(40 - 26) / 2 = 7vp，单双行标题统一以此对齐。 */
 const TITLE_BASELINE_OFFSET = 7;
 const TWO_LINE_HEADER_HEIGHT = TITLE_BASELINE_OFFSET + 26 + 1 + 17;
-
-const SHEET_TITLE_CONTENT_STYLE: HdsTitleBarContentStyle = {
-  titleStyle: { mainTitleColor: $r('sys.color.font_primary') },
-  backIconStyle: { iconColor: $r('sys.color.icon_primary'), backgroundColor: $r('sys.color.comp_background_tertiary') },
-  menuStyle: { iconColor: $r('sys.color.icon_primary'), backgroundColor: $r('sys.color.comp_background_tertiary') }
-};
-
-function sheetTitleStyle(glass: AppearanceGlass): TitleBarStyleOptions {
-  // 抽屉首行可能紧贴标题栏（如无外卡的纯文字行）；启用滚动过渡，未滚动时完全透明不模糊内容，上滑后再渐进显现。
-  return {
-    scrollEffectOpts: {
-      enableScrollEffect: true,
-      scrollEffectType: ScrollEffectType.IMMERSIVE_GRADIENT_BLUR,
-      blurEffectiveStartOffset: LengthMetrics.vp(0),
-      blurEffectiveEndOffset: LengthMetrics.vp(24)
-    },
-    systemMaterialEffect: hdsGlass(glass),
-    originalStyle: { contentStyle: SHEET_TITLE_CONTENT_STYLE },
-    scrollEffectStyle: { contentStyle: SHEET_TITLE_CONTENT_STYLE }
-  };
-}
 
 interface ScrollSheetHeaderState {
   heading: ResourceStr;
@@ -209,7 +185,7 @@ export struct ScrollSheet {
       .titleBar({
         padding: { start: LengthMetrics.vp(0), end: LengthMetrics.vp(0) },
         avoidLayoutSafeArea: false,
-        style: sheetTitleStyle(this.appStyle.glass),
+        style: immersiveTitleStyle(this.appStyle.glass),
         content: this.titleBarContent()
       })
       .titleMode(HdsNavigationTitleMode.MINI)

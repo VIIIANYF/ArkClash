@@ -1,3 +1,4 @@
+import { LengthMetrics } from '@kit.ArkUI';
 import { hdsMaterial, HdsTitleBarContentStyle, ScrollEffectType, SystemMaterialParams, TitleBarStyleOptions } from '@kit.UIDesignKit';
 import { AppearanceGlass } from './AppearanceState';
 
@@ -91,10 +92,12 @@ const TITLE_CONTENT_STYLE: HdsTitleBarContentStyle = {
 };
 
 const TITLE_STYLE_NONE: TitleBarStyleOptions = {
-  // HDS 的滚动过渡从透明开始，仅在关闭沉浸光感时保留。
+  // 全局沉浸标题栏统一启用滚动过渡：未向上滚动（offset=0）时完全透明不遮挡首行内容，上滑 0→24vp 渐进模糊。
   scrollEffectOpts: {
     enableScrollEffect: true,
-    scrollEffectType: ScrollEffectType.IMMERSIVE_GRADIENT_BLUR
+    scrollEffectType: ScrollEffectType.IMMERSIVE_GRADIENT_BLUR,
+    blurEffectiveStartOffset: LengthMetrics.vp(0),
+    blurEffectiveEndOffset: LengthMetrics.vp(24)
   },
   systemMaterialEffect: HDS_NO_GLASS,
   originalStyle: { contentStyle: TITLE_CONTENT_STYLE },
@@ -103,8 +106,10 @@ const TITLE_STYLE_NONE: TitleBarStyleOptions = {
 
 const TITLE_STYLE_STANDARD: TitleBarStyleOptions = {
   scrollEffectOpts: {
-    enableScrollEffect: false,
-    scrollEffectType: ScrollEffectType.IMMERSIVE_GRADIENT_BLUR
+    enableScrollEffect: true,
+    scrollEffectType: ScrollEffectType.IMMERSIVE_GRADIENT_BLUR,
+    blurEffectiveStartOffset: LengthMetrics.vp(0),
+    blurEffectiveEndOffset: LengthMetrics.vp(24)
   },
   systemMaterialEffect: HDS_STANDARD_GLASS,
   originalStyle: { contentStyle: TITLE_CONTENT_STYLE },
@@ -113,8 +118,10 @@ const TITLE_STYLE_STANDARD: TitleBarStyleOptions = {
 
 const TITLE_STYLE_ULTRA: TitleBarStyleOptions = {
   scrollEffectOpts: {
-    enableScrollEffect: false,
-    scrollEffectType: ScrollEffectType.IMMERSIVE_GRADIENT_BLUR
+    enableScrollEffect: true,
+    scrollEffectType: ScrollEffectType.IMMERSIVE_GRADIENT_BLUR,
+    blurEffectiveStartOffset: LengthMetrics.vp(0),
+    blurEffectiveEndOffset: LengthMetrics.vp(24)
   },
   systemMaterialEffect: HDS_ULTRA_GLASS,
   originalStyle: { contentStyle: TITLE_CONTENT_STYLE },
