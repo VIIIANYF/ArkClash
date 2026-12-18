@@ -1,5 +1,5 @@
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
-import { ComponentContent, curves, UIUtils } from '@kit.ArkUI';
+import { ComponentContent, curves, FrameCallback, UIUtils } from '@kit.ArkUI';
 import { EmptyState } from '../../components/EmptyState';
 import { FLOATING_BAR_INSET, PAGE_GUTTER } from '../../components/Theme';
 import { ProxyBrowser, ProxyLane } from './Proxies';
@@ -14,8 +14,23 @@ import { ProxyGroupView, ProxyListEnv, ProxyLocateTarget, ProxyNodeRow } from '.
 
 // 对齐 FlClash 的 Curves.easeOutCubic 控制点，避免在点击或滚动回调里重复创建曲线。
 const PROXY_LOCATE_CURVE = curves.cubicBezierCurve(0.215, 0.61, 0.355, 1);
+const PROXY_LOCATE_FALLBACK_VIEWPORT = 640;
+const PROXY_LOCATE_GLIDE_MS = 280;
 // 折叠弹簧优先请求高刷，兼容 LTPO 触控升频结束后维持跟手帧率。
 const PROXY_FOLD_FRAME_RATE: ExpectedFrameRateRange = { min: 60, max: 120, expected: 120 };
+
+class LocateFrame extends FrameCallback {
+  private action: () => void;
+
+  constructor(action: () => void) {
+    super();
+    this.action = action;
+  }
+
+  onFrame(_frameTimeInNano: number): void {
+    this.action();
+  }
+}
 
 // 逐帧更新布局高度；普通 height 动画只插值绘制尺寸，不能驱动懒加载列表逐帧排版。
 @AnimatableExtend(ListItem)
@@ -51,6 +66,7 @@ export struct ProxyGroupList {
   private pendingFinishGroup: ProxyGroupView | undefined = undefined;
   private lastScrollOffset: number = 0;
   private locateTargetOffset: number | undefined = undefined;
+  private locateGeneration: number = 0;
   // 组标题挂在分组外单独建一次，避免分组属性变化时把标题整个重建。
   private headers: Map<string, ComponentContent<ProxyHeaderSlot>> = new Map<string, ComponentContent<ProxyHeaderSlot>>();
   private headerSlots: Map<string, ProxyHeaderSlot> = new Map<string, ProxyHeaderSlot>();
@@ -386,6 +402,7 @@ export struct ProxyGroupList {
 
   private stopLocateScroll(): void {
     const locating = this.locateTargetOffset !== undefined;
+    this.locateGeneration++;
     this.locateTargetOffset = undefined;
     if (locating && this.listBound) {
       this.scroller.scrollTo({
@@ -394,6 +411,7 @@ export struct ProxyGroupList {
         animation: false,
         canOverScroll: false
       });
+      this.syncFloating();
     }
   }
 
@@ -403,8 +421,10 @@ export struct ProxyGroupList {
     }
     this.stopLocateScroll();
     this.finishReveal(true);
-    const target = UIUtils.applySync<ProxyLocateTarget | undefined>(
-      (): ProxyLocateTarget | undefined => this.browser.locate(group.name));
+    // 分组已展开时无需强制 applySync 同步刷新整棵 UI 树，避免点击首帧掉帧。
+    const target = group.expanded ? this.browser.locate(group.name) :
+      UIUtils.applySync<ProxyLocateTarget | undefined>(
+        (): ProxyLocateTarget | undefined => this.browser.locate(group.name));
     if (target === undefined || !this.canUse(group) || this.browser.groups[target.groupIndex] !== group) {
       return;
     }
@@ -414,8 +434,12 @@ export struct ProxyGroupList {
       return;
     }
     // rect.y 和期望可见位置（吸顶标题下方）各含同一份 headerExtent()，计算时抵消。
-    const above = group.rows.values().slice(0, target.rowIndex)
-      .reduce((total: number, row: ProxyNodeRow): number => total + this.rowExtent(group, row), 0);
+    const rows = group.rows.values();
+    let above = 0;
+    const limit = Math.min(target.rowIndex, rows.length);
+    for (let i = 0; i < limit; i++) {
+      above += this.rowExtent(group, rows[i]);
+    }
     this.scrollWithin(currentOffset, Math.max(0, currentOffset + rect.y - this.contentInset + above));
   }
 
@@ -433,17 +457,49 @@ export struct ProxyGroupList {
   }
 
   private scrollWithin(currentOffset: number, targetOffset: number): void {
+    const delta = targetOffset - currentOffset;
+    if (Math.abs(delta) <= 1) {
+      return;
+    }
+    const generation = ++this.locateGeneration;
     this.lastScrollOffset = currentOffset;
-    this.locateTargetOffset = this.motionEnabled ? targetOffset : undefined;
+    if (!this.motionEnabled) {
+      this.locateTargetOffset = undefined;
+      this.scroller.scrollTo({ xOffset: 0, yOffset: targetOffset, canOverScroll: false, animation: false });
+      this.lastScrollOffset = this.scroller.currentOffset().yOffset;
+      this.syncFloating();
+      return;
+    }
+    const viewport = this.viewportHeight > 0 ? this.viewportHeight : PROXY_LOCATE_FALLBACK_VIEWPORT;
+    const maxSmooth = Math.max(720, viewport * 1.4);
+    const glideDistance = Math.max(360, viewport * 0.65);
+    this.locateTargetOffset = targetOffset;
+    if (Math.abs(delta) > maxSmooth) {
+      // 超长距离定位：先无动画瞬移到目标附近约 0.65 屏，跳过中间数十上百个不可见节点的创建与排版，下一帧再平滑滑入。
+      const stageOffset = Math.max(0, targetOffset - Math.sign(delta) * glideDistance);
+      this.scroller.scrollTo({ xOffset: 0, yOffset: stageOffset, canOverScroll: false, animation: false });
+      this.lastScrollOffset = stageOffset;
+      this.syncFloating();
+      this.getUIContext().postFrameCallback(new LocateFrame((): void => {
+        if (!this.listBound || this.listDragging || generation !== this.locateGeneration) {
+          return;
+        }
+        this.scroller.scrollTo({
+          xOffset: 0,
+          yOffset: targetOffset,
+          canOverScroll: false,
+          animation: { duration: PROXY_LOCATE_GLIDE_MS, curve: PROXY_LOCATE_CURVE, canOverScroll: false }
+        });
+      }));
+      return;
+    }
+    const duration = Math.round(Math.max(180, Math.min(340, 140 + Math.abs(delta) * 0.18)));
     this.scroller.scrollTo({
       xOffset: 0,
       yOffset: targetOffset,
       canOverScroll: false,
-      animation: this.motionEnabled ? { duration: 300, curve: PROXY_LOCATE_CURVE, canOverScroll: false } : false
+      animation: { duration: duration, curve: PROXY_LOCATE_CURVE, canOverScroll: false }
     });
-    if (!this.motionEnabled) {
-      this.lastScrollOffset = this.scroller.currentOffset().yOffset;
-    }
   }
 
   build() {
@@ -590,7 +646,7 @@ export struct ProxyGroupList {
     .contentStartOffset(0)
     .clipContent(ContentClipMode.BOUNDARY)
     .contentEndOffset((this.appStyle.floating ? FLOATING_BAR_INSET : 16))
-    .cachedCount(3)
+    .cachedCount(6)
     .sticky(StickyStyle.Header)
     // 双列分栏时隐藏左列右侧滚动条，避免在两列中缝处出现一条竖线。
     .scrollBar(this.browser.split && this.lane === this.browser.primary ? BarState.Off : BarState.Auto)
@@ -607,6 +663,7 @@ export struct ProxyGroupList {
       this.listScrolling = false;
       this.revealDragged = false;
       this.pendingFinishGroup = undefined;
+      this.locateGeneration++;
       this.locateTargetOffset = undefined;
       this.onScrollerRelease();
     })
@@ -635,6 +692,10 @@ export struct ProxyGroupList {
     .onScrollStop((): void => {
       this.listScrolling = false;
       this.listDragging = false;
+      if (this.locateTargetOffset !== undefined) {
+        this.locateTargetOffset = undefined;
+      }
+      this.syncFloating();
       this.flushPendingFinish();
     })
     .onWillScroll((offset: number, _state: ScrollState, source: ScrollSource): void => {
@@ -653,10 +714,13 @@ export struct ProxyGroupList {
       const offset = this.scroller.currentOffset().yOffset;
       this.lastScrollOffset = offset;
       // 小数 vp 舍入误差内视为到达目标；滚动到列表底部时由 isAtEnd 兜底结束定位状态。
-      if (this.locateTargetOffset !== undefined &&
-        (Math.abs(offset - this.locateTargetOffset) <= 0.5 ||
-          (this.scroller.isAtEnd() && this.locateTargetOffset >= offset))) {
-        this.locateTargetOffset = undefined;
+      if (this.locateTargetOffset !== undefined) {
+        if (Math.abs(offset - this.locateTargetOffset) <= 0.5 ||
+          (this.scroller.isAtEnd() && this.locateTargetOffset >= offset)) {
+          this.locateTargetOffset = undefined;
+          this.syncFloating();
+        }
+        return;
       }
       this.syncFloating();
     })
