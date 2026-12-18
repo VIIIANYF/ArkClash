@@ -8,16 +8,14 @@ import { HEADER_ACTION, HEADER_ICON_SIZE } from './Theme';
 
 export const HEADER_MENU_WIDTH = 236;
 export const VALUE_MENU_WIDTH = 188;
-export const HEADER_SUB_MENU_WIDTH = HEADER_MENU_WIDTH + 20;
 export const HEADER_MENU_RADIUS = 20;
 export const HEADER_MENU_FONT: Font = { size: 15, weight: FontWeight.Normal };
 
 const HEADER_MENU_TARGET_SPACE = 8;
 const VALUE_MENU_TARGET_SPACE = 6;
 // 退出严禁使用弹簧：系统文档明确指出弹簧拖尾会导致菜单消失后短暂无法响应下层事件。
-const MENU_ENTER_OPACITY_MS = 80;
-const MENU_EXIT_OPACITY_MS = 130;
-const MENU_EXIT_SCALE_MS = 140;
+const MENU_ENTER_MS = 190;
+const MENU_EXIT_MS = 125;
 
 export interface MenuAnchorOptions {
   placement?: Placement;
@@ -51,22 +49,20 @@ function resolveMotion(motionEnabled?: boolean): boolean {
   }
 }
 
-/** 菜单统一非对称过渡：整块从 45% 长出、远边略晚到并轻微过冲；退出固定时长不回弹；减弱动态时无动画。 */
+/** 背板与文字同时抵达锚点，避免纵横缩放速度不同造成字形拉伸。 */
 export function menuTransition(motionEnabled: boolean, centerX: string | number = '90%',
   centerY: string | number = '0%'): TransitionEffect {
   if (!motionEnabled) {
     return TransitionEffect.IDENTITY;
   }
-  // 两个 scale 各挂一个渲染修饰器，按乘积合成。面板和文字是同一个节点，横纵比差多少文字就被拉多少：
-  // 主缩放必须等比；纵向只额外从 0.95 起（拉伸不超过 5%），换来远边晚到和约 3% 的回弹。
-  const enter = TransitionEffect.OPACITY.animation({ duration: MENU_ENTER_OPACITY_MS, curve: Curve.Linear })
-    .combine(TransitionEffect.scale({ x: 0.45, y: 0.45, centerX: centerX, centerY: centerY })
-      .animation({ curve: curves.springMotion(0.30, 0.75) }))
-    .combine(TransitionEffect.scale({ x: 1, y: 0.95, centerX: centerX, centerY: centerY })
-      .animation({ curve: curves.springMotion(0.42, 0.4) }));
-  const exit = TransitionEffect.OPACITY.animation({ duration: MENU_EXIT_OPACITY_MS, curve: Curve.EaseIn })
-    .combine(TransitionEffect.scale({ x: 0.62, y: 0.62, centerX: centerX, centerY: centerY })
-      .animation({ duration: MENU_EXIT_SCALE_MS, curve: Curve.FastOutSlowIn }));
+  const enter = TransitionEffect.OPACITY
+    .combine(TransitionEffect.scale({ x: 0.92, y: 0.92, centerX, centerY }))
+    .combine(TransitionEffect.translate({ y: -6 }))
+    .animation({ duration: MENU_ENTER_MS, curve: curves.cubicBezierCurve(0.2, 0, 0, 1) });
+  const exit = TransitionEffect.OPACITY
+    .combine(TransitionEffect.scale({ x: 0.96, y: 0.96, centerX, centerY }))
+    .combine(TransitionEffect.translate({ y: -4 }))
+    .animation({ duration: MENU_EXIT_MS, curve: Curve.EaseIn });
   return TransitionEffect.asymmetric(enter, exit);
 }
 

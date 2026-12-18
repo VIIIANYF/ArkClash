@@ -179,7 +179,6 @@ export struct ProxyToolbar {
     }
   }
 
-  // 一级：四个显示样式二级和一个开关；二级按画布原位展开（宽屏放在左侧）。
   @Builder
   private styleMenu() {
     TieredMenu({

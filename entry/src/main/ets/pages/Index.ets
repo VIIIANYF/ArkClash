@@ -1298,7 +1298,7 @@ struct Index {
       this.insets.resize(Number(size.width), Number(size.height));
     })
     .onTouch((event: TouchEvent): void => {
-      if (this.insets.large && event.type === TouchType.Down && event.touches.length > 0) {
+      if (this.insets.wide && event.type === TouchType.Down && event.touches.length > 0) {
         this.insets.touchX = event.touches[0].windowX;
       }
     })

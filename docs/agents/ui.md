@@ -80,9 +80,9 @@ UI 是"打开快、不耗电"这两个指标的主要承担者（见 AGENTS.md�
 
 - **面板永远不空**：面板与内容作为整块一起过渡，不允许出现「面板先出现、文字后出来」或消失时面板滞留。
 - **从锚点旁边长出且不盖住锚点**：标题栏 `⋯`、`+` 与行内 `⋯` 使用 `headerMenuOptions()`（`Placement.BottomRight`、`targetSpace: 8vp`）；菜单展开期间通过 `onWillAppear` / `aboutToDisappear` 让锚点保持按下底色（带 `systemMaterial` 的按钮需画在内层 `Stack`），收回与松开同步。标题栏 `⋯` 复用 `HeaderMoreButton`，带菜单的 `+` 复用 `HeaderMenuActionButton`，行内 `⋯` 复用 `InlineMoreButton`。
-- **退出不用弹簧**：出现是 80ms 淡入加两个缩放：整块从 0.45 等比长出（`springMotion(0.30, 0.75)`），纵向再额外从 0.95 长到 1（`springMotion(0.42, 0.4)`），远边晚到并带约 3% 回弹。两个 `TransitionEffect.scale` 按乘积合成，面板和文字是同一个节点，横纵比差多少文字就被拉多少，所以主缩放必须等比，横纵差不超过 5%。退出必须使用固定时长曲线（淡出 130ms `Curve.EaseIn`、缩放到 0.62 用 140ms `Curve.FastOutSlowIn`），避免系统弹簧拖尾阻塞菜单消失后的下层点击。开启「减弱动态」时返回 `TransitionEffect.IDENTITY`。
+- **下拉动效**随锚点整块淡入，190ms 内从 92% 等比放大并向下移动 6vp。收起时用 125ms 缩到 96%、上移 4vp 并淡出。开启「减弱动态」时返回 `TransitionEffect.IDENTITY`。
 - **长按跟随菜单**：统一使用 `contextMenuOptions()`，保留 `MenuPreviewMode.IMAGE`、`previewAnimationOptions: { scale: [0.965, 1.015] }` 与触觉反馈。不设自定义 `transition`：它作用在「预览图 + 菜单」整个外层上，按外层顶边缩放会让卡片缩小后从屏幕上方飞下来；用系统默认动效，菜单从抬起的卡片边上长出。
-- **二级菜单**：带二级的菜单用 `components/TieredMenu.ets` 作为 `bindMenu` / `bindContextMenu` 的内容，按画布实现：窄于 840vp 堆叠（那一行原位展开，头部就是那一行，其余行淡到 40%，选完勾弹入、0.16s 后折回一级、菜单不关），840vp 起侧边（在父菜单旁整块长出，开着时点另一行滑过去）。系统二级不继承自定义 `transition`，堆叠时父菜单缩小压暗、`>= 600vp` 还会被算到面板左侧，都和设计不符，所以不用 `MenuItem` 的 `builder` 二级。用 `TieredMenu` 时：
+- **二级菜单**使用 `components/TieredMenu.ets`。窄于 600vp 时在同一面板横向切换，点二级标题行返回。600vp 起两列顶边对齐，标题栏菜单向左展开，配置卡长按菜单向空间较大的一侧展开。一级高亮当前分类，可直接切换。单选后保留勾选反馈 160ms 再回一级，减弱动态时直接返回。动作项关闭整个菜单。使用时遵守以下约定。
   - 宿主按钮传 `bareMenu: true`（长按菜单传 `contextMenuOptions(..., true)`），背板透明、不模糊，并设 `systemMaterial: uiMaterial.Material.empty`；API 26 菜单默认带系统材质，不关会在整块内容范围画白底和阴影。
   - 自定义内容里点击不会自动关菜单，由页面持有 `MenuSwitch` 传给 `HeaderMoreButton` 和 `TieredMenu`；长按菜单用 `getContextMenuController().close()`。
   - 内容里没有 `<Menu>` 时，系统在菜单内任意一次点按抬起后就关菜单（`MenuPattern::OnTouchEvent`，只沿第一个子节点往下找 `<Menu>`），所以 `TieredMenu` 第一个子节点是一个不占位的空 `Menu`，不要删。

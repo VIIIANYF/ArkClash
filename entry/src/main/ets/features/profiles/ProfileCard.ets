@@ -7,6 +7,7 @@ import { hostOf } from '../../shared/profiles/Download';
 import { describeError } from './ProfileErrors';
 import { ProfileItem } from './ProfileModels';
 import { SymbolIcon } from '../../components/SymbolIcon';
+import { windowInsets } from '../../components/WindowInsets';
 
 @ComponentV2
 @ReusableV2
@@ -147,11 +148,17 @@ export struct ProfileCard {
     }
   }
 
+  private menuAnchorEnd(): boolean {
+    const layout = windowInsets();
+    return layout.wide && layout.touchX > layout.widthVp / 2;
+  }
+
   @Builder
   MoreMenu() {
     TieredMenu({
       rows: this.moreRows(),
-      anchorEnd: false,
+      anchorEnd: this.menuAnchorEnd(),
+      motionEnabled: this.motion,
       onRow: (key: string): void => this.onMoreRow(key),
       onOption: (_row: string, option: string): void => this.onDetailOption(option),
       onClose: (): void => { this.getUIContext().getContextMenuController().close(); }
