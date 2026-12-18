@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use ark_ruletunnel::{Error, RuleTransport};
+use ark_ruletunnel::{Error, HeaderDelay, RuleTransport};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use http::{Request, Response, StatusCode, Version};
 use http_body_util::{BodyExt, Empty, Full};
@@ -18,7 +18,7 @@ use mahoro_core::{
 use mahoro_tls::ca::build_server_config;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
-use tokio::time::timeout;
+use tokio::time::{Instant, timeout};
 use tokio_rustls::TlsAcceptor;
 use tokio_util::sync::CancellationToken;
 
@@ -270,6 +270,47 @@ async fn tls_handshake_has_its_own_deadline() {
 }
 
 #[tokio::test]
+async fn explicit_proxy_overrides_reject_and_shares_the_subscription_deadline() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let (tunnel, raw) = proxied(&listener);
+    tunnel.set_rules_disabled(&[(0, true)].into());
+    let transport = RuleTransport::new(&tunnel, &raw, || true);
+    let cancel = CancellationToken::new();
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let server = async {
+        let (mut peer, _) = listener.accept().await.unwrap();
+        assert!(
+            read_head(&mut peer)
+                .await
+                .starts_with("CONNECT target.invalid:8080 ")
+        );
+        peer.write_all(b"HTTP/1.1 200 OK\r\n\r\n").await.unwrap();
+        let mut hello = [0; 5];
+        peer.read_exact(&mut hello).await.unwrap();
+        assert_eq!(hello[0], 22);
+        tokio::time::pause();
+        tokio::time::advance(Duration::from_secs(12)).await;
+        tokio::task::yield_now().await;
+        assert_eq!(tunnel.stats().len(), 1);
+        tokio::time::advance(Duration::from_secs(9)).await;
+        tokio::time::resume();
+        peer.read_to_end(&mut Vec::new()).await.unwrap();
+    };
+    let request = get("https://target.invalid:8080/");
+    let ((), result) = timeout(Duration::from_secs(25), async {
+        tokio::join!(
+            server,
+            transport.request_via(request, &cancel, "local", deadline)
+        )
+    })
+    .await
+    .unwrap();
+    assert!(matches!(result, Err(Error::HandshakeTimeout)));
+    assert!(tunnel.stats().is_empty());
+    assert!(tunnel.rules_info().iter().all(|rule| rule.hit_count == 0));
+}
+
+#[tokio::test]
 async fn tls_uses_current_custom_roots_and_negotiates_h2() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
@@ -311,7 +352,8 @@ async fn tls_uses_current_custom_roots_and_negotiates_h2() {
         drop(untrusted);
         raw.tls.custom_certificates.push(cert);
         let trusted = RuleTransport::new(&tunnel, &raw, || true);
-        let response = trusted.request(get(&url), &cancel).await.unwrap();
+        let response = trusted.request_timed(get(&url), &cancel).await.unwrap();
+        assert!(response.extensions().get::<HeaderDelay>().is_some());
         assert_eq!(response.version(), Version::HTTP_2);
         assert_eq!(
             response.into_body().collect().await.unwrap().to_bytes(),

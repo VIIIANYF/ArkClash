@@ -4,7 +4,7 @@
 
 use std::error::Error as StdError;
 use std::future::{Future, poll_fn};
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind};
 use std::pin::{Pin, pin};
 use std::sync::{Arc, OnceLock};
 use std::task::{Context, Poll, ready};
@@ -21,7 +21,8 @@ use hyper::rt::Executor;
 use hyper_util::rt::TokioIo;
 use mahoro_core::{config::RawConfig, inner, tunnel::Tunnel};
 use mahoro_tls::{ca::global_trust_roots, client::TlsClient};
-use tokio::time::timeout;
+use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
+use tokio::time::{Instant, timeout_at};
 use tokio_util::sync::CancellationToken;
 
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
@@ -46,6 +47,25 @@ pub enum Error {
 }
 
 type RouteCheck = Arc<dyn Fn() -> bool + Send + Sync>;
+
+/// 统一延迟不含代理拨号和 TLS 握手。HTTP/1 取最后一次写入到首字节；
+/// HTTP/2 控制帧不代表目标响应，取提交请求到该流收到响应头。
+#[derive(Clone, Copy, Debug)]
+pub struct HeaderDelay(pub Duration);
+
+#[derive(Default)]
+struct Options<'a> {
+    proxy: &'a str,
+    deadline: Option<Instant>,
+    timed: bool,
+}
+
+impl Options<'_> {
+    fn handshake_deadline(&self) -> Instant {
+        self.deadline
+            .unwrap_or_else(|| Instant::now() + HANDSHAKE_TIMEOUT)
+    }
+}
 
 pub struct RuleTransport<'a> {
     tunnel: &'a Tunnel,
@@ -94,11 +114,73 @@ impl<'a> RuleTransport<'a> {
         B: Body<Data = Bytes> + Send + Unpin + 'static,
         B::Error: Into<Box<dyn StdError + Send + Sync>>,
     {
+        self.request_inner(request, cancel, Options::default())
+            .await
+    }
+
+    /// 在响应扩展中附加 `HeaderDelay`，只为需要统一延迟的探测开启计时。
+    pub async fn request_timed<B>(
+        &self,
+        request: Request<B>,
+        cancel: &CancellationToken,
+    ) -> Result<Response<RuleBody>, Error>
+    where
+        B: Body<Data = Bytes> + Send + Unpin + 'static,
+        B::Error: Into<Box<dyn StdError + Send + Sync>>,
+    {
+        self.request_inner(
+            request,
+            cancel,
+            Options {
+                timed: true,
+                ..Options::default()
+            },
+        )
+        .await
+    }
+
+    /// 订阅和 Provider 可以指定出口；空串仍按规则。拨号、握手和响应头共享同一绝对期限，
+    /// 不再提前触发默认握手超时。调用方还须用同一期限限制正文和后续跳转。
+    pub async fn request_via<B>(
+        &self,
+        request: Request<B>,
+        cancel: &CancellationToken,
+        proxy: &str,
+        deadline: Instant,
+    ) -> Result<Response<RuleBody>, Error>
+    where
+        B: Body<Data = Bytes> + Send + Unpin + 'static,
+        B::Error: Into<Box<dyn StdError + Send + Sync>>,
+    {
+        if deadline <= Instant::now() {
+            return Err(Error::HandshakeTimeout);
+        }
+        let options = Options {
+            proxy,
+            deadline: Some(deadline),
+            timed: false,
+        };
+        timeout_at(deadline, self.request_inner(request, cancel, options))
+            .await
+            .map_err(|_| Error::HandshakeTimeout)?
+    }
+
+    async fn request_inner<B>(
+        &self,
+        request: Request<B>,
+        cancel: &CancellationToken,
+        options: Options<'_>,
+    ) -> Result<Response<RuleBody>, Error>
+    where
+        B: Body<Data = Bytes> + Send + Unpin + 'static,
+        B::Error: Into<Box<dyn StdError + Send + Sync>>,
+    {
         let mut guard = Guard {
             canceled: Box::pin(cancel.clone().cancelled_owned()),
             still_current: self.still_current.clone(),
         };
-        let mut send = pin!(self.send(request, cancel));
+        // TLS 和两种 HTTP 握手状态较大。避免上层重试、超时和并发等待把它们展开到任务栈上。
+        let mut send = Box::pin(self.send(request, cancel, options));
         let response = poll_fn(|cx| {
             guard.check(cx)?;
             let result = ready!(send.as_mut().poll(cx));
@@ -119,6 +201,7 @@ impl<'a> RuleTransport<'a> {
         &self,
         mut request: Request<B>,
         cancel: &CancellationToken,
+        options: Options<'_>,
     ) -> Result<Response<(Incoming, Driver)>, Error>
     where
         B: Body<Data = Bytes> + Send + Unpin + 'static,
@@ -129,16 +212,19 @@ impl<'a> RuleTransport<'a> {
         if request.method() == Method::CONNECT {
             return Err(Error::InvalidUrl);
         }
-        // 不指定代理、不在宿主解析域名。空代理名让内核执行当前模式、规则和节点选择。
-        let mut stream = inner::dial_inner_tcp(self.tunnel, host, port, "", cancel)
+        // 不在宿主解析域名，指定的出口也由同一内核查找。
+        let mut stream = inner::dial_inner_tcp(self.tunnel, host, port, options.proxy, cancel)
             .await
             .map_err(|error| Error::Dial(error.kind()))?;
         let mut h2 = false;
         if secure {
-            let tls = timeout(HANDSHAKE_TIMEOUT, self.tls()?.connect(stream, host))
-                .await
-                .map_err(|_| Error::HandshakeTimeout)?
-                .map_err(|_| Error::Tls)?;
+            let tls = timeout_at(
+                options.handshake_deadline(),
+                self.tls()?.connect(stream, host),
+            )
+            .await
+            .map_err(|_| Error::HandshakeTimeout)?
+            .map_err(|_| Error::Tls)?;
             h2 = tls.get_ref().1.alpn_protocol() == Some(b"h2");
             stream = Box::new(tls);
         }
@@ -146,6 +232,14 @@ impl<'a> RuleTransport<'a> {
             return Err(Error::Canceled);
         }
 
+        let first_byte = (options.timed && !h2).then(|| Arc::new(OnceLock::new()));
+        if let Some(delay) = &first_byte {
+            stream = Box::new(TimedStream {
+                stream,
+                written: None,
+                delay: delay.clone(),
+            });
+        }
         let io = TokioIo::new(stream);
         request.headers_mut().remove(PROXY_AUTHORIZATION);
         if h2 {
@@ -153,16 +247,18 @@ impl<'a> RuleTransport<'a> {
             request.headers_mut().remove(HOST);
             let (tasks, queue) = mpsc::unbounded();
             let executor = ScopedExecutor(tasks);
-            let (mut sender, connection) =
-                timeout(HANDSHAKE_TIMEOUT, http2::handshake(executor.clone(), io))
-                    .await
-                    .map_err(|_| Error::HandshakeTimeout)?
-                    .map_err(|_| Error::Http)?;
+            let (mut sender, connection) = timeout_at(
+                options.handshake_deadline(),
+                http2::handshake(executor.clone(), io),
+            )
+            .await
+            .map_err(|_| Error::HandshakeTimeout)?
+            .map_err(|_| Error::Http)?;
             executor.execute(async move {
                 let _ = connection.await;
             });
             let driver = queue.for_each_concurrent(None, |task| task);
-            read_head(sender.send_request(request), driver).await
+            read_head(sender.send_request(request), driver, options.timed, None).await
         } else {
             *request.version_mut() = Version::HTTP_11;
             let parts = std::mem::take(request.uri_mut()).into_parts();
@@ -174,11 +270,61 @@ impl<'a> RuleTransport<'a> {
                 .insert(CONNECTION, HeaderValue::from_static("close"));
             *request.uri_mut() = Uri::from(parts.path_and_query.ok_or(Error::InvalidUrl)?);
             let (mut sender, connection) = http1::handshake(io).await.map_err(|_| Error::Http)?;
-            read_head(sender.send_request(request), async move {
-                let _ = connection.await;
-            })
+            read_head(
+                sender.send_request(request),
+                async move {
+                    let _ = connection.await;
+                },
+                options.timed,
+                first_byte,
+            )
             .await
         }
+    }
+}
+
+struct TimedStream<S> {
+    stream: S,
+    written: Option<Instant>,
+    delay: Arc<OnceLock<Duration>>,
+}
+
+impl<S: AsyncRead + Unpin> AsyncRead for TimedStream<S> {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        let before = buf.filled().len();
+        ready!(Pin::new(&mut self.stream).poll_read(cx, buf))?;
+        if buf.filled().len() > before
+            && let Some(written) = self.written.take()
+        {
+            let _ = self.delay.set(written.elapsed());
+        }
+        Poll::Ready(Ok(()))
+    }
+}
+
+impl<S: AsyncWrite + Unpin> AsyncWrite for TimedStream<S> {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        let n = ready!(Pin::new(&mut self.stream).poll_write(cx, buf))?;
+        if n > 0 && self.delay.get().is_none() {
+            self.written = Some(Instant::now());
+        }
+        Poll::Ready(Ok(n))
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.stream).poll_flush(cx)
+    }
+
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.stream).poll_shutdown(cx)
     }
 }
 
@@ -233,16 +379,25 @@ type Driver = Fuse<BoxFuture<'static, ()>>;
 async fn read_head(
     response: impl Future<Output = Result<Response<Incoming>, hyper::Error>>,
     driver: impl Future<Output = ()> + Send + 'static,
+    timed: bool,
+    first_byte: Option<Arc<OnceLock<Duration>>>,
 ) -> Result<Response<(Incoming, Driver)>, Error> {
+    let submitted = timed.then(Instant::now);
     let mut response = pin!(response);
     let mut driver = driver.boxed().fuse();
-    let head = poll_fn(|cx| {
+    let mut head = poll_fn(|cx| {
         // 对端可能发完立即关连接，驱动退出时仍要取出已经入队的响应或错误。
         let _ = Pin::new(&mut driver).poll(cx);
         response.as_mut().poll(cx)
     })
     .await
     .map_err(|_| Error::Http)?;
+    if let Some(submitted) = submitted {
+        let delay = first_byte
+            .and_then(|sample| sample.get().copied())
+            .unwrap_or_else(|| submitted.elapsed());
+        head.extensions_mut().insert(HeaderDelay(delay));
+    }
     Ok(head.map(|incoming| (incoming, driver)))
 }
 
@@ -288,5 +443,32 @@ impl Body for RuleBody {
         self.stream
             .as_ref()
             .map_or_else(|| SizeHint::with_exact(0), |s| s.incoming.size_hint())
+    }
+}
+
+#[cfg(all(test, not(target_env = "ohos")))]
+mod tests {
+    use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt, duplex};
+
+    #[tokio::test(start_paused = true)]
+    async fn unified_delay_uses_last_write_and_first_byte_not_end_of_headers() {
+        let (stream, mut peer) = duplex(128);
+        let delay = Arc::new(OnceLock::new());
+        let mut client = TimedStream {
+            stream,
+            written: None,
+            delay: delay.clone(),
+        };
+        client.write_all(b"first").await.unwrap();
+        tokio::time::advance(Duration::from_secs(1)).await;
+        client.write_all(b"last").await.unwrap();
+        tokio::time::advance(Duration::from_millis(11)).await;
+        peer.write_all(b"H").await.unwrap();
+        assert_eq!(client.read_u8().await.unwrap(), b'H');
+        tokio::time::advance(Duration::from_secs(2)).await;
+        peer.write_all(b"T").await.unwrap();
+        assert_eq!(client.read_u8().await.unwrap(), b'T');
+        assert_eq!(delay.get(), Some(&Duration::from_millis(11)));
     }
 }
