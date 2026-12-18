@@ -72,7 +72,7 @@ export class ExitIpProbe {
   private generation: number = 0;
   private filesDir: string = '';
   private route: string = '';
-  private routed: boolean = false;
+  @Trace routed: boolean = false;
   private observing: boolean = false;
   private lastStartedAt: number = 0;
   private request?: RoutedProbeRequest;

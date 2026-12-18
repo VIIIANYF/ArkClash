@@ -881,6 +881,14 @@
       "value": "连接后显示节点"
     },
     {
+      "name": "dash_core_starting",
+      "value": "正在启动内核"
+    },
+    {
+      "name": "dash_loading_node",
+      "value": "正在加载节点"
+    },
+    {
       "name": "err_http",
       "value": "服务器返回 %s"
     },

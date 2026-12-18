@@ -901,6 +901,14 @@
       "value": "Node shown after connecting"
     },
     {
+      "name": "dash_core_starting",
+      "value": "Starting core"
+    },
+    {
+      "name": "dash_loading_node",
+      "value": "Loading node"
+    },
+    {
       "name": "err_http",
       "value": "The server returned %s"
     },

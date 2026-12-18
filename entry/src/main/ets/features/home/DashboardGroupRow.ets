@@ -13,6 +13,18 @@ const SLOW_DELAY_MS = 300;
 // 预留常见三位延迟（如 • 999 ms）的宽度，避免数值变化带着左侧文案横移。
 export const DASHBOARD_GROUP_DELAY_MIN_WIDTH = 78;
 
+export function dashboardDelayInk(delay: number): ResourceColor {
+  if (delay === 0) { return $r('sys.color.font_tertiary'); }
+  if (delay < 0 || delay >= SLOW_DELAY_MS) { return $r('app.color.status_error'); }
+  return delay < FAST_DELAY_MS ? $r('app.color.success_foreground') : $r('app.color.warning');
+}
+
+export function dashboardDelayFill(delay: number, neutral: ResourceColor): ResourceColor {
+  if (delay === 0) { return neutral; }
+  if (delay < 0 || delay >= SLOW_DELAY_MS) { return $r('app.color.error_soft'); }
+  return delay < FAST_DELAY_MS ? $r('app.color.success_soft') : $r('app.color.warning_soft');
+}
+
 /** 首页代理组卡的可观测行数据：按组名复用，节点与延迟更新时原地刷新，不重建行组件。 */
 @ObservedV2
 export class DashboardGroupItem {
@@ -74,15 +86,12 @@ export struct DashboardGroupRow {
   }
 
   private tint(): ResourceColor {
-    if (!this.tested()) { return $r('sys.color.font_tertiary'); }
-    if (this.item.delay < 0 || this.item.delay >= SLOW_DELAY_MS) { return $r('app.color.status_error'); }
-    return this.item.delay < FAST_DELAY_MS ? $r('app.color.success_foreground') : $r('app.color.warning');
+    return this.tested() ? dashboardDelayInk(this.item.delay) : $r('sys.color.font_tertiary');
   }
 
   private tintBackground(): ResourceColor {
-    if (!this.tested()) { return this.appStyle.palette.tileBackground; }
-    if (this.item.delay < 0 || this.item.delay >= SLOW_DELAY_MS) { return $r('app.color.error_soft'); }
-    return this.item.delay < FAST_DELAY_MS ? $r('app.color.success_soft') : $r('app.color.warning_soft');
+    return this.tested() ?
+      dashboardDelayFill(this.item.delay, this.appStyle.palette.tileBackground) : this.appStyle.palette.tileBackground;
   }
 
   build() {
