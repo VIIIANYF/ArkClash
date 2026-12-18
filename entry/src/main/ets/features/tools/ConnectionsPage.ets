@@ -13,8 +13,8 @@ import { HeaderSearch } from '../../components/HeaderSearch';
 import { ScrollDestination } from '../../components/ScrollDestination';
 import { EmptyState } from '../../components/EmptyState';
 import { EmptyKind } from '../../components/IllustratedEmpty';
-import { SymbolIcon } from '../../components/SymbolIcon';
-import { HEADER_ACTION, HEADER_GAP, PAGE_GUTTER } from '../../components/Theme';
+import { ScrollSheet } from '../../components/ScrollSheet';
+import { HEADER_GAP, PAGE_GUTTER } from '../../components/Theme';
 import { ConnectionRecordDetails } from './RecordDetails';
 import { RecordFilterChips } from './RecordFilters';
 import {
@@ -657,37 +657,23 @@ export struct ConnectionsPage {
     }
   }
 
+  @Builder
+  SheetActions() {
+    if (!this.searchShown && this.store.query === '') {
+      this.HeaderMenus()
+    }
+  }
+
   build() {
     if (this.inSheet) {
-      Column() {
-        Row({ space: HEADER_GAP }) {
-          Column() { this.SearchHeading() }
-            .layoutWeight(1)
-            .height(40)
-            .justifyContent(FlexAlign.Center)
-          if (!this.searchShown && this.store.query === '') {
-            this.HeaderMenus()
-          }
-          Button({ type: ButtonType.Circle }) {
-            SymbolIcon({ symbol: $r('sys.symbol.xmark'), iconSize: 20, iconColor: $r('sys.color.icon_primary') })
-          }
-          .attributeModifier(HEADER_ACTION)
-          .systemMaterial(this.appStyle.headerMaterial())
-          .accessibilityText($r('app.string.action_close'))
-          .onClick((): void => { this.onClose(); })
-        }
-        .width('100%')
-        .padding({ left: PAGE_GUTTER, right: PAGE_GUTTER, top: 20, bottom: 8 })
-        .alignItems(VerticalAlign.Center)
-        Column() {
-          this.Body()
-        }
-        .width('100%')
-        .layoutWeight(1)
-        .clip(true)
+      ScrollSheet({
+        titleContent: (): void => { this.SearchHeading(); },
+        actions: (): void => { this.SheetActions(); },
+        showClose: true,
+        onClose: (): void => { this.onClose(); }
+      }) {
+        this.Body()
       }
-      .width('100%')
-      .height('100%')
     } else {
       ScrollDestination({
         heading: (): void => this.SearchHeading(),

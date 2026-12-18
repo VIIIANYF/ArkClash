@@ -4,6 +4,7 @@ import { connection, Connection } from '../client/Connection';
 import { generalSettingsState, GeneralSettingsState } from '../client/GeneralSettings';
 import { AppearanceState, appAppearance } from '../components/AppearanceState';
 import { AppGlyph } from '../components/AppGlyph';
+import { ScrollSheet } from '../components/ScrollSheet';
 import { HEADER_ACTION, HEADER_ICON_SIZE } from '../components/Theme';
 import { displayNodeText } from '../components/NodeRegion';
 import { ProxyBrowser } from '../features/proxies/Proxies';
@@ -132,28 +133,9 @@ export struct NodeSheet {
   }
 
   @Builder
-  Header() {
-    Row({ space: 12 }) {
-      Column({ space: 1 }) {
-        Text(this.headerTitle())
-          .fontFamily(this.appStyle.fontFamily)
-          .fontSize(20)
-          .lineHeight(26)
-          .fontWeight(600)
-          .fontColor($r('sys.color.font_primary'))
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-        Text($r('app.string.dash_node_count', this.group()?.nodes.length ?? 0))
-          .fontFamily(this.appStyle.fontFamily)
-          .fontSize(12.5)
-          .lineHeight(17)
-          .height(17)
-          .fontFeature('"tnum" on')
-          .fontColor($r('sys.color.font_secondary'))
-      }
-      .alignItems(HorizontalAlign.Start)
-      .layoutWeight(1)
-      Button({ type: ButtonType.Circle, buttonStyle: ButtonStyleMode.TEXTUAL, stateEffect: true }) {
+  HeaderActions() {
+    Button({ type: ButtonType.Circle, stateEffect: true }) {
+      Stack() {
         if (this.group()?.testing) {
           LoadingProgress().width(HEADER_ICON_SIZE).height(HEADER_ICON_SIZE).color(this.appStyle.palette.brand)
             .hitTestBehavior(HitTestMode.None)
@@ -161,15 +143,18 @@ export struct NodeSheet {
           AppGlyph({ name: 'bolt', iconSize: HEADER_ICON_SIZE, iconColor: $r('sys.color.font_primary') })
         }
       }
-      .attributeModifier(HEADER_ACTION)
-      .systemMaterial(this.appStyle.headerMaterial())
-      .stateEffect(!(this.group()?.testing ?? false))
-      .hitTestBehavior(this.group()?.testing ? HitTestMode.None : HitTestMode.Default)
-      .accessibilityText($r('app.string.dash_test_all'))
-      .onClick((): void => { if (!(this.group()?.testing ?? false)) { this.testAll(); } })
+      .width('100%')
+      .height('100%')
+      .backgroundColor($r('sys.color.comp_background_tertiary'))
     }
-    .width('100%')
-    .padding({ left: 20, right: 16, top: 20, bottom: 8 })
+    .attributeModifier(HEADER_ACTION)
+    .backgroundColor(Color.Transparent)
+    .clip(true)
+    .systemMaterial(this.appStyle.headerMaterial())
+    .stateEffect(!(this.group()?.testing ?? false))
+    .hitTestBehavior(this.group()?.testing ? HitTestMode.None : HitTestMode.Default)
+    .accessibilityText($r('app.string.dash_test_all'))
+    .onClick((): void => { if (!(this.group()?.testing ?? false)) { this.testAll(); } })
   }
 
   @Builder
@@ -270,14 +255,19 @@ export struct NodeSheet {
     .cachedCount(6)
     .padding({ left: 8, right: 8 })
     .contentEndOffset(24)
+    .clipContent(ContentClipMode.SAFE_AREA)
     .scrollBar(BarState.Off)
     .edgeEffect(EdgeEffect.Spring)
   }
 
   build() {
-    Column() {
-      this.Header()
-      if (this.browser.groups.length > 1) {
+    ScrollSheet({
+      heading: this.headerTitle(),
+      subheading: $r('app.string.dash_node_count', this.group()?.nodes.length ?? 0),
+      actions: (): void => { this.HeaderActions(); }
+    }) {
+      Column() {
+        if (this.browser.groups.length > 1) {
         this.GroupChips()
       } else if (this.browser.loading && (this.summary?.groups.length ?? 0) > 1) {
         this.SkeletonChips()
@@ -303,9 +293,10 @@ export struct NodeSheet {
         }, (key: string): string => key)
       }
       ProxyNodeMenu({ menu: this.nodeMenu, browser: this.browser, visible: this.visible, profileId: this.profileId })
+      }
+      .width('100%')
+      .height('100%')
     }
-    .width('100%')
-    .height('100%')
   }
 }
 
