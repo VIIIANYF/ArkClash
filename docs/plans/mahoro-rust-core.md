@@ -283,6 +283,11 @@ flowchart LR
 - 用量用 `subscription_updates()` 订阅后重读 `snapshot()`，缓存按请求来源隔离。自动探测用 `subscribe_health_checks()`，按节点实例、URL 和探测开始时间判定结果是否过期；接收方落后可检测丢失。手动测速不发自动事件，`url_test_delay_expected_cancellable` 主动取消不计失败。
 - `reload_validated_config_at` 构建候选不打断活动代次，同目录、同名、定义未变且已加载非空文件的 Domain/IPCIDR 集合可复用。选定候选后才调用 `initialize_providers()`：先回收上一代，再读取本地文件与包；缺失或过期的 HTTP 缓存在后台更新，先代理后规则，规则优先 DNS、再按路由引用顺序，最多八路。停核调用 `shutdown_providers().await`，宿主另行取消自己发起的手动操作。
 
+#### PR-6 的 Geo 热替换与缓存隔离
+
+- `Tunnel::geo_runtime()` 取得本代运行时；`prepare_update` 接受最多 64 MiB 的四类数据库，在后台暂存并校验。候选持有同目录同资源的更新锁，取消时直接丢弃，不跨配置锁等下一次准备。提交前重新从当前隧道取得运行时并调用 `install`；旧代候选或重命名失败不发布。已开始的查询继续持有旧读者，后续查询使用新 MMDB 或对应 DAT 的新匹配器缓存。
+- 宿主用 `CacheStore::open_without_selections` 保留其他磁盘缓存，或用 `CacheStore::in_memory` 完全不落盘。两种模式都不读写全局选择，配置中的 `profile.store-selected` 和热重载不能重新启用它。每份配置的节点选择由 ArkClash 恢复，恢复完成后才开放转发。
+
 ### Stage 2：ArkClash Rust 控制面自底向上构建（L5 → L0）
 
 **目标**：在 `core/rust/` 完整构建第 1.2 节的 16 个分层 crate，保持对外 C ABI、HTTP/WS 与文件契约 100% 兼容。建议按 4 个独立可验收里程碑提交：

@@ -39,6 +39,76 @@ fn configured(yaml: &[u8]) -> RunningConfig {
 }
 
 #[tokio::test]
+async fn geo_updates_preserve_manual_choices_without_persisting_them_across_profiles() {
+    use mahoro_core::Geodata;
+    use mahoro_core::cache::CacheStore;
+    use mahoro_core::config::parse_and_validate_at;
+
+    #[cfg(target_env = "ohos")]
+    ark_platform::install_network_hooks();
+    #[cfg(target_env = "ohos")]
+    let dir = tempfile::tempdir_in(".").unwrap();
+    #[cfg(not(target_env = "ohos"))]
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    // 单个 CN 列表，只有 192.0.2.1/32。
+    let mut bytes = vec![
+        10, 14, 10, 2, b'C', b'N', 18, 8, 10, 4, 192, 0, 2, 1, 16, 32,
+    ];
+    std::fs::write(home.join("GeoIP.dat"), &bytes).unwrap();
+    let config = parse_and_validate_at(
+        br#"
+find-process-mode: 'off'
+geodata-mode: true
+profile: {store-selected: true}
+proxy-groups: [{name: pick, type: select, proxies: [DIRECT, REJECT]}]
+rules: ['GEOIP,cn,pick,no-resolve', 'MATCH,DIRECT']
+"#,
+        home,
+    )
+    .unwrap();
+    let cache = Arc::new(CacheStore::in_memory().unwrap());
+    let tunnel = Tunnel::from_validated_config_at(
+        &config,
+        Some(cache.clone()),
+        ConnectionManager::new(),
+        home,
+    )
+    .unwrap();
+    tunnel
+        .select_proxy_manually("pick", "REJECT")
+        .await
+        .unwrap();
+    let target = |last| Metadata {
+        dst_ip: Some(std::net::Ipv4Addr::new(192, 0, 2, last).into()),
+        dst_port: 443,
+        inbound_type: InboundType::Tun,
+        ..Default::default()
+    };
+    let geo = tunnel.geo_runtime().unwrap();
+    bytes[13] = 2;
+    let update = geo.prepare_update(Geodata::GeoIp, bytes).await.unwrap();
+    assert!(tunnel.dry_run_match(target(1)).await.unwrap().blocked);
+    geo.install(update).unwrap();
+    assert!(tunnel.dry_run_match(target(1)).await.unwrap().direct);
+    assert!(tunnel.dry_run_match(target(2)).await.unwrap().blocked);
+
+    let next = Tunnel::reload_validated_config_at(
+        &config,
+        Some(cache.clone()),
+        &tunnel,
+        &config.raw,
+        home,
+    )
+    .unwrap();
+    let preview = next.dry_run_match(target(2)).await.unwrap();
+    assert_eq!(preview.adapter, "pick");
+    assert!(preview.direct);
+    assert!(!cache.store_selected());
+    assert!(cache.selected_map().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn provider_files_publish_valid_snapshots_and_survive_reload() {
     use mahoro_core::config::parse_and_validate_at;
     use mahoro_outbound::adapter::url_test_delay_expected_cancellable;
