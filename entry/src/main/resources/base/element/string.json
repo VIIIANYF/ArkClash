@@ -5641,6 +5641,18 @@
       "value": "Connect on launch"
     },
     {
+      "name": "run_speed",
+      "value": "Live speed in notifications"
+    },
+    {
+      "name": "run_speed_hint",
+      "value": "Update upload and download speeds every second while the screen is on. Uses the Download Live View when active."
+    },
+    {
+      "name": "run_speed_permission",
+      "value": "Allow notifications to show live speeds"
+    },
+    {
       "name": "run_proxy_alert",
       "value": "Proxy alerts"
     },
@@ -5802,7 +5814,7 @@
     },
     {
       "name": "run_permission_notification_hint",
-      "value": "For proxy alerts and progress notifications"
+      "value": "For live speeds, proxy alerts, and download progress"
     },
     {
       "name": "run_permission_location",

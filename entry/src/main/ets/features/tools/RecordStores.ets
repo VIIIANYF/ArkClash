@@ -1,5 +1,5 @@
 import { common } from '@kit.AbilityKit';
-import { ControllerSocket, ControllerSocketState } from '../../client/ControllerSocket';
+import { ControllerSocket, ControllerSocketState } from '../../shared/ControllerSocket';
 import {
   DiagnosticRuntime, DiagnosticConnection, DiagnosticTraffic, DiagnosticDnsRecord,
   DiagnosticConnectionsFrame, DiagnosticDnsFrame, createConnectionsStream, createDnsStream,

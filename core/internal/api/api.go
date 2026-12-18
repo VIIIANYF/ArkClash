@@ -122,6 +122,7 @@ func (s *Server) Mount(r chi.Router) {
 		r.Post("/profiles/{name}", ctrl.ForwardCommand)
 		r.Post("/vpn/connect", ctrl.ForwardCommand)
 		r.Post("/vpn/disconnect", ctrl.ForwardCommand)
+		r.Post("/vpn/speed", ctrl.ForwardCommand)
 	})
 }
 

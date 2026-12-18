@@ -5621,6 +5621,18 @@
       "value": "打开应用时连接"
     },
     {
+      "name": "run_speed",
+      "value": "通知栏实时网速"
+    },
+    {
+      "name": "run_speed_hint",
+      "value": "亮屏时每秒更新上下行速度，下载保活时显示在实况窗中"
+    },
+    {
+      "name": "run_speed_permission",
+      "value": "请允许通知以显示实时网速"
+    },
+    {
       "name": "run_proxy_alert",
       "value": "节点异常提醒"
     },
@@ -5782,7 +5794,7 @@
     },
     {
       "name": "run_permission_notification_hint",
-      "value": "用于节点异常提醒和通知栏进度"
+      "value": "用于实时网速、节点异常提醒和下载进度"
     },
     {
       "name": "run_permission_location",

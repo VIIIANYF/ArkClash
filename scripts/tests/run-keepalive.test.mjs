@@ -69,6 +69,8 @@ function createKeepFixture(options = {}) {
     stopCount: 0,
     wantAgents: [],
     published: [],
+    cancelled: [],
+    screenOn: true,
     settingsOpened: 0,
     intervals: [],
     clearedIntervals: [],
@@ -251,10 +253,22 @@ function createKeepFixture(options = {}) {
       return env.taskKeepingSupported && this.backgroundTaskModes.includes(9);
     }
   }
-  const mod = loadModule('../../entry/src/main/ets/client/BackgroundKeep.ets', {
+  const bindings = {
     '@kit.AbilityKit': abilityKit,
     '@kit.ArkData': { preferences: { getPreferencesSync: () => prefs } },
-    '@kit.BasicServicesKit': {},
+    '@kit.BasicServicesKit': {
+      power: { isActive: () => env.screenOn },
+      commonEventManager: {
+        Support: { COMMON_EVENT_SCREEN_ON: 'on', COMMON_EVENT_SCREEN_OFF: 'off' },
+        createSubscriberSync: () => ({}),
+        subscribe(_sub, cb) { env.screen = on => { env.screenOn = on; cb(null, { event: on ? 'on' : 'off' }); }; },
+        unsubscribe() { env.screen = undefined; }
+      }
+    },
+    './Traffic': { traffic: {
+      watchSpeed(_dir, cb) { env.rate = (up, down, available = true) => cb(up, down, available); },
+      unwatchSpeed() { env.rate = undefined; }
+    } },
     './BackgroundKeepAudio': audioMod,
     './BackgroundKeepLocation': locationMod,
     '@kit.BackgroundTasksKit': {
@@ -294,6 +308,7 @@ function createKeepFixture(options = {}) {
       }
     },
     '@kit.NetworkKit': {
+      http: { RequestMethod: { POST: 'POST' } },
       statistics: {
         async getIfaceRxBytes() { return 2048; },
         async getIfaceTxBytes() { return 1024; }
@@ -301,8 +316,9 @@ function createKeepFixture(options = {}) {
     },
     '@kit.NotificationKit': {
       notificationManager: {
-        SlotType: { LIVE_VIEW: 5 },
-        ContentType: { NOTIFICATION_CONTENT_SYSTEM_LIVE_VIEW: 5 },
+        SlotType: { LIVE_VIEW: 5, SERVICE_INFORMATION: 2 },
+        ContentType: { NOTIFICATION_CONTENT_SYSTEM_LIVE_VIEW: 5, NOTIFICATION_CONTENT_BASIC_TEXT: 0 },
+        async cancel(id) { env.cancelled.push(id); },
         async isNotificationEnabled() { return env.notificationEnabled; },
         async requestEnableNotification() {
           if (env.deferNotificationRequest) {
@@ -325,11 +341,29 @@ function createKeepFixture(options = {}) {
           env.settingsOpened++;
         },
         async publish(request) {
+          if (env.publishGate) await env.publishGate;
           env.published.push(request);
         }
       }
     }
-  }, {
+  };
+  bindings['../shared/NotificationSpeed'] = loadModule('../../entry/src/main/ets/shared/NotificationSpeed.ets', bindings);
+  bindings['../shared/EventLog'] = { logEvent() {} };
+  bindings['../shared/ControllerSocket'] = { ControllerSocket: class {
+    constructor(path, receive) { this.receive = receive; }
+    start() { env.rate = (up, down) => this.receive(JSON.stringify({ up, down })); }
+    stop() { env.rate = undefined; }
+  } };
+  const { SpeedNotification } = loadModule('../../entry/src/main/ets/vpn/SpeedNotification.ets', bindings, {
+    setTimeout(fn) { env.expire = fn; return 1; }, clearTimeout() { env.expire = undefined; }
+  });
+  const speed = new SpeedNotification();
+  env.stopTunnel = () => speed.stop();
+  bindings['../shared/ControllerRequest'] = { async call(_dir, _method, _path, body) {
+    if (JSON.parse(body).enabled) speed.start(abilityContext);
+    else await speed.stop();
+  } };
+  const mod = loadModule('../../entry/src/main/ets/client/BackgroundKeep.ets', bindings, {
     canIUse,
     setInterval(fn, ms) {
       const id = nextTimer++;
@@ -372,6 +406,103 @@ function createKeepFixture(options = {}) {
   keep.restore(abilityContext);
   return { env, keep, context: abilityContext, pipHost, mod };
 }
+
+test('没有保存过网速偏好时，即使已授权通知且隧道连通也不订阅', async () => {
+  const { env, keep } = createKeepFixture({ taskKeepingSupported: true });
+  keep.sync(true);
+  keep.setTunnelConnected(true, 'boot', 100);
+  await flushQueue();
+  assert.equal(keep.speedEnabled, false);
+  assert.equal(env.rate, undefined);
+  assert.equal(env.screen, undefined);
+  assert.deepEqual(env.published, []);
+});
+
+test('普通网速通知只跟随真实隧道，熄屏停推、亮屏恢复，断开排在在途发布之后撤销', async () => {
+  const { env, keep } = createKeepFixture({ saved: { backgroundKeep: false } });
+  await flushQueue();
+  await keep.setSpeedEnabled(true);
+  keep.sync(true);
+  await flushQueue();
+  assert.equal(env.rate, undefined);
+  keep.setTunnelConnected(true);
+  await flushQueue();
+  env.rate(1024, 2048);
+  await flushQueue();
+  const first = env.published[0];
+  assert.equal(first.content.normal.text, '↑ 1.0 KB/s  ↓ 2.0 KB/s');
+  assert.equal(first.isAlertOnce, true);
+  assert.equal(env.startedModes.length, 0);
+  env.rate(1024, 2048);
+  await flushQueue();
+  assert.equal(env.published.length, 1);
+  env.screen(false);
+  await flushQueue();
+  assert.equal(env.rate, undefined);
+  assert.deepEqual(env.cancelled, [first.id]);
+  env.screen(true);
+  let finish;
+  env.publishGate = new Promise(resolve => { finish = resolve; });
+  env.rate(0, 8192);
+  await flushQueue();
+  keep.sync(false);
+  env.stopTunnel();
+  finish();
+  await flushQueue();
+  assert.equal(env.published.at(-1).content.normal.text, '↑ 0 B/s  ↓ 8.0 KB/s');
+  assert.deepEqual(env.cancelled, [first.id, first.id]);
+  assert.equal(env.rate, undefined);
+  assert.equal(env.screen, undefined);
+});
+
+test('计算任务切下载保活只保留一条速率实况窗，停更或关闭网速恢复累计流量', async () => {
+  const { env, keep, context } = createKeepFixture({ taskKeepingSupported: true, saved: { notificationSpeed: true } });
+  keep.sync(true);
+  await flushQueue();
+  keep.setTunnelConnected(true);
+  await flushQueue();
+  env.rate(23, 45);
+  await flushQueue();
+  const ordinary = env.published.at(-1);
+  await keep.setNoticeChannel(context, 'dataTransfer');
+  await flushQueue();
+  assert.deepEqual(env.cancelled, [ordinary.id]);
+  const liveId = env.published.at(-1).id;
+  env.rate(50, 100);
+  await flushQueue();
+  env.intervals.at(-1).fn();
+  await flushQueue();
+  assert.equal(env.published.at(-1).template.data.fileName, '↑ 50 B/s  ↓ 100 B/s');
+  env.rate(0, 0, false);
+  await flushQueue();
+  assert.equal(env.published.at(-1).content.systemLiveView.text, '↑ 1.0 KB  ↓ 2.0 KB');
+  env.rate(50, 100);
+  await flushQueue();
+  assert.equal(env.published.at(-1).id, liveId);
+  assert.equal(env.published.at(-1).content.systemLiveView.text, '↑ 50 B/s  ↓ 100 B/s');
+  await keep.setSpeedEnabled(false);
+  await flushQueue();
+  assert.equal(env.published.at(-1).template.data.fileName, '↑ 1.0 KB  ↓ 2.0 KB');
+  assert.equal(keep.running, true);
+  assert.equal(env.rate, undefined);
+  assert.ok(env.published.slice(1).every(request => request.id === liveId));
+});
+
+test('通知权限撤销立即停推，不影响计算任务', async () => {
+  const { env, keep } = createKeepFixture({ taskKeepingSupported: true, saved: { notificationSpeed: true } });
+  keep.sync(true);
+  await flushQueue();
+  keep.setTunnelConnected(true);
+  await flushQueue();
+  env.rate(90, 180);
+  await flushQueue();
+  env.notificationEnabled = false;
+  await keep.refreshNotificationStatus();
+  await flushQueue();
+  assert.equal(env.rate, undefined);
+  assert.deepEqual(env.cancelled, [env.published[0].id]);
+  assert.equal(keep.running, true);
+});
 
 test('默认开启后台保活且支持 MODE_TASK_KEEPING 时直接走计算任务，无需通知权限也不起实况窗定时器', async () => {
   const { env, keep } = createKeepFixture({

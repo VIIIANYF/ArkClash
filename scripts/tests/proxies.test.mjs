@@ -211,7 +211,7 @@ function putDelay(state, group, name, delay, map) {
 
 test('独立定位和测速操作保留重复失败通知', async () => {
   const harness = await consumerHarness();
-  const socketUrl = await sourceModule('../../entry/src/main/ets/client/ControllerSocket.ets');
+  const socketUrl = await sourceModule('../../entry/src/main/ets/shared/ControllerSocket.ets');
   const eventsUrl = await sourceModule('../../entry/src/main/ets/client/ProfileCommands.ets',
     `import { ControllerSocket } from ${JSON.stringify(socketUrl)};\n`);
   const browserUrl = await sourceModule('../../entry/src/main/ets/features/proxies/Proxies.ets',

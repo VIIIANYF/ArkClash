@@ -1,6 +1,6 @@
 import { http } from '@kit.NetworkKit';
 import { call } from './Controller';
-import { ControllerSocket, ControllerSocketState } from './ControllerSocket';
+import { ControllerSocket, ControllerSocketState } from '../shared/ControllerSocket';
 import { HISTORY_SIZE } from './Traffic';
 
 export type DiagnosticFeedTarget = 'live' | 'recent' | 'dns';

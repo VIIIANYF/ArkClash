@@ -1,4 +1,4 @@
-import { ControllerSocket } from './ControllerSocket';
+import { ControllerSocket } from '../shared/ControllerSocket';
 
 export const HISTORY_SIZE = 30;
 const SAMPLE_MS = 1000;
@@ -49,6 +49,19 @@ export class Traffic {
   private renderTimer: number = -1;
   private generation: number = 0;
   private socket?: ControllerSocket;
+  private speedListener?: (up: number, down: number, available: boolean) => void;
+  private speedAt: number = 0;
+
+  watchSpeed(filesDir: string, listener: (up: number, down: number, available: boolean) => void): void {
+    this.speedAt = 0;
+    this.speedListener = listener;
+    this.start(filesDir, 'notification');
+  }
+
+  unwatchSpeed(): void {
+    this.speedListener = undefined;
+    this.stop('notification');
+  }
 
   start(filesDir: string, consumer: string = 'shell'): void {
     this.consumers.add(consumer);
@@ -87,6 +100,7 @@ export class Traffic {
   }
 
   reset(): void {
+    this.speedListener = undefined;
     this.consumers.clear();
     this.stop();
     this.receivedAt = 0;
@@ -135,6 +149,15 @@ export class Traffic {
         throw new Error('invalid traffic sample');
       }
       const now = Date.now();
+      if (this.speedListener !== undefined) {
+        this.speedAt = now;
+        this.speedListener(message.up, message.down, true);
+        // 后台只有通知在看速率时，不构造折线图，也不刷新隐藏的仪表盘。
+        if (this.consumers.size === 1) {
+          this.pausedFromStop = this.samples.length > 0;
+          return;
+        }
+      }
       const resumed = this.pausedFromStop;
       this.pausedFromStop = false;
       if (resumed && this.receivedAt > 0 && now - this.receivedAt >= RESUME_CONTINUOUS_MS) {
@@ -164,6 +187,10 @@ export class Traffic {
   }
 
   private checkStale(): void {
+    if (this.speedListener !== undefined && this.speedAt > 0 && Date.now() - this.speedAt > STALE_MS) {
+      this.speedAt = 0;
+      this.speedListener(0, 0, false);
+    }
     const anchor = Math.max(this.receivedAt, this.startedAt);
     if (anchor > 0 && Date.now() - anchor > STALE_MS) {
       this.stale = true;

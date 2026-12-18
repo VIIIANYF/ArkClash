@@ -701,6 +701,20 @@ try {
   traffic.stop('card');
   traffic.reset(); assert.equal(traffic.upTotal, 0); assert.equal(traffic.samples.length, 0); assert.equal(traffic.stale, true);
 
+  const rates = [];
+  traffic.start('/unused', 'card');
+  const shared = sockets.at(-1);
+  traffic.watchSpeed('/unused', (...args) => rates.push(args));
+  shared.emit({ up: 13, down: 42 });
+  traffic.stop('card');
+  shared.emit({ up: 22, down: 31 });
+  assert.equal(traffic.samples.length, 1, '后台通知不刷新不可见的图表');
+  clock.now += 5000;
+  for (const callback of timers.values()) { callback(); }
+  assert.deepEqual(rates, [[13, 42, true], [22, 31, true], [0, 0, false]]);
+  traffic.unwatchSpeed();
+  assert.equal(shared.active, false);
+
   // 跨整秒边界抖动（如 10.995s -> 12.015s -> 12.990s -> 14.020s）不得被误判为断档或覆写丢点。
   const jitter = new Traffic();
   jitter.start('/unused', 'card');

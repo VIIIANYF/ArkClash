@@ -2,7 +2,7 @@ import { common } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { Connection, connection } from '../../client/Connection';
 import { getProxyListeners } from '../../client/Controller';
-import { ControllerSocket } from '../../client/ControllerSocket';
+import { ControllerSocket } from '../../shared/ControllerSocket';
 import {
   DiagnosticConnection, DiagnosticConnectionsFrame, DiagnosticRuntime, createConnectionsStream
 } from '../../client/Diagnostics';

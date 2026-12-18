@@ -4,7 +4,7 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { connection as networkConnection } from '@kit.NetworkKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { OutboundMode, RuntimeStatus, setAllowLan, setMode } from './Controller';
-import { ControllerSocket } from './ControllerSocket';
+import { ControllerSocket } from '../shared/ControllerSocket';
 import {
   CoreHostState, clearRuntimeIntent, connectVpn, disconnectVpn, hostInterrupted, readCoreHostStatus, startCore,
   stopCore, updateRuntimeOptions
@@ -303,6 +303,7 @@ export class Connection {
       return;
     }
     hilog.info(0x0A11, 'ArkClashBench', 'vpn_host_lost');
+    backgroundKeep.setTunnelConnected(false);
     logEvent('warning', 'host_lost', { kv: { 'foreground': this.foreground, 'wantConnected': this.wantConnected } });
     if (!this.foreground && !this.backgroundRecovery()) {
       return;
@@ -849,6 +850,7 @@ export class Connection {
   }
 
   private syncEvents(): void {
+    backgroundKeep.setTunnelConnected(this.connected, this.bootId, this.connectedAt);
     if (this.foreground && !this.busy && this.coreReady) {
       this.events.start(this.filesDir);
     } else {

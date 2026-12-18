@@ -2,7 +2,7 @@ import { http } from '@kit.NetworkKit';
 import { ProfileError } from '../shared/profiles/Errors';
 import { UpdateOutcome } from '../shared/profiles/Updater';
 import { call, RuntimeStatus } from './Controller';
-import { ControllerSocket } from './ControllerSocket';
+import { ControllerSocket } from '../shared/ControllerSocket';
 
 const COMMAND_TIMEOUT_MS = 90000;
 

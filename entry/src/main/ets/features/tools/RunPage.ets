@@ -53,6 +53,7 @@ export struct RunPage {
   @Local private conn: Connection = connection;
   @Local private general: GeneralSettingsState = generalSettingsState;
   @Local private pendingProxyAlert: boolean | undefined = undefined;
+  @Local private pendingSpeed: boolean | undefined = undefined;
   @Local private keep: BackgroundKeep = backgroundKeep;
   @Local private trustedWifi: TrustedWifiState = trustedWifiState;
   @Local private autoConnectSaving: boolean = false;
@@ -110,6 +111,22 @@ export struct RunPage {
       await this.general.load(context).catch((): void => {});
     } finally {
       this.pendingProxyAlert = undefined;
+    }
+  }
+
+  private async changeSpeed(isOn: boolean): Promise<void> {
+    if (this.pendingSpeed !== undefined || isOn === this.keep.speedEnabled) { return; }
+    this.pendingSpeed = isOn;
+    try {
+      if (isOn && !await this.keep.requestNotificationPermission(this.context())) {
+        this.toast($r('app.string.run_speed_permission'));
+        return;
+      }
+      await this.keep.setSpeedEnabled(isOn);
+    } catch (_error) {
+      this.toast($r('app.string.network_save_failed'));
+    } finally {
+      this.pendingSpeed = undefined;
     }
   }
 
@@ -374,7 +391,9 @@ export struct RunPage {
   private previewTraffic(): ResourceStr {
     const active = this.keep.state === 'active';
     const text = this.keep.lastTrafficText;
-    return active && text !== '' ? text : $r('app.string.keep_notification_text', '1.2 MB', '36 MB');
+    if (active && text !== '') { return text; }
+    return this.keep.speedEnabled ? $r('app.string.keep_notification_text', '128 KB/s', '3.5 MB/s') :
+      $r('app.string.keep_notification_text', '1.2 MB', '36 MB');
   }
 
   @Builder
@@ -723,8 +742,18 @@ export struct RunPage {
       label: $r('app.string.run_proxy_alert'),
       detail: $r('app.string.run_proxy_alert_hint'),
       checked: this.pendingProxyAlert ?? (this.general.saved.notifyProxyDown === true),
-      available: this.general.loaded && this.pendingProxyAlert === undefined && !this.requestingNotification,
+      available: this.general.loaded && this.pendingProxyAlert === undefined && !this.requestingNotification &&
+        this.pendingSpeed === undefined,
       onToggle: (isOn: boolean): void => { this.changeProxyAlert(isOn); }
+    })
+    this.Rule()
+    RunToggleRow({
+      label: $r('app.string.run_speed'),
+      detail: this.keep.speedEnabled && !this.keep.notificationAllowed ? $r('app.string.run_speed_permission') :
+        $r('app.string.run_speed_hint'),
+      checked: this.pendingSpeed ?? this.keep.speedEnabled,
+      available: this.pendingSpeed === undefined && !this.requestingNotification && this.pendingProxyAlert === undefined,
+      onToggle: (isOn: boolean): void => { this.changeSpeed(isOn); }
     })
     this.Rule()
     RunToggleRow({
@@ -880,7 +909,8 @@ export struct RunPage {
     .padding(0)
     .borderRadius(0)
     .backgroundColor(Color.Transparent)
-    .enabled(!this.keep.notificationAllowed && !this.requestingNotification && this.pendingProxyAlert === undefined)
+    .enabled(!this.keep.notificationAllowed && !this.requestingNotification && this.pendingProxyAlert === undefined &&
+      this.pendingSpeed === undefined)
     .onClick((): void => { this.authorizeNotification(); })
 
     if (this.keep.mode === 'location' && this.keep.locationSupported) {

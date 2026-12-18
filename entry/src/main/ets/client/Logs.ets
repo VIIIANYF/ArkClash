@@ -10,7 +10,7 @@ import { readListAsync } from '../shared/profiles/Store';
 import { readHostEvidence } from '../shared/Runtime';
 import { isTabletPcBundle } from './BundleVariant';
 import { call } from './Controller';
-import { ControllerSocket, ControllerSocketState } from './ControllerSocket';
+import { ControllerSocket, ControllerSocketState } from '../shared/ControllerSocket';
 
 export const LOG_LIMIT = 5000;
 

@@ -26,6 +26,7 @@ const hostBinding = { binds: [], releases: 0, listener: undefined,
   async release() { this.releases++; } };
 // 后台保持只暴露是否持有长时任务；任务申请由真机验证。
 const keep = { running: false, wanted: false, restore() {}, foreground() {}, pressureDelayMs() { return 0; },
+  setTunnelConnected(connected) { this.connected = connected; },
   syncs: [], sync(wanted) { this.wanted = wanted; this.syncs.push(wanted); } };
 // 落盘事件日志的替身：只记录调用，断言关键事件是否写出。
 const eventLog = { events: [], initEventLog() {}, async flushEventLog() {}, newEventRun: () => 'run.fixture',
@@ -210,7 +211,7 @@ const connectionBindings = {
   '../shared/GeoResources': geoSettings
 };
 const { Connection } = loadConsumer('../../entry/src/main/ets/client/Connection.ets', {
-  ...connectionBindings, './ControllerSocket': { ControllerSocket: class { start() {} stop() {} } }
+  ...connectionBindings, '../shared/ControllerSocket': { ControllerSocket: class { start() {} stop() {} } }
 });
 const runControls = loadConsumer('../../entry/src/main/ets/features/home/HomeRunControls.ets', {});
 
@@ -485,9 +486,9 @@ test('订阅在异步读盘期间停止后不会打开迟到WebSocket', async ()
   let release;
   const storage = new Promise(resolve => { release = resolve; });
   let opened = 0;
-  const { ControllerSocket } = loadConsumer('../../entry/src/main/ets/client/ControllerSocket.ets', {
+  const { ControllerSocket } = loadConsumer('../../entry/src/main/ets/shared/ControllerSocket.ets', {
     '@kit.NetworkKit': { webSocket: { createWebSocket() { opened++; return {}; } } },
-    '../shared/Runtime': { readRuntime: async () => { await storage; return state.runtime; } }
+    './Runtime': { readRuntime: async () => { await storage; return state.runtime; } }
   });
   const socket = new ControllerSocket('/traffic', () => {});
   socket.start(context.filesDir);
@@ -788,7 +789,7 @@ function runtimeConsumers() {
   const { Connection: ConsumerConnection } = loadConsumer('../../entry/src/main/ets/client/Connection.ets', {
     '@kit.AbilityKit': {}, '@kit.BasicServicesKit': {}, '@kit.NetworkKit': {}, '../shared/EventLog': eventLog,
     '@kit.ArkData': { preferences: { getPreferencesSync: () => prefs } },
-    './Controller': {}, './ControllerSocket': { ControllerSocket: class { start() {} stop() {} } },
+    './Controller': {}, '../shared/ControllerSocket': { ControllerSocket: class { start() {} stop() {} } },
     './CoreClient': client, './Proxies': { flushProxySelections: async () => {} },
     './Traffic': { traffic: { reset() {} } }, '../shared/Runtime': runtime,
     './VpnHostBinding': { vpnHostBinding: hostBinding }, './BackgroundKeep': { backgroundKeep: keep },
@@ -1054,6 +1055,7 @@ test('诊断捕获绑定已挂载的UI接收端和认证boot，不随前后台�
   const captures = [];
   const { Connection: CaptureConnection } = loadConsumer('../../entry/src/main/ets/client/Connection.ets', {
     ...connectionBindings,
+    './Runtime': connectionBindings['../shared/Runtime'],
     '@kit.NetworkKit': {
       connection: { createNetConnection: () => ({ on() {}, register(done) { done(); }, unregister() {} }) },
       webSocket: { createWebSocket() {
@@ -1314,7 +1316,7 @@ test('回前台且网络与核心未变化时不刷新路由版本，多网并�
         }
       }
     },
-    './ControllerSocket': { ControllerSocket: class { start() {} stop() {} } }
+    '../shared/ControllerSocket': { ControllerSocket: class { start() {} stop() {} } }
   });
   const connection = new NetConnection();
   const settle = async () => {
@@ -1481,7 +1483,7 @@ test('未开启打开应用时连接：划掉应用或重启留下的历史连�
     } },
     '../shared/EventLog': eventLog,
     '@kit.ArkData': { preferences: { getPreferencesSync: () => prefs } },
-    './Controller': {}, './ControllerSocket': { ControllerSocket: class { start() {} stop() {} } },
+    './Controller': {}, '../shared/ControllerSocket': { ControllerSocket: class { start() {} stop() {} } },
     './CoreClient': firstSession.client, './Proxies': { flushProxySelections: async () => {} },
     './Traffic': { traffic: { reset() {} } }, '../shared/Runtime': firstSession.runtime,
     './VpnHostBinding': { vpnHostBinding: hostBinding }, './BackgroundKeep': { backgroundKeep: keep },
@@ -1582,7 +1584,7 @@ test('recheck 等待 hostInterrupted 期间并发重连时，过期复核结果�
     } },
     '../shared/EventLog': eventLog,
     '@kit.ArkData': { preferences: { getPreferencesSync: () => prefs } },
-    './Controller': {}, './ControllerSocket': { ControllerSocket: class { start() {} stop() {} } },
+    './Controller': {}, '../shared/ControllerSocket': { ControllerSocket: class { start() {} stop() {} } },
     './CoreClient': gatedClient, './Proxies': { flushProxySelections: async () => {} },
     './Traffic': { traffic: { reset() {} } }, '../shared/Runtime': session.runtime,
     './VpnHostBinding': { vpnHostBinding: hostBinding }, './BackgroundKeep': { backgroundKeep: keep },

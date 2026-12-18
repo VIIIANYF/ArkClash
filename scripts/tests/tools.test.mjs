@@ -811,7 +811,7 @@ test('DNS偏好失败不阻塞流；列宽保存失败回滚和retry，迟到loa
 }));
 
 test('ControllerSocket握手状态、旧代次回调、五次有界重试与无第三参兼容', async () => toolsCase(async h => {
-  const { ControllerSocket } = h.load('client/ControllerSocket.ets');
+  const { ControllerSocket } = h.load('shared/ControllerSocket.ets');
   const states = [];
   const messages = [];
   const stream = h.track(new ControllerSocket('/fixture', text => messages.push(text), state => states.push(state)));
@@ -856,7 +856,7 @@ test('ControllerSocket握手状态、旧代次回调、五次有界重试与无�
 }));
 
 test('ControllerSocket隐藏取消pending runtime和connect失败重连，消息重置重试预算', async () => toolsCase(async h => {
-  const { ControllerSocket } = h.load('client/ControllerSocket.ets');
+  const { ControllerSocket } = h.load('shared/ControllerSocket.ets');
   const gate = deferredTools();
   h.controls.runtimeGate = gate.promise;
   const states = [];
@@ -893,7 +893,7 @@ test('ControllerSocket隐藏取消pending runtime和connect失败重连，消息
 }));
 
 test('捕获流只有当前socket的ready确认才会恢复有界重试预算', async () => toolsCase(async h => {
-  const { ControllerSocket } = h.load('client/ControllerSocket.ets');
+  const { ControllerSocket } = h.load('shared/ControllerSocket.ets');
   const stream = h.track(new ControllerSocket('/fixture-capture', () => {}, undefined, 'ready'));
   stream.start(h.context.filesDir);
   await h.flush();

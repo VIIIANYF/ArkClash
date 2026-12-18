@@ -1,5 +1,5 @@
 import { common } from '@kit.AbilityKit';
-import { ControllerSocket } from '../../client/ControllerSocket';
+import { ControllerSocket } from '../../shared/ControllerSocket';
 import {
   getRuntimeProviders, parseRuntimeProvidersEvent, replaceRuntimeProviderFromUri, RuntimeProviderItem,
   RuntimeProviderKind, RuntimeProviderOutcome, RuntimeProviderPhase, RuntimeProvidersSnapshot,

@@ -4,7 +4,7 @@ import {
   AppReleaseAsset, appReleaseUrl, AppUpdateState, appUpdateState, formatDisplayVersion
 } from '../../client/AppUpdate';
 import { connection, Connection } from '../../client/Connection';
-import { ControllerSocket, ControllerSocketState } from '../../client/ControllerSocket';
+import { ControllerSocket, ControllerSocketState } from '../../shared/ControllerSocket';
 import { parseGeoEvent } from '../../client/GeoResources';
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
 import { formatBytes } from '../../components/Format';

@@ -3,7 +3,7 @@ import { formBindingData, formProvider } from '@kit.FormKit';
 import { preferences } from '@kit.ArkData';
 import { getAllowLan, getProxyPort, RuntimeStatus } from '../client/Controller';
 import { probeCore } from '../client/CoreClient';
-import { ControllerSocket } from '../client/ControllerSocket';
+import { ControllerSocket } from '../shared/ControllerSocket';
 import { lanNetwork } from '../client/LanAddress';
 import { formatBytes, formatDateTime } from '../components/Format';
 import { homeRuntimeAppearsStarted } from '../features/home/HomeRunControls';

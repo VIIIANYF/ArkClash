@@ -2,7 +2,7 @@ import { adaptiveSheet } from '../../components/WindowInsets';
 import { common } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { Connection, connection } from '../../client/Connection';
-import { ControllerSocket, ControllerSocketState } from '../../client/ControllerSocket';
+import { ControllerSocket, ControllerSocketState } from '../../shared/ControllerSocket';
 import { cloneGeneralSettings, GeneralSettingsState, generalSettingsState } from '../../client/GeneralSettings';
 import {
   clearDiagnosticLogs, diagnosticHeader, DiagnosticState, exportDiagnostics, fetchDiagnosticLogSnapshot, LogFrame,

@@ -3,7 +3,7 @@ import { common } from '@kit.AbilityKit';
 import { accessibility } from '@kit.AccessibilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { Connection, connection } from '../../client/Connection';
-import { ControllerSocket } from '../../client/ControllerSocket';
+import { ControllerSocket } from '../../shared/ControllerSocket';
 import {
   getRuntimeProviders, parseRuntimeProvidersEvent, RuntimeProviderItem, RuntimeProvidersSnapshot,
   runtimeProviderError, runtimeProviderKey, updateRuntimeProvider

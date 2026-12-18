@@ -89,7 +89,7 @@ function dataFixture(formKit = {}) {
     '@kit.ArkData': { preferences: { async getPreferences() {
       return { get: async () => { await state.preferenceGate; return state.preference; } };
     } } },
-    '../client/Controller': controller, '../client/CoreClient': core, '../client/ControllerSocket': { ControllerSocket },
+    '../client/Controller': controller, '../client/CoreClient': core, '../shared/ControllerSocket': { ControllerSocket },
     '../components/Format': format, '../features/home/HomeRunControls': controls,
     '../client/LanAddress': { async lanNetwork() { return { address: state.address, bearer: state.bearer }; } },
     '../shared/profiles/Store': { ...profiles, async readListAsync() {

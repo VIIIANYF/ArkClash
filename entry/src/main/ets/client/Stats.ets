@@ -1,5 +1,5 @@
 import { hidebug } from '@kit.PerformanceAnalysisKit';
-import { ControllerSocket } from './ControllerSocket';
+import { ControllerSocket } from '../shared/ControllerSocket';
 
 const LOCAL_OUTBOUNDS: string[] = ['DIRECT', 'REJECT', 'REJECT-DROP', 'PASS'];
 

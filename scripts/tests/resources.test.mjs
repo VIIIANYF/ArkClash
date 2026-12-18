@@ -1061,7 +1061,7 @@ function runtimeProvidersHarness(dir) {
   }
   const bindings = {
     '@kit.NetworkKit': { http: { RequestMethod: { GET: 'GET', POST: 'POST' } } },
-    '../../client/ControllerSocket': { ControllerSocket: FakeControllerSocket },
+    '../../shared/ControllerSocket': { ControllerSocket: FakeControllerSocket },
     './Controller': {
       async call(_dir, method, reqPath, body) {
         calls.push({ method, path: reqPath, body: body ? JSON.parse(body) : undefined });

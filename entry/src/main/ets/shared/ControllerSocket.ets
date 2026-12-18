@@ -1,6 +1,6 @@
 import { webSocket } from '@kit.NetworkKit';
 import { BusinessError } from '@kit.BasicServicesKit';
-import { CONTROLLER_ADDRESS, readRuntime, RuntimeConfig } from '../shared/Runtime';
+import { CONTROLLER_ADDRESS, readRuntime, RuntimeConfig } from './Runtime';
 
 // 内核重启或刚启动时 WebSocket 可能连不上，重试有上限，避免内核不在时空转耗电。
 const RETRY_DELAY_MS = 2000;

@@ -398,6 +398,19 @@ test('VPN宿主预热不创建系统VPN，历史连接意图也不自动接管',
 
 const drainNetwork = () => new Promise(resolve => setImmediate(resolve));
 
+test('普通网速通知命令只接受当前隧道，断开后拒绝迟到请求', async t => {
+  const f = fixture(t);
+  await f.warm();
+  await connect(f);
+  const { bootId, startedAt } = f.snapshot();
+  const speed = change => f.command('vpn/speed', { bootId, startedAt, enabled: false, ...change }).result;
+  assert.equal((await speed({ bootId: 'old' })).status, 409);
+  assert.equal((await speed({ startedAt: startedAt - 1 })).status, 409);
+  assert.equal((await speed({})).status, 200);
+  assert.equal((await f.request('disconnect', 'speed-stop').result).status, 200);
+  assert.equal((await speed({ enabled: true })).status, 409);
+});
+
 test('节点异常提醒丢弃旧宿主和乱序消息，发布期间恢复只撤回本条通知', async t => {
   const f = fixture(t);
   await f.warm();

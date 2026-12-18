@@ -37,6 +37,11 @@ export function buildToolSearchIndex(): ToolSearchItem[] {
       keywords: ['信任的 Wi-Fi', '信任WiFi', '按需运行', 'trusted wifi', 'on demand']
     },
     {
+      id: 'notification_speed', title: $r('app.string.run_speed'), section: $r('app.string.tools_run'),
+      route: ToolRoute.Run, icon: $r('sys.symbol.play_circle'),
+      keywords: ['网速', '实时速率', '上传', '下载', '上行', '下行', '通知栏', '实况窗', 'speed', 'upload', 'download']
+    },
+    {
       id: 'live_window', title: $r('app.string.tools_search_item_live_window'), section: $r('app.string.tools_run'),
       route: ToolRoute.Run, icon: $r('sys.symbol.play_circle'),
       keywords: ['实况窗', '通知栏', 'live window', 'notification']

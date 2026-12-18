@@ -1,5 +1,5 @@
 import { common } from '@kit.AbilityKit';
-import { ControllerSocket } from '../../client/ControllerSocket';
+import { ControllerSocket } from '../../shared/ControllerSocket';
 import { applyGeoSettings, geoResourceError, getGeoSnapshot, parseGeoEvent,
   updateGeoResources } from '../../client/GeoResources';
 import { defaultGeoSettings, flushGeoSettings, GEO_RESOURCE_IDS, GeoResourceId, GeoResourceOutcome,
