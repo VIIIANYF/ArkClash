@@ -70,9 +70,8 @@ lint_rust() {
     echo "跳过：没有安装 cargo"
     return
   fi
-  echo "== rustfmt & clippy (arkstore)"
-  cargo fmt --manifest-path "$ROOT/core/rust/arkstore/Cargo.toml" --check || failed=1
-  cargo clippy --manifest-path "$ROOT/core/rust/arkstore/Cargo.toml" --all-targets -- -D warnings || failed=1
+  echo "== rustfmt & clippy (core/rust)"
+  scripts/core/rust.sh lint || failed=1
 }
 
 lint_shell() {
@@ -178,7 +177,9 @@ lint_vuln() {
       vuln_deps="$(mktemp -d "${TMPDIR:-/tmp}/arkclash-vuln.XXXXXX")" || exit 1
       trap 'rm -rf "$vuln_deps"' EXIT
       prepare_core_deps "$vuln_deps" || exit 1
-      cp -R core "$vuln_deps/core" || exit 1
+      # 只复制被扫描的 Go 包，排除 Rust 工作区和多架构编译缓存。
+      mkdir "$vuln_deps/core" || exit 1
+      cp -R core/cmd core/internal core/arkclash.h "$vuln_deps/core/" || exit 1
       chmod -R u+w "$vuln_deps/core" || exit 1
       cp "$vuln_deps/go.mod" "$vuln_deps/go.sum" "$vuln_deps/core/" || exit 1
       cd "$vuln_deps/core" || exit 1

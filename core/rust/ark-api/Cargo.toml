@@ -1,0 +1,29 @@
+[package]
+name = "ark-api"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+axum = { version = "0.8", default-features = false }
+mahoro-api.workspace = true
+mahoro-core.workspace = true
+mahoro-outbound.workspace = true
+
+[dev-dependencies]
+ark-platform.workspace = true
+mahoro-common.workspace = true
+mahoro-inbound.workspace = true
+mahoro-net.workspace = true
+mahoro-transport.workspace = true
+serde_json = "1"
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "time"] }
+tower = { version = "0.5", features = ["util"] }
+
+[target.'cfg(target_env = "ohos")'.dev-dependencies]
+socket2 = "0.6"

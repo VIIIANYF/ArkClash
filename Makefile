@@ -15,6 +15,12 @@ core: ## 交叉编译 mihomo 内核到 entry/libs/（ABI=arm64-v8a|x86_64，默�
 core-smoke: ## 在设备上验证已构建内核（ABI=arm64-v8a|x86_64，可指定 HDC_TARGET）
 	scripts/core/smoke.sh
 
+mahoro-check: ## 交叉编译并链接 Mahoro 嵌入测试（ABI=arm64-v8a|x86_64，不替换应用内核）
+	scripts/core/rust.sh mahoro-check
+
+mahoro-smoke: ## 在设备上运行 Mahoro 嵌入测试（可指定 ABI、HDC_TARGET）
+	scripts/core/rust.sh mahoro-smoke
+
 core-codeql: ## 使用标准 Go 和补丁依赖构建 CodeQL 分析产物，不用于装机
 	scripts/ci/build-codeql.sh
 
@@ -45,7 +51,7 @@ vpn-exits: ## 查看设备留存的 ArkClash VPN 进程退出记录（可指定 
 lint: ## 代码检查（CHECKS=all|go|rust|shell|arch|arkts|actions|commits|vuln，可多个）
 	scripts/lint.sh $(CHECKS)
 
-test: ## 宿主回归（默认全部，可用 TESTS=contracts|core|go|local 或选模块），不操作设备
+test: ## 宿主回归（默认全部，可用 TESTS=contracts|core|rust|go|local 或选模块），不操作设备
 	scripts/test.sh $(TESTS)
 
 bench: ## 真机启动、VPN 接入与新连接基准（BENCH_ARGS=--help 查看用法）
@@ -63,4 +69,4 @@ site-check: ## 检查官网与文档站点类型及内容契约
 clean: ## 清理构建产物（保留 .toolchain/ 里的补丁工具链）
 	rm -rf entry/build entry/.cxx .hvigor dist entry/libs website/dist website/.astro
 
-.PHONY: help core core-smoke core-codeql geodata geodata-update about-data hap install run log vpn-exits lint test bench site-dev site-build site-check clean
+.PHONY: help core core-smoke mahoro-check mahoro-smoke core-codeql geodata geodata-update about-data hap install run log vpn-exits lint test bench site-dev site-build site-check clean

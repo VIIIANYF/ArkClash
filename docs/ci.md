@@ -8,7 +8,7 @@ CI 和本机都只经 `Makefile` 进入 `scripts/`。脚本按领域组织：一
 
 | 目录 | 入口（make 目标） | 放什么 |
 |---|---|---|
-| `scripts/core/` | `build.sh`（`core`）、`smoke.sh`（`core-smoke`） | 内核构建材料：`prepare-deps.sh` 准备补丁依赖、临时 `go.mod` 与 QuickJS，供构建、vet、govulncheck、CodeQL、宿主回归和 `gopls` 共用；`smoke.c` 是冒烟测试的设备端程序 |
+| `scripts/core/` | `build.sh`（`core`）、`rust.sh`（`mahoro-check`、`mahoro-smoke`）、`smoke.sh`（`core-smoke`） | 内核构建材料：`prepare-deps.sh` 准备补丁依赖、临时 `go.mod` 与 QuickJS；`rust.sh` 统一 Rust 工作区入口；`smoke.sh` 在设备运行动态库冒烟或 Mahoro 嵌入测试 |
 | `scripts/core/patches/<模块>/` | — | Go 工具链（`go/ohos-<arch>.patch`）与 gVisor、mihomo、tailscale 的补丁。依赖补丁按同目录 `series` 的顺序应用，没登记的补丁会让准备失败 |
 | `scripts/geodata/` | `fetch.sh`（`geodata`）、`update.sh`（`geodata-update`） | 按 `geodata.lock` 下载内置 Geo 数据；每周镜像上游并重写锁文件 |
 | `scripts/tests/` | 由 `test.sh` 调用 | 宿主用例 `<名字>.test.mjs`，`TESTS=<名字>` 选择；`mihomo/` 下按包路径镜像的白盒测试，运行时叠加到打过补丁的 mihomo 副本 |
@@ -18,6 +18,16 @@ CI 和本机都只经 `Makefile` 进入 `scripts/`。脚本按领域组织：一
 | `scripts/ci/` | 由 workflow / action 调用 | 只在 GitHub Actions 里用的脚本（`changes.py`、`format-release-notes.py`、`notify-telegram.py`、`ohpm-install.sh`、`publish-release.sh`、`check-hap.py`、`check-commits.py` 等）与 Go 架构门禁 |
 
 新增 Makefile 目标时，属于某个领域就把入口放进该领域目录；确实跨领域才放顶层，并同时更新 `lint.sh` 里的名单。新增补丁时把文件放进对应模块目录并登记到 `series`。
+
+## Mahoro 嵌入验证
+
+先按[首次准备](agents/fork-setup.md)初始化 `third_party/mahoro` 并安装 Rust 目标和 `protoc`。内核测试和构建任务检出锁定的子模块提交。升级子模块时，须同步其工作区根清单的 `[patch]` 到 `core/rust/Cargo.toml`，再刷新 `core/rust/Cargo.lock`。常规构建、测试与 Clippy 均用 `--locked`。
+
+- `make test TESTS=rust`：只跑 Rust 宿主回归，覆盖备份库、嵌入式 controller、回环转发与网络保护；`make test TESTS=core` 包含这些用例。
+- `make mahoro-check`：交叉编译并链接 ARM64 嵌入测试；`ABI=x86_64` 选择模拟器。CI 在内核检查时构建 ARM64 版本。
+- `make mahoro-smoke ABI=x86_64`：编译后通过 hdc 在匹配架构的设备运行测试，可传 `HDC_TARGET`。无网络权限的 shell 只能验证拒绝未保护的出站，不能证明物理网络绑定或系统 VPN 转发成功。
+
+这两个 Mahoro 目标均不写 `entry/libs/`。`make core-smoke` 仍验证应用所用的 Go 动态库。
 
 ## 流水线（4 个 Workflow + 4 个 Composite Actions）
 

@@ -55,17 +55,21 @@ runs:
           ~/.cargo/registry/index
           ~/.cargo/registry/cache
           ~/.cargo/git/db
-          core/rust/arkstore/target
-        key: rust-arkstore-arm64-${{ runner.os }}-${{ hashFiles('core/rust/arkstore/Cargo.lock', 'core/rust/arkstore/Cargo.toml', 'core/rust/arkstore/src/**') }}
+          core/rust/target/arkstore
+          core/rust/target/aarch64-unknown-linux-ohos/arkstore
+        key: rust-arkstore-arm64-${{ runner.os }}-${{ hashFiles('core/rust/Cargo.lock', 'core/rust/Cargo.toml', 'core/rust/arkstore/Cargo.toml', 'core/rust/arkstore/src/**') }}
         restore-keys: |
-          rust-arkstore-arm64-${{ runner.os }}-${{ hashFiles('core/rust/arkstore/Cargo.lock') }}-
+          rust-arkstore-arm64-${{ runner.os }}-${{ hashFiles('core/rust/Cargo.lock') }}-
           rust-arkstore-arm64-${{ runner.os }}-
     - if: steps.libs.outputs.cache-hit != 'true'
       shell: bash
       run: make core
     - if: inputs.lint == 'true'
       shell: bash
-      run: make lint CHECKS="go rust"
+      run: |
+        sudo apt-get update -qq && sudo apt-get install -y protobuf-compiler
+        make lint CHECKS="go rust"
+        make mahoro-check
     - name: 摘要
       shell: bash
       env:

@@ -5,7 +5,7 @@
   ui=true|false       ArkTS/ArkUI、HAP 打包、Geo 锁文件或客户端宿主单测有变更
   build=true|false    core 或 ui 任一为 true（需要内核产物与 HAP 检查）
   website=true|false  官网或同步到官网的文档/资源有变更
-  deps=true|false     Go 依赖或 Go 版本有变更（决定是否跑 govulncheck）
+  deps=true|false     内核依赖或 Go 版本有变更（决定是否跑依赖检查）
 
 环境变量（由 ci.yml 传入）：EVENT、BASE、BEFORE、HEAD、HEAD_MESSAGE。
 本机调试：changes.py --files README.md docs/ci.md
@@ -15,7 +15,11 @@ import re
 import subprocess
 import sys
 
-DEPS_FILES = {"core/go.mod", "core/go.sum", ".go-version", "core/rust/arkstore/Cargo.toml", "core/rust/arkstore/Cargo.lock"}
+DEPS_FILES = {
+    "core/go.mod", "core/go.sum", ".go-version", ".gitmodules", "third_party/mahoro",
+    "core/rust/Cargo.toml", "core/rust/Cargo.lock", "core/rust/arkstore/Cargo.toml",
+    "core/rust/ark-platform/Cargo.toml", "core/rust/ark-api/Cargo.toml",
+}
 SHARED_BUILD_FILES = {"Makefile", "scripts/env.sh", ".github/workflows/ci.yml"}
 ZERO_SHA = "0" * 40
 
@@ -78,6 +82,8 @@ UI_FILES = {
 }
 
 CORE_FILES = {
+    ".gitmodules",
+    "third_party/mahoro",
     ".go-version",
     "scripts/tests/core.test.mjs",
     "scripts/ci/fetch-ohos-ndk.sh",

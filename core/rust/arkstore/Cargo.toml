@@ -1,9 +1,9 @@
 [package]
 name = "arkstore_impl"
 version = "0.1.0"
-edition = "2024"
-rust-version = "1.97"
-publish = false
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
 description = "ArkClash 独立备份存储与离线 WebDAV 原生库（libarkstore_impl.so）"
 
 [lib]
@@ -26,13 +26,6 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 [dev-dependencies]
 tempfile = "3"
 tiny_http = "0.12"
-
-[profile.release]
-opt-level = "z"
-lto = true
-codegen-units = 1
-strip = true
-panic = "abort"
 
 [lints.clippy]
 all = { level = "warn", priority = -1 }

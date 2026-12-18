@@ -78,12 +78,12 @@ test('ZIP 备份、原子恢复和 WebDAV', { timeout: 90000 }, () => {
   console.log(result.stdout.trim());
 });
 
-test('独立备份库 Rust 实现与 C ABI 契约', { timeout: 120000 }, () => {
-  const result = spawnSync('cargo', ['test', '--manifest-path', join(coreDir, 'rust/arkstore/Cargo.toml')], {
+test('Rust 备份库与 Mahoro 嵌入契约', { timeout: 900000 }, () => {
+  const result = spawnSync(join(root, 'scripts/core/rust.sh'), ['test'], {
     cwd: root,
     encoding: 'utf8',
     maxBuffer,
-    timeout: 115000
+    timeout: 895000
   });
   assert.equal(result.status, 0, `${result.error ?? ''}\n${result.stdout}\n${result.stderr}`);
   console.log(result.stdout.trim());

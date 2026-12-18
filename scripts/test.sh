@@ -9,6 +9,10 @@ if [[ $# -eq 1 && $1 == go ]]; then
   exit
 fi
 
+if [[ $# -eq 1 && $1 == rust ]]; then
+  exec "$ROOT/scripts/core/rust.sh" test
+fi
+
 if [[ $# -eq 1 && $1 == core ]]; then
   exec node --test "$ROOT/scripts/tests/core.test.mjs"
 fi

@@ -1,0 +1,4 @@
+[submodule "third_party/mahoro"]
+	path = third_party/mahoro
+	url = https://github.com/VOD-Studio/mahoro.git
+	branch = main

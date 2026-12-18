@@ -161,21 +161,17 @@ test('changes.py 改服务图标时同时触发 ui 与 website', () => {
   });
 });
 
-test('changes.py 改 core Go 依赖时触发 core、build 与 deps', () => {
-  assert.deepEqual(runChanges(['core/go.sum']), {
-    core: true,
-    ui: false,
-    build: true,
-    website: false,
-    deps: true,
-  });
-  assert.deepEqual(runChanges(['core/rust/arkstore/Cargo.lock']), {
-    core: true,
-    ui: false,
-    build: true,
-    website: false,
-    deps: true,
-  });
+test('changes.py 改 Go 或 Rust 内核依赖时只触发 core、build 与 deps', () => {
+  for (const file of ['core/go.sum', 'core/rust/Cargo.lock', 'core/rust/Cargo.toml',
+    'core/rust/ark-api/Cargo.toml', '.gitmodules', 'third_party/mahoro']) {
+    assert.deepEqual(runChanges([file]), {
+      core: true,
+      ui: false,
+      build: true,
+      website: false,
+      deps: true,
+    }, file);
+  }
 });
 
 test('changes.py 遇到未登记根文件时保守触发完整构建', () => {

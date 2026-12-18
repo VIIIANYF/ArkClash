@@ -96,6 +96,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          submodules: true
+      - name: 安装 EasyTier 构建依赖
+        run: sudo apt-get update -qq && sudo apt-get install -y protobuf-compiler
       # 本任务只读跑宿主单测，不发布产物；zizmor 因监听 release/** 触发启发式告警。
       - name: 准备 Go # zizmor: ignore[cache-poisoning]
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
@@ -130,6 +133,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          submodules: true
       - uses: ./.github/actions/build-core
         with:
           lint: ${{ needs.changes.outputs.core }}
@@ -162,6 +166,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          submodules: true
       - uses: ./.github/actions/build-core
         with:
           lint: ${{ needs.changes.outputs.core }}

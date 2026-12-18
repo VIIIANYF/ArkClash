@@ -1,0 +1,76 @@
+[workspace]
+resolver = "3"
+members = ["arkstore", "ark-platform", "ark-api"]
+# rust-anything 的差分桥各自有锁文件和构建配置，不参与应用构建。
+exclude = [
+    "backup-dav-rs", "backup-store-rs", "config-rs", "diagnostics-rs", "engine-rs",
+    "geo-rs", "proxylink-rs", "ruleset-rs", "subfetch-rs",
+]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.97"
+license = "GPL-3.0-only"
+publish = false
+
+[workspace.dependencies]
+ark-platform = { path = "ark-platform" }
+mahoro-api = { path = "../../third_party/mahoro/crates/mahoro-api" }
+mahoro-common = { path = "../../third_party/mahoro/crates/mahoro-common" }
+mahoro-core = { path = "../../third_party/mahoro/crates/mahoro-core", default-features = false, features = ["tun-userspace"] }
+mahoro-inbound = { path = "../../third_party/mahoro/crates/mahoro-inbound" }
+# 当前 main 只在 mahoro-net 的这个特性下公开 Unix socket 保护钩子并停用 netlink 回环检测。不引入 CLI/JNI。
+mahoro-net = { path = "../../third_party/mahoro/crates/mahoro-net", features = ["android-cmfa"] }
+mahoro-transport = { path = "../../third_party/mahoro/crates/mahoro-transport", default-features = false }
+
+[workspace.dependencies.mahoro-outbound]
+path = "../../third_party/mahoro/crates/mahoro-outbound"
+# 上游默认启用的 FakeTCP 需要原始套接字和防火墙权限。
+default-features = false
+features = [
+    "proto-wireguard", "proto-masque", "proto-openvpn", "proto-mieru", "proto-sudoku",
+    "proto-ssh", "proto-tailscale", "proto-easytier", "proto-zerotier",
+]
+
+[workspace.lints.clippy]
+undocumented_unsafe_blocks = "deny"
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+strip = "symbols"
+panic = "unwind"
+
+# 备份库仍单独编译，不让内核的异常展开策略改变它的 ABI 和体积。
+[profile.arkstore]
+inherits = "release"
+panic = "abort"
+
+# Cargo 只读取最外层工作区的 patch，来源与子模块根 Cargo.toml 一致。
+[patch."https://github.com/easytier/easytier"]
+easytier-proto = { path = "../../third_party/mahoro/vendor/easytier-proto" }
+
+[patch.crates-io]
+geiserx_tailscale = { path = "../../third_party/mahoro/vendor/geiserx-tailscale" }
+geiserx_ts_control = { path = "../../third_party/mahoro/vendor/geiserx-ts-control" }
+geiserx_ts_derp = { path = "../../third_party/mahoro/vendor/geiserx-ts-derp" }
+geiserx_ts_http_util = { path = "../../third_party/mahoro/vendor/geiserx-ts-http-util" }
+geiserx_ts_magicsock = { path = "../../third_party/mahoro/vendor/geiserx-ts-magicsock" }
+geiserx_ts_netcheck = { path = "../../third_party/mahoro/vendor/geiserx-ts-netcheck" }
+geiserx_ts_netstack_smoltcp_core = { path = "../../third_party/mahoro/vendor/geiserx-ts-netstack-smoltcp-core" }
+geiserx_ts_runtime = { path = "../../third_party/mahoro/vendor/geiserx-ts-runtime" }
+geiserx_ts_tls_util = { path = "../../third_party/mahoro/vendor/geiserx-ts-tls-util" }
+tcpip = { path = "../../third_party/mahoro/vendor/tcpip" }
+zstd = { path = "../../third_party/mahoro/crates/mahoro-zstd" }
+h2 = { path = "../../third_party/mahoro/vendor/h2" }
+h3 = { path = "../../third_party/mahoro/vendor/h3" }
+hickory-proto = { path = "../../third_party/mahoro/vendor/hickory-proto" }
+hyper = { path = "../../third_party/mahoro/vendor/hyper" }
+quinn-proto-jls = { path = "../../third_party/mahoro/vendor/quinn-proto-jls" }
+rustls-jls = { path = "../../third_party/mahoro/vendor/rustls-jls" }
+tokio-rustls-jls = { path = "../../third_party/mahoro/vendor/tokio-rustls-jls" }
+serde-saphyr = { path = "../../third_party/mahoro/vendor/serde-saphyr" }

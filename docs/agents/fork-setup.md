@@ -6,7 +6,18 @@
 
 ## 1. 本机环境
 
-需要：DevEco Studio 或官方 Command Line Tools（带 HarmonyOS SDK API 26）、Go（版本见 `.go-version`）、Python 3、`gh`；最好再装 shellcheck。
+需要：DevEco Studio 或官方 Command Line Tools（带 HarmonyOS SDK API 26）、Go（版本见 `.go-version`）、Rust（至少 1.97，含 rustfmt 和 clippy）、`protoc`（Mahoro 的 EasyTier 构建依赖）、Python 3、`gh`；最好再装 shellcheck。
+
+首次检出后在仓库根目录执行，已有工作区切换分支或拉取更新后也要同步子模块：
+
+```sh
+git submodule update --init third_party/mahoro
+rustup target add aarch64-unknown-linux-ohos
+# 需要在 x86_64 模拟器验证时：
+rustup target add x86_64-unknown-linux-ohos
+```
+
+Rust 工作区按 gitlink 和 `core/rust/Cargo.lock` 构建，不用 `git submodule update --remote`。`make core` 只将其中的独立备份库打进应用，转发仍使用 Go。
 
 - 检查：`go env GOVERSION`、`ls /Applications/DevEco-Studio.app`（macOS）、`gh auth status`。
 - 构建脚本优先使用 `HARMONYOS_TOOLS_HOME`（CLT），其次 `DEVECO_HOME`（Studio），再复用 `DEVECO_CLI_CLT_PATH`。Linux 未指定路径时，自动使用 `~/.local/opt/harmonyos-clt-*/command-line-tools` 下唯一的安装；有多个版本时必须显式选择，不自动切换 SDK。`DEVECO_SDK_HOME` 和 `OHOS_SDK` 的显式设置保持不变。

@@ -26,8 +26,10 @@ for tool in "$LLVM/$triple-clang" "$LLVM/llvm-readelf" "$HDC"; do
     exit 1
   fi
 done
+# 由 Cargo runner 传入已链接的 Mahoro 测试程序；无参数时仍验证应用的动态库。
+rust_test="${1:-}"
 LIBRARY="$ROOT/entry/libs/$ABI/libclash.so"
-if [[ ! -f "$LIBRARY" ]]; then
+if [[ -z "$rust_test" && ! -f "$LIBRARY" ]]; then
   echo "Missing $LIBRARY; run make core ABI=$ABI first" >&2
   exit 1
 fi
@@ -41,7 +43,9 @@ check_machine() {
     exit 1
   fi
 }
-check_machine "$LIBRARY"
+if [[ -z "$rust_test" ]]; then
+  check_machine "$LIBRARY"
+fi
 
 TARGET="${HDC_TARGET:-}"
 if [[ -z "$TARGET" ]]; then
@@ -101,10 +105,19 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-"$TIMEOUT" -k 2s 60s "$LLVM/$triple-clang" \
-  -std=c11 -O2 -Wall -Wextra -Werror -fPIE -pie -pthread \
-  -I "$ROOT/core" "$ROOT/scripts/core/smoke.c" -ldl -o "$WORK/core-smoke"
-check_machine "$WORK/core-smoke"
+if [[ -n "$rust_test" ]]; then
+  executable="$rust_test"
+  argument=--nocapture
+  success='^test result: ok\. [1-9][0-9]* passed; 0 failed; 0 ignored;'
+else
+  executable="$WORK/core-smoke"
+  argument="$REMOTE/libclash.so"
+  success='^core-smoke: PASS pre_threads=[1-9][0-9]* post_threads=[1-9][0-9]* iterations=[1-9][0-9]* api_calls=[1-9][0-9]* elapsed_ms=[0-9]+\.[0-9]+$'
+  "$TIMEOUT" -k 2s 60s "$LLVM/$triple-clang" \
+    -std=c11 -O2 -Wall -Wextra -Werror -fPIE -pie -pthread \
+    -I "$ROOT/core" "$ROOT/scripts/core/smoke.c" -ldl -o "$executable"
+fi
+check_machine "$executable"
 
 created="$(hdc_command shell "mkdir '$REMOTE' && printf '\\nARKCLASH_CORE_SMOKE_CREATED\\n'")"
 if ! grep -Fxq 'ARKCLASH_CORE_SMOKE_CREATED' <<<"${created//$'\r'/}"; then
@@ -112,8 +125,10 @@ if ! grep -Fxq 'ARKCLASH_CORE_SMOKE_CREATED' <<<"${created//$'\r'/}"; then
   exit 1
 fi
 remote_owned=1
-hdc_command file send "$WORK/core-smoke" "$REMOTE/core-smoke"
-hdc_command file send "$LIBRARY" "$REMOTE/libclash.so"
+hdc_command file send "$executable" "$REMOTE/core-smoke"
+if [[ -z "$rust_test" ]]; then
+  hdc_command file send "$LIBRARY" "$REMOTE/libclash.so"
+fi
 
 # hdc 的退出状态不总是远端命令状态，必须同时核对远端退出码和断言成功行。
 if ! hdc_command shell "
@@ -121,7 +136,7 @@ if ! hdc_command shell "
     cd '$REMOTE' || exit 1
     chmod 700 core-smoke || exit 1
     ulimit -c 0 || exit 1
-    ./core-smoke '$REMOTE/libclash.so' &
+    ./core-smoke '$argument' &
     pid=\$!
     printf '%s\\n' \"\$pid\" > pid
     wait \"\$pid\"
@@ -137,7 +152,7 @@ if ! hdc_command shell "
 fi
 tr -d '\r' < "$WORK/result" > "$WORK/result.clean"
 if ! grep -Fxq 'ARKCLASH_CORE_SMOKE_EXIT:0' "$WORK/result.clean" ||
-   ! grep -Eq '^core-smoke: PASS pre_threads=[1-9][0-9]* post_threads=[1-9][0-9]* iterations=[1-9][0-9]* api_calls=[1-9][0-9]* elapsed_ms=[0-9]+\.[0-9]+$' "$WORK/result.clean"; then
+   ! grep -Eq "$success" "$WORK/result.clean"; then
   echo "core-smoke failed: missing successful assertions or remote exit status" >&2
   exit 1
 fi

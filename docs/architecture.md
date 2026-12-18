@@ -184,6 +184,12 @@ TUN 由 `core/internal/engine/tun.go` 单独持有，不走配置文件，所以
 
 内核的零根 `.go` 文件、`ohos` 标签隔离、Cgo 边界、`cmd/` 与 `internal/*` 5 层单向无环 DAG 白名单、零 mihomo 隔离边界、全包 `init()` / `//export` / 包级变量白名单与核心锁仅限 `core/internal/engine/engine.go` 访问由 `scripts/ci/check-core-arch/main.go`（附 `main_test.go` 负向单测）在 `make lint CHECKS=go` 中强制校验；全内核锁序严格单向为 `lifecycle -> eng.mu -> {providers.mu, geo.mu, usage.mu, diag.mu -> collector.mu -> statsMu}`。宿主回归与竞态检测直接在 `core/` 原地通过 `make test TESTS=core` 与 `CORE_RACE=1` 运行（[ADR-0040](adr/0040-core-build-tags-and-host-tests.md)、[ADR-0041](adr/0041-core-internal-deep-modules.md)、[ADR-0042](adr/0042-core-engine-and-reload-tx.md)、[ADR-0044](adr/0044-core-cmd-and-five-layer-internal-dag.md)）。
 
+## Mahoro 嵌入边界（实验）
+
+[ADR-0061](adr/0061-mahoro-rust-core.md) 的 Rust 工作区位于 `core/rust/`。`ark-api` 用宿主凭据创建内嵌 controller，不挂载订阅指定的公开 UI 或 DoH 服务，不允许独立进程的配置写入和重启升级。`ark-platform` 在 OHOS 上将 Mahoro 的 Unix socket 保护回调接到 Network Kit；首次构造 `Tunnel` 前安装，回调和网络句柄缓存随 VPN 进程存活。当前上游通过 `mahoro-net` 的 `android-cmfa` 特性提供该钩子，不链接 `mahoro-cli`。
+
+这条链路仅在[嵌入验证](ci.md#mahoro-嵌入验证)中启用。上游未挂载 Tunnel 的资源下载可绕过 Dialer，系统 DNS 注入仍限 Android；尚不能将其作为应用 VPN 内核。`arkstore` 只与它共享工作区和锁文件，不依赖 Mahoro。
+
 ## 构建产物
 
 ```

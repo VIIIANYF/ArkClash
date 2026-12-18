@@ -21,6 +21,9 @@ if [[ ! -x "$LLVM/$TRIPLE-clang" ]]; then
   exit 1
 fi
 
+# 独立备份库在 UI 进程延迟加载，只编译 arkstore_impl，不链接转发内核。
+"$ROOT/scripts/core/rust.sh" arkstore
+
 # 编译器补丁绑定项目版本，不能借用 PATH 上另一版 Go 的编译器。
 WANT_GO="$(cat "$ROOT/.go-version")"
 export GOTOOLCHAIN="go$WANT_GO"
@@ -66,21 +69,6 @@ CGO_ENABLED=1 GOOS=linux GOARCH="$ARCH" \
   "$GO" build -buildmode=c-shared -tags with_gvisor,ohos -trimpath -modfile "$PATCHED_DIR/go.mod" \
     -ldflags "-s -w -extldflags=-Wl,-soname,libclash.so -X github.com/metacubex/mihomo/constant.Version=$MIHOMO_VERSION" \
     -o "$OUT/libclash.so" ./cmd/clash
-
-# 独立备份库（Rust cdylib）在界面进程延迟加载，零 Go 运行时、零 mihomo 依赖。
-if ! command -v cargo >/dev/null 2>&1; then
-  echo "未找到 cargo，请先安装 Rust 工具链并添加目标 ${TRIPLE}" >&2
-  exit 1
-fi
-TRIPLE_ENV="${TRIPLE//-/_}"
-TRIPLE_UPPER="$(printf '%s' "$TRIPLE_ENV" | tr '[:lower:]' '[:upper:]')"
-env \
-  "CC_${TRIPLE_ENV}=$LLVM/$TRIPLE-clang" \
-  "AR_${TRIPLE_ENV}=$LLVM/llvm-ar" \
-  "CARGO_TARGET_${TRIPLE_UPPER}_LINKER=$LLVM/$TRIPLE-clang" \
-  "CARGO_TARGET_${TRIPLE_UPPER}_RUSTFLAGS=-C link-arg=-Wl,-soname,libarkstore_impl.so" \
-  cargo build --manifest-path "$ROOT/core/rust/arkstore/Cargo.toml" --release --target "$TRIPLE"
-cp "$ROOT/core/rust/arkstore/target/$TRIPLE/release/libarkstore_impl.so" "$OUT/libarkstore_impl.so"
 
 # The C++ bridge uses the hand-written arkclash.h instead.
 rm -f "$OUT/libclash.h"
