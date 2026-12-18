@@ -271,6 +271,12 @@ flowchart LR
 - `set_log_observer` 按级别接收模板与格式化正文，不再从 controller 转发队列重复采集。观察者同步执行，只在回调内借用数据；替换或注销会等正在执行的旧回调退出，不在回调内注销。日志与连接原文只供沙箱内诊断使用。
 - `Tunnel::dry_run_match` 复用路由决策，返回实际规则位置、组到叶子的链路和解析结果；允许规则所需的 DNS 查询，不发业务连接、不改命中与未命中统计。ArkClash 的有界历史、诊断推送与控制面仍属 Stage 2。
 
+#### PR-4 的转发与监听器所有权
+
+- 嵌入模式在 accept 后、UDP 排队前用 `Tunnel::admit_forwarding` 取得代次凭据。`suspend_forwarding()` 同步关闭准入并发出取消；在不持有转发所需锁的情况下 `pause.wait().await`，再替换配置或释放资源。最后一个暂停凭据释放才恢复，旧代次任务不能借恢复重新进入。
+- HTTP、SOCKS 和 Mixed 监听器先 `bind`，再 `start()`，由宿主持有句柄并 `close().await`。Mixed 的 TCP、UDP 绑定失败与运行、清理失败分开处理；仅端口绑定失败可作为端口冲突处理。监听器关闭不应影响同一 Tunnel 的其他入口。
+- `inner::dial_inner_tcp` / `dial_inner_udp` 按规则或指定出口拨号，独立于业务转发开关。连接阶段由调用方的 `CancellationToken` 控制；取消返回 `Interrupted`，不复用业务的在途 DNS 或加密 DNS 连接池。成功后流或数据报套接字由调用方持有，结束请求时释放。
+
 ### Stage 2：ArkClash Rust 控制面自底向上构建（L5 → L0）
 
 **目标**：在 `core/rust/` 完整构建第 1.2 节的 16 个分层 crate，保持对外 C ABI、HTTP/WS 与文件契约 100% 兼容。建议按 4 个独立可验收里程碑提交：

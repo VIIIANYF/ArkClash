@@ -38,9 +38,12 @@ fn configured(yaml: &[u8]) -> RunningConfig {
     }
 }
 
-// 业务目标只命中内建 REJECT；无外网权限的 OHOS shell 也能走完整的 TCP 记账路径。
-#[tokio::test]
-async fn preview_is_inert_and_observed_tun_close_matches_open() {
+fn observe_tun(
+    tunnel: &Tunnel,
+) -> (
+    Metadata,
+    tokio::sync::mpsc::UnboundedReceiver<(String, bool)>,
+) {
     struct Capture(tokio::sync::mpsc::UnboundedSender<(String, bool)>);
     impl ConnectionObserver for Capture {
         fn on_open(&self, tracker: &ConnectionTracker) {
@@ -65,8 +68,7 @@ async fn preview_is_inert_and_observed_tun_close_matches_open() {
         }
     }
 
-    let tunnel = running().tunnel;
-    let (tx, mut events) = tokio::sync::mpsc::unbounded_channel();
+    let (tx, events) = tokio::sync::mpsc::unbounded_channel();
     tunnel.stats().set_observer(Some(Arc::new(Capture(tx))));
     let metadata = Metadata {
         network: Network::Tcp,
@@ -77,6 +79,14 @@ async fn preview_is_inert_and_observed_tun_close_matches_open() {
         raw_dst_addr: Some(([192, 0, 2, 2], 443).into()),
         ..Default::default()
     };
+    (metadata, events)
+}
+
+// 业务目标只命中内建 REJECT；无外网权限的 OHOS shell 也能走完整的 TCP 记账路径。
+#[tokio::test]
+async fn preview_is_inert_and_observed_tun_close_matches_open() {
+    let tunnel = running().tunnel;
+    let (metadata, mut events) = observe_tun(&tunnel);
     let preview = tunnel.dry_run_match(metadata.clone()).await.unwrap();
     assert_eq!((preview.rule_index, preview.rule_total), (2, 2));
     assert_eq!(preview.chain, ["REJECT"]);
@@ -236,6 +246,7 @@ async fn embedded_controller_rejects_daemon_mutations_while_detached() {
     let state = running();
     let tunnel = state.tunnel.clone();
     let pause = tunnel.suspend_forwarding();
+    pause.wait().await;
     pause.allow_internal();
     assert!(!tunnel.allows_inbound(InboundType::Tun));
     assert!(tunnel.allows_inbound(InboundType::Inner));
@@ -252,6 +263,78 @@ async fn embedded_controller_rejects_daemon_mutations_while_detached() {
     assert!(!tunnel.allows_inbound(InboundType::Tun));
     drop(pause);
     assert!(tunnel.allows_inbound(InboundType::Tun));
+}
+
+#[tokio::test]
+async fn forwarding_drain_closes_untracked_tcp_but_allows_owned_rule_dials() {
+    use std::io::ErrorKind;
+    use std::time::Duration;
+
+    use mahoro_core::inner::{dial_inner_tcp, dial_inner_udp};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio_util::sync::CancellationToken;
+
+    tokio::time::timeout(Duration::from_secs(3), async {
+        let tunnel = configured(
+            br#"
+find-process-mode: 'off'
+rules:
+  - IP-CIDR,192.0.2.2/32,REJECT-DROP,no-resolve
+  - MATCH,REJECT
+"#,
+        )
+        .tunnel;
+        let (metadata, mut events) = observe_tun(&tunnel);
+        let (mut client, inbound) = tokio::io::duplex(16);
+        let relay = tunnel.clone();
+        let active = tokio::spawn(async move { relay.handle_tcp(inbound, metadata).await });
+        let (id, opened) = events.recv().await.unwrap();
+        assert!(opened);
+        assert_eq!(tunnel.stats().len(), 1);
+        // REJECT-DROP 在收到首包时移除统计，另一半仍在等待延迟 EOF。
+        client.write_all(b"payload").await.unwrap();
+        assert_eq!(events.recv().await.unwrap(), (id, false));
+        assert!(tunnel.stats().is_empty());
+        assert!(!active.is_finished());
+        tunnel.stats().set_observer(None);
+        let pause = tunnel.suspend_forwarding();
+        pause.wait().await;
+        assert_eq!(client.read(&mut [0]).await.unwrap(), 0);
+        active.await.unwrap().unwrap();
+        assert!(!tunnel.allows_inbound(InboundType::Inner));
+        assert!(tunnel.admit_forwarding(InboundType::Tun).is_none());
+
+        // 只有显式规则拨号绕过暂停。全程命中 REJECT，不依赖设备 shell 的公网权限。
+        let token = CancellationToken::new();
+        let mut tcp = dial_inner_tcp(&tunnel, "192.0.2.1", 443, "", &token)
+            .await
+            .unwrap();
+        assert_eq!(tcp.read(&mut [0]).await.unwrap(), 0);
+        let (udp, peer) = dial_inner_udp(&tunnel, "192.0.2.1", 443, "", &token)
+            .await
+            .unwrap();
+        assert_eq!(peer, ([192, 0, 2, 1], 443).into());
+        assert_eq!(udp.send_to(b"test", peer).await.unwrap(), 4);
+        assert_eq!(tunnel.stats().len(), 2);
+        token.cancel();
+        let failure = dial_inner_tcp(&tunnel, "192.0.2.1", 443, "", &token)
+            .await
+            .err()
+            .unwrap();
+        assert_eq!(failure.kind(), ErrorKind::Interrupted);
+        let failure = dial_inner_udp(&tunnel, "192.0.2.1", 443, "", &token)
+            .await
+            .err()
+            .unwrap();
+        assert_eq!(failure.kind(), ErrorKind::Interrupted);
+        assert_eq!(tunnel.rules_info()[1].hit_count, 2);
+        drop((tcp, udp));
+        assert!(tunnel.stats().is_empty());
+        drop(pause);
+        assert!(tunnel.admit_forwarding(InboundType::Tun).is_some());
+    })
+    .await
+    .unwrap();
 }
 
 #[cfg(all(unix, not(target_env = "ohos")))]
@@ -293,7 +376,7 @@ async fn mixed_proxy_and_udp_require_protected_outbound_sockets() {
         .await
         .unwrap();
         let address = mixed.local_addr();
-        let server = tokio::spawn(mixed.serve());
+        let server = mixed.start();
         let mut client = TcpStream::connect(address).await.unwrap();
         client_handshake(
             &mut client,
@@ -309,8 +392,14 @@ async fn mixed_proxy_and_udp_require_protected_outbound_sockets() {
         stream.read_exact(&mut payload).await.unwrap();
         assert_eq!(&payload, b"tcp");
         assert_eq!(calls.load(Ordering::Relaxed), 1);
-        server.abort();
-        assert!(server.await.unwrap_err().is_cancelled());
+        server.close().await.unwrap();
+        assert!(tunnel.stats().is_empty());
+        assert_eq!(stream.read(&mut payload).await.unwrap(), 0);
+        assert_eq!(client.read(&mut payload).await.unwrap(), 0);
+        let rebound = MixedListener::bind(address, "rebound".into(), None, tunnel.clone())
+            .await
+            .unwrap();
+        rebound.start().close().await.unwrap();
 
         let udp = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
         let local = udp.local_addr().unwrap();
