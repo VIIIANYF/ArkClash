@@ -82,7 +82,7 @@ UI 是"打开快、不耗电"这两个指标的主要承担者（见 AGENTS.md�
 - **从锚点旁边长出且不盖住锚点**：标题栏 `⋯`、`+` 与行内 `⋯` 使用 `headerMenuOptions()`（`Placement.BottomRight`、`targetSpace: 8vp`）；菜单展开期间通过 `onWillAppear` / `aboutToDisappear` 让锚点保持按下底色（带 `systemMaterial` 的按钮需画在内层 `Stack`），收回与松开同步。标题栏 `⋯` 复用 `HeaderMoreButton`，带菜单的 `+` 复用 `HeaderMenuActionButton`，行内 `⋯` 复用 `InlineMoreButton`。
 - **下拉动效**以锚点为中心，整块从 80% 等比弹出，前 100ms 淡入。收起时用 135ms 缩到 88% 并淡出，不回弹。开启「减弱动态」时返回 `TransitionEffect.IDENTITY`。
 - **长按跟随菜单**：统一使用 `contextMenuOptions()`，保留 `MenuPreviewMode.IMAGE`、`previewAnimationOptions: { scale: [0.965, 1.015] }` 与触觉反馈。不设自定义 `transition`：它作用在「预览图 + 菜单」整个外层上，按外层顶边缩放会让卡片缩小后从屏幕上方飞下来；用系统默认动效，菜单从抬起的卡片边上长出。
-- **二级菜单**使用 `components/TieredMenu.ets`，面板跟随应用的玻璃设置。窄于 600vp 时，点中的行浮起，保留图标和标题，其余行淡化，点击标题收起。600vp 起子菜单首项与点中的行对齐，面板间距 8vp，标题栏菜单向左展开，配置卡长按菜单向空间较大的一侧展开。切换分类时同一面板上下滑到新位置，高度随选项数变化。单选后保留勾选反馈 160ms 再回一级，减弱动态时直接返回。动作项关闭整个菜单。使用时遵守以下约定。
+- **二级菜单**使用 `components/TieredMenu.ets`，两层面板默认使用系统菜单的磨砂样式 `BlurStyle.COMPONENT_ULTRA_THICK`，跟随应用的玻璃设置。窄于 600vp 时，点中的行浮起，保留图标和标题，从原行高度展开，其余行淡化，点击标题收起。600vp 起子菜单首项与点中的行对齐，面板间距 8vp，标题栏菜单向左展开，配置卡长按菜单向空间较大的一侧展开。两种展开动画均为 300ms。切换分类时同一面板上下滑到新位置，高度随选项数变化。单选后保留勾选反馈 160ms 再回一级，减弱动态时直接返回。动作项关闭整个菜单。使用时遵守以下约定。
   - 宿主按钮传 `bareMenu: true`（长按菜单传 `contextMenuOptions(..., true)`），背板透明、不模糊，并设 `systemMaterial: uiMaterial.Material.empty`；API 26 菜单默认带系统材质，不关会在整块内容范围画白底和阴影。
   - 自定义内容里点击不会自动关菜单，由页面持有 `MenuSwitch` 传给 `HeaderMoreButton` 和 `TieredMenu`；长按菜单用 `getContextMenuController().close()`。
   - 内容里没有 `<Menu>` 时，系统在菜单内任意一次点按抬起后就关菜单（`MenuPattern::OnTouchEvent`，只沿第一个子节点往下找 `<Menu>`），所以 `TieredMenu` 第一个子节点是一个不占位的空 `Menu`，不要删。

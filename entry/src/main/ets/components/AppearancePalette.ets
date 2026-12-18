@@ -62,7 +62,7 @@ function channel(color: number, shift: number): number {
   return (color >>> shift) & 0xFF;
 }
 
-export function withAlpha(color: number, alpha: number): number {
+function withAlpha(color: number, alpha: number): number {
   return Math.round(alpha * 255) * 0x1000000 + (color & RGB_MASK);
 }
 

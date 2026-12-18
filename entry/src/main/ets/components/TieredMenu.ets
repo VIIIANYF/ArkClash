@@ -1,6 +1,5 @@
 import { accessibility } from '@kit.AccessibilityKit';
 import { curves } from '@kit.ArkUI';
-import { withAlpha } from './AppearancePalette';
 import { AppearanceState, appAppearance } from './AppearanceState';
 import { HEADER_MENU_RADIUS, HEADER_MENU_WIDTH } from './HeaderMenu';
 import { menuIcon } from './MenuIcon';
@@ -37,13 +36,29 @@ export interface TieredRow {
   selected?: string;
 }
 
+// 宿主含二级展开的预留空间，菜单默认的磨砂只画在两个实际面板上。
+class MenuSurface implements AttributeModifier<ColumnAttribute> {
+  applyNormalAttribute(panel: ColumnAttribute): void {
+    panel.borderRadius(HEADER_MENU_RADIUS).shadow(ShadowStyle.OUTER_DEFAULT_MD);
+    if (appAppearance.glass === 'none') {
+      panel.backgroundColor($r('sys.color.comp_background_list_card'));
+    } else {
+      panel.backgroundBlurStyle(appAppearance.glass === 'ultra' ? BlurStyle.COMPONENT_THIN :
+        BlurStyle.COMPONENT_ULTRA_THICK);
+    }
+  }
+}
+
+const MENU_SURFACE = new MenuSurface();
+const OPEN_MS = 300;
+
 function sideTransition(motion: boolean, anchorEnd: boolean): TransitionEffect {
   if (!motion) { return TransitionEffect.IDENTITY; }
   const centerX = anchorEnd ? '100%' : '0%';
   const centerY = PAD + ITEM / 2;
-  const enter = TransitionEffect.OPACITY.animation({ duration: 90, curve: Curve.EaseOut })
-    .combine(TransitionEffect.scale({ x: 0.82, y: 0.82, centerX, centerY })
-      .animation({ curve: curves.springMotion(0.32, 0.84) }));
+  const enter = TransitionEffect.OPACITY.animation({ duration: 140, curve: Curve.EaseOut })
+    .combine(TransitionEffect.scale({ x: 0.68, y: 0.68, centerX, centerY })
+      .animation({ duration: OPEN_MS, curve: curves.cubicBezierCurve(0.2, 0, 0.18, 1) }));
   const exit = TransitionEffect.OPACITY.combine(TransitionEffect.scale({ x: 0.92, y: 0.92, centerX, centerY }))
     .animation({ duration: 135, curve: Curve.EaseIn });
   return TransitionEffect.asymmetric(enter, exit);
@@ -151,7 +166,6 @@ struct TieredMenuLine {
 @ComponentV2
 export struct TieredMenu {
   @Local private insets: WindowInsets = windowInsets();
-  @Local private appStyle: AppearanceState = appAppearance;
   @Param @Require rows: TieredRow[];
   @Param menuWidth: number = HEADER_MENU_WIDTH;
   // 菜单右缘贴锚点（标题栏 ⋯）为 true，二级向左长；左缘贴锚点（长按卡片）为 false，二级向右长
@@ -162,6 +176,7 @@ export struct TieredMenu {
   @Event onClose: () => void = (): void => {};
   @Local private subKey: string = '';
   @Local private lifted: boolean = false;
+  private opening: boolean = false;
   @Local private systemReduceMotion: boolean = false;
   private timer: number = -1;
   private rowHeights: Map<string, number> = new Map<string, number>();
@@ -250,29 +265,42 @@ export struct TieredMenu {
     return Math.max(top, bottom) + PAD * 2;
   }
 
-  // 透明菜单宿主里系统材质可能不生效。保留主题底色，磨砂不可用时也能遮住下层文字。
-  private panelColor(raised: boolean): number {
-    const color = raised ? this.appStyle.palette.pageBackground : this.appStyle.palette.tileBackground;
-    if (this.appStyle.glass === 'none') { return color; }
-    return withAlpha(color, this.appStyle.glass === 'ultra' ? 0.82 : 0.93);
+  private panelHeight(): number {
+    const row = this.current();
+    const header = this.insets.wide ? 0 : (this.rowHeights.get(row.key) ?? ITEM);
+    const options = this.lifted ? (row.options?.length ?? 0) * ITEM + (this.insets.wide ? 0 : SEP) : 0;
+    return PAD * 2 + header + options;
+  }
+
+  // 先布置和原行重合的面板，初次测量完成后才有可插值的起始尺寸。
+  private expandAfterLayout(): void {
+    if (!this.opening) { return; }
+    this.opening = false;
+    this.getUIContext().animateTo({ duration: OPEN_MS, curve: curves.cubicBezierCurve(0.2, 0, 0.18, 1) }, (): void => {
+      this.lifted = true;
+    });
   }
 
   private showSub(key: string): void {
     this.clearTimer();
+    this.opening = false;
     if (!this.motion()) {
       this.subKey = key;
       this.lifted = key !== '';
       return;
     }
+    if (!this.insets.wide && !this.showingOptions && key !== '') {
+      this.opening = true;
+      this.subKey = key;
+      return;
+    }
     const ui = this.getUIContext();
     if (!this.insets.wide && key === '') {
-      ui.animateTo({ duration: 155, curve: Curve.FastOutSlowIn, onFinish: (): void => {
+      ui.animateTo({ duration: 180, curve: Curve.FastOutSlowIn, onFinish: (): void => {
         if (!this.lifted) { this.subKey = ''; }
       } }, (): void => { this.lifted = false; });
       return;
     }
-    // 窄屏先以原行高度挂载。换分类时保留同一面板，让位置和高度同时过渡。
-    if (!this.insets.wide && !this.showingOptions) { this.subKey = key; }
     const timing: AnimateParam = this.showingOptions && key !== '' ? { curve: curves.springMotion(0.36, 0.88) } :
       { duration: 150, curve: Curve.EaseOut };
     ui.animateTo(timing, (): void => {
@@ -352,10 +380,7 @@ export struct TieredMenu {
     }
     .width(this.menuWidth)
     .padding(PAD)
-    .borderRadius(HEADER_MENU_RADIUS)
-    .backgroundColor(this.panelColor(false))
-    .backdropBlur(this.appStyle.glass === 'none' ? 0 : 32)
-    .shadow(ShadowStyle.OUTER_DEFAULT_MD)
+    .attributeModifier(MENU_SURFACE)
     .onClick((): void => {})
   }
 
@@ -382,13 +407,11 @@ export struct TieredMenu {
       }, (option: TieredOption): string => `${this.subKey}:${option.key}`)
     }
     .width(this.insets.wide ? SIDE_WIDTH : this.lifted ? this.reservedWidth : this.menuWidth)
-    .height(this.lifted ? 'auto' : ITEM + PAD * 2)
+    .height(this.panelHeight())
     .padding(PAD)
     .clip(true)
-    .borderRadius(HEADER_MENU_RADIUS)
-    .backgroundColor(this.panelColor(!this.insets.wide))
-    .backdropBlur(this.appStyle.glass === 'none' ? 0 : 32)
-    .shadow(ShadowStyle.OUTER_DEFAULT_MD)
+    .attributeModifier(MENU_SURFACE)
+    .onSizeChange((): void => this.expandAfterLayout())
     .position({ x: this.insets.wide ? (this.anchorEnd ? 0 : this.menuWidth + SIDE_GAP) :
       (this.lifted ? 0 : OVERHANG), y: 0 })
     .translate({ y: this.rowTop() })
