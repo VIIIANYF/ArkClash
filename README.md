@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/readme-hero.webp" alt="ArkClash — Native HarmonyOS NEXT proxy client powered by mihomo and ArkUI, showcasing Dashboard, Tools, and Appearance screens" width="100%">
+  <img src="docs/assets/readme-hero.webp" alt="ArkClash — Native HarmonyOS NEXT proxy client powered by mihomo and ArkUI, adapting across Phone, Wide-Fold, Bi-Fold, Tri-Fold, and Tablet" width="100%">
 </p>
 
 <p align="center">
@@ -15,6 +15,7 @@
 
 <p align="center">
   <a href="https://github.com/VOD-Studio/ArkClash/releases/latest">Download</a> ·
+  <a href="#adaptive-across-form-factors">Multi-Device</a> ·
   <a href="#quick-start">Quick Start</a> ·
   <a href="#build-from-source">Build from Source</a> ·
   <a href="docs/usage.md">Usage Guide</a> ·
@@ -23,44 +24,56 @@
 
 ---
 
-**ArkClash** is a native proxy client written from the ground up for **HarmonyOS NEXT** — an **ArkTS / ArkUI** frontend paired with the **[mihomo](https://github.com/MetaCubeX/mihomo)** core (Go, cross-compiled to `libclash.so`). With interaction design inspired by [FlClash](https://github.com/chen08209/FlClash), it is built to run faster, leaner, and steadier on real devices.
+**ArkClash** is a native proxy client written from the ground up for **HarmonyOS NEXT** — an **ArkTS / ArkUI** frontend paired with the **[mihomo](https://github.com/MetaCubeX/mihomo)** core (Go, cross-compiled to `libclash.so`). Designed to scale seamlessly across **phones, 16:10 wide-fold, bi-fold, tri-fold, tablets, and `2in1` windows**, it draws interaction inspiration from [FlClash](https://github.com/chen08209/FlClash) while running faster, leaner, and steadier on real devices.
 
 <table>
   <tr>
-    <td width="33%" valign="top">
-      <strong>Native Isolation</strong><br>
+    <td width="50%" valign="top">
+      <strong>Adaptive Multi-Device</strong><br>
+      One codebase across phones, wide-fold, bi-fold, tri-fold, tablets, and <code>2in1</code> freeform windows. Navigation, grids, split-pane tools, and immersive drawers reflow smoothly as the window resizes or rotates.
+    </td>
+    <td width="50%" valign="top">
+      <strong>Native Dual-Process Isolation</strong><br>
       The UI process stays strictly UI-only and never loads <code>libclash.so</code>. Core and TUN run inside a dedicated VPN process, exchanging data only through the mihomo controller and app sandbox files.
     </td>
-    <td width="33%" valign="top">
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
       <strong>Light on Battery</strong><br>
       First frames render immediately from cached state while core status syncs asynchronously. Traffic, connections, and logs stream over WebSocket and unsubscribe whenever the page is hidden.
     </td>
-    <td width="33%" valign="top">
+    <td width="50%" valign="top">
       <strong>Self-Contained</strong><br>
-      Subscriptions, share links, local YAML, Tailscale outbound, rule &amp; JS overrides, per-app allow/blocklists, home-screen service cards, and ZIP/WebDAV backups all live in one app.
+      Subscriptions, share links, local YAML, Tailscale outbound, rule &amp; JS overrides, per-app allow/blocklists, home-screen service cards, Huawei Cloud Drive recovery, and ZIP/WebDAV backups all live in one app.
     </td>
   </tr>
 </table>
 
-## Interface
+## Adaptive Across Form Factors
 
 <p align="center">
-  <img src="docs/assets/readme-gallery.webp" alt="ArkClash interface overview: Dashboard, Tools, and Appearance screens" width="100%">
+  <img src="docs/assets/readme-gallery.webp" alt="ArkClash adaptive layout across Phone, Wide-Fold, Bi-Fold, and Tri-Fold / Tablet" width="100%">
 </p>
 
 <p align="center">
-  <sub><strong>01 Dashboard</strong> — Live throughput, mode switching, service health &amp; exit inspection · <strong>02 Tools</strong> — Connections, requests, DNS, keep-alive &amp; rules · <strong>03 Appearance</strong> — Light, dark, pure black OLED &amp; custom accents</sub>
+  <sub><strong>01 Phone</strong> — Single-column flow &amp; bottom bar · <strong>02 Wide-Fold</strong> — 16:10 aspect-tuned dashboard · <strong>03 Bi-Fold</strong> — 2-column hero &amp; card stack · <strong>04 Tri-Fold &amp; Tablet</strong> — Left navigation rail &amp; wide multi-column</sub>
 </p>
+
+| Form Factor | Navigation &amp; Sheets | Dashboard | Proxies &amp; Profiles | Tools |
+| :--- | :--- | :--- | :--- | :--- |
+| **Phone (Compact)** | Floating bottom bar &amp; bottom immersive drawers | Single-column card flow | Single-column proxy groups &amp; profiles | Stacked list to detail page |
+| **Wide-Fold &amp; Bi-Fold (Medium)** | Auto-rotation &amp; centered / anchored adaptive drawers | 4-column responsive grid or 2-column landscape split | Proxy cards sized to group width; 2-column profiles | Preserves active detail state across resizes |
+| **Tri-Fold, Tablet &amp; 2-in-1 (Wide)** | Persistent left navigation rail &amp; freeform windowing | Hero status panel pinned to the left column | Two independent scrolling proxy columns; 3-column profiles | Master-detail split view side by side |
 
 ## Features
 
 | Area | Capabilities |
 | :--- | :--- |
-| **Connections & Nodes** | Select nodes and run latency tests once the core is ready, before starting the VPN · Independent node selection saved per profile · Tailscale outbound, MagicDNS, and exit nodes (long-press a Tailscale node under *Proxies* to sign in via browser) · Automatic reconnect after system process reclamation, connect-on-launch, and background keep-alive (Live View on phone/tablet; compute task preferred on PC / 2-in-1) |
-| **Profiles & Rules** | Import via subscription URL, QR scan, album QR, `age`-encrypted subscription, node share links, or local Clash / mihomo YAML · Edit YAML inline or assemble custom profiles · Append rules, JavaScript overrides, local node library, rulesets, filter presets, and proxy group icons |
-| **Observability** | Live upload/download rates, connection counters, exit IP lookup, connectivity checks, and app update checks on the Dashboard · Real-time connections, recent requests, DNS queries, and kernel logs under *Tools* · Under *Tools → Run*, show live speeds in notifications or the active Download Live View, and enable *Proxy alerts* to get notified when the proxy on Home fails a mihomo health check (off by default) |
-| **Foldables & Tablets** | Tablets and unfolded bi-fold and tri-fold devices follow the system auto-rotate setting. Dashboard cards, proxy groups and profiles adjust to the window width. Wide windows show the Tools list and detail page side by side. |
-| **System & Appearance** | Built-in MMDB and GEOSITE with custom download sources and auto-updates · VPN network settings and per-app allow/blocklists via the system app picker · Light, dark, pure black OLED, color styles, and custom accent colors · Local ZIP and WebDAV backup &amp; restore · Home-screen service cards for VPN control, LAN proxy, and cumulative traffic |
+| **Multi-Device &amp; Layout** | Adaptive layouts across phones, wide-fold (16:10), bi-fold, tri-fold, tablets, and `2in1` freeform windows · Left navigation rail on wide screens, master-detail split view in *Tools*, independent dual-column scrolling in *Proxies*, and 1/2/3-column *Profiles* · Unified immersive drawers (`ScrollSheet`), dynamic safe-area avoidance, and display-density scaling |
+| **Connections &amp; Nodes** | Select nodes and run latency tests once the core is ready, before starting the VPN · Independent node selection saved per profile · Tailscale outbound, MagicDNS, and exit nodes (long-press a Tailscale node under *Proxies* to sign in via browser) · Automatic reconnect after system process reclamation, connect-on-launch, and background keep-alive (Live View on phone/tablet; compute task preferred on PC / 2-in-1) |
+| **Profiles &amp; Rules** | Import via subscription URL, QR scan, album QR, `age`-encrypted subscription, node share links, or local Clash / mihomo YAML · Edit YAML inline or assemble custom profiles · Append rules, JavaScript overrides, local node library, rulesets, filter presets, and proxy group icons |
+| **Observability** | Live upload/download rates, connection counters, exit IP lookup (with privacy masking), connectivity checks, and app update checks on the Dashboard · Real-time connections, recent requests, DNS queries, and kernel logs under *Tools* · Under *Tools → Run*, show live speeds in notifications or the active Download Live View, and enable *Proxy alerts* to get notified when the proxy on Home fails a mihomo health check (off by default) |
+| **System, Backup &amp; Appearance** | Built-in MMDB and GEOSITE with custom download sources and auto-updates · VPN network settings and per-app allow/blocklists via the system app picker · Light, dark, pure black OLED, color styles, and custom accent colors · Automatic Huawei Cloud Drive backup detection and recovery guide on reinstall (with overwrite confirmation), plus local ZIP and WebDAV backup &amp; restore · Home-screen service cards for VPN control, LAN proxy, and cumulative traffic |
 
 ## Installation
 
@@ -69,7 +82,7 @@
 
 | Package | Target | Notes |
 | :--- | :--- | :--- |
-| `ArkClash-<version>-ohos-arm64-unsigned.hap` | Phone / Universal | Sign with a matching bundle ID, certificate, and device debug profile (including `USE_FRAUD_APP_PICKER` and `KEEP_BACKGROUND_RUNNING_SYSTEM`). |
+| `ArkClash-<version>-ohos-arm64-unsigned.hap` | Phone / Wide-Fold / Bi-Fold / Tri-Fold (Universal) | Sign with a matching bundle ID, certificate, and device debug profile (including `USE_FRAUD_APP_PICKER` and `KEEP_BACKGROUND_RUNNING_SYSTEM`). |
 | `ArkClash-<version>-ohos-tablet-2in1-arm64-unsigned.hap` | Tablet / `2in1` | Omits the `phone` declaration and restricted ACL so it can be self-signed without restricted permissions. |
 
 Verify downloads against the matching `SHA256SUMS` file in each release. See [Signing & Installation](docs/usage.md#安装发布包) for step-by-step instructions.

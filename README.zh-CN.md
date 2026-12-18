@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/readme-hero.webp" alt="ArkClash：基于 mihomo 与 ArkUI 的原生 HarmonyOS NEXT 代理客户端，展示仪表盘、工具与主题界面" width="100%">
+  <img src="docs/assets/readme-hero.webp" alt="ArkClash：基于 mihomo 与 ArkUI 的原生 HarmonyOS NEXT 代理客户端，自适应手机、阔折叠、双/三折叠屏与平板" width="100%">
 </p>
 
 <p align="center">
@@ -15,6 +15,7 @@
 
 <p align="center">
   <a href="https://github.com/VOD-Studio/ArkClash/releases/latest">下载发布包</a> ·
+  <a href="#全形态自适应">多端适配</a> ·
   <a href="#快速上手">快速上手</a> ·
   <a href="#从源码构建">从源码构建</a> ·
   <a href="docs/usage.md">使用指南</a> ·
@@ -23,44 +24,56 @@
 
 ---
 
-**ArkClash** 是面向 **HarmonyOS NEXT** 原生开发的代理客户端：界面使用 **ArkTS / ArkUI**，内核采用 **[mihomo](https://github.com/MetaCubeX/mihomo)**（Go 交叉编译为 `libclash.so`）。交互参考 [FlClash](https://github.com/chen08209/FlClash)，目标是在同一台真机上更快、更省电、更稳。
+**ArkClash** 是面向 **HarmonyOS NEXT** 原生开发的代理客户端：界面使用 **ArkTS / ArkUI**，内核采用 **[mihomo](https://github.com/MetaCubeX/mihomo)**（Go 交叉编译为 `libclash.so`）。一套代码自适应**直板手机、16:10 阔折叠、双折叠、三折叠、平板与 `2in1` 自由多窗**，交互参考 [FlClash](https://github.com/chen08209/FlClash)，目标是在同一台真机上更快、更省电、更稳。
 
 <table>
   <tr>
-    <td width="33%" valign="top">
-      <strong>原生双进程</strong><br>
+    <td width="50%" valign="top">
+      <strong>全形态自适应</strong><br>
+      原生适配手机、阔折叠、双/三折叠屏、平板与 <code>2in1</code> 窗口。导航栏、栅格列数、工具主从分栏与沉浸抽屉均随窗口尺寸、折叠态和横竖屏平滑切换。
+    </td>
+    <td width="50%" valign="top">
+      <strong>原生双进程隔离</strong><br>
       界面进程只负责界面，不加载 <code>libclash.so</code>；内核与 TUN 运行在独立的 VPN 进程中，两者仅通过 mihomo controller 与沙箱文件通信。
     </td>
-    <td width="33%" valign="top">
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
       <strong>轻量省电</strong><br>
       首屏先用缓存状态渲染，内核状态异步同步；流量、连接和日志走 WebSocket 推送，页面不可见即退订。
     </td>
-    <td width="33%" valign="top">
+    <td width="50%" valign="top">
       <strong>功能完整</strong><br>
-      订阅、节点链接、本地 YAML、Tailscale 出站、规则与 JS 覆写、应用黑白名单、桌面服务卡片及备份恢复都在应用内完成。
+      订阅、节点链接、本地 YAML、Tailscale 出站、规则与 JS 覆写、应用黑白名单、桌面服务卡片、华为云空间恢复及 ZIP / WebDAV 备份都在应用内完成。
     </td>
   </tr>
 </table>
 
-## 界面一览
+## 全形态自适应
 
 <p align="center">
-  <img src="docs/assets/readme-gallery.webp" alt="ArkClash 核心界面：仪表盘、工具与主题设置" width="100%">
+  <img src="docs/assets/readme-gallery.webp" alt="ArkClash 在手机、阔折叠、双折叠与三折叠/平板上的自适应界面" width="100%">
 </p>
 
 <p align="center">
-  <sub><strong>01 仪表盘</strong> — 实时速率、出站模式、服务状态与出口信息 · <strong>02 工具</strong> — 连接、请求、DNS、后台保活与规则 · <strong>03 外观</strong> — 浅色、深色、纯黑 OLED 与自定义主题色</sub>
+  <sub><strong>01 手机</strong> — 单列紧凑布局与悬浮底栏 · <strong>02 阔折叠</strong> — 16:10 宽比例专属仪表盘 · <strong>03 双折叠</strong> — 横屏双栏首屏与卡片流 · <strong>04 三折叠 / 平板</strong> — 左侧窄导航栏与宽屏多栏布局</sub>
 </p>
+
+| 设备形态 / 窗口档位 | 导航与抽屉 | 仪表盘 | 代理与配置 | 工具页 |
+| :--- | :--- | :--- | :--- | :--- |
+| **手机（紧凑）** | 悬浮底部导航栏 + 底部沉浸抽屉 | 单列卡片流 | 代理单列分组；配置单列 | 列表跳转详情页 |
+| **阔折叠 / 双折叠（中等）** | 跟随系统自动旋转 + 居中 / 跟手抽屉 | 四列自适应栅格或横屏双栏 | 节点按组卡宽度排布；配置双列 | 窗口缩放时保留当前详情页 |
+| **三折叠 / 平板 / 2in1（宽屏）** | 左侧窄导航栏 + 自由多窗适配 | 首屏核心面板固定在左栏 | 代理分组双栏独立滚动；配置三列 | 左侧列表 + 右侧详情并排分栏 |
 
 ## 功能
 
 | 模块 | 说明 |
 | :--- | :--- |
+| **多端与自适应布局** | 原生适配手机、阔折叠（16:10）、双折/三折叠屏、平板与 `2in1` 自由多窗 · 宽屏切换为左侧窄导航栏，工具页支持左右分栏，代理分组支持双栏独立滚动，配置页在单列 / 两列 / 三列间自适应切换 · 底部、居中、跟手抽屉统一采用沉浸标题栏（`ScrollSheet`），安全区避让与字号随窗口尺寸和显示密度自动调整 |
 | **连接与节点** | 内核就绪后即可在连接 VPN 前选节点与测速 · 每份配置独立保存节点选择 · 支持 Tailscale 出站、MagicDNS 与出口节点（在「代理」长按 Tailscale 节点通过浏览器登录） · VPN 进程被系统回收后自动重连，支持「打开应用时连接」与「后台保活」（手机与平板使用数据传输实况窗，PC / 2in1 优先使用计算任务） |
 | **配置与规则** | 支持订阅链接、扫码、相册识码、`age` 加密订阅、节点分享链接与本地 Clash / mihomo YAML · 支持直接编辑 YAML 或组装自定义配置 · 支持附加规则、JavaScript 覆写、本地节点库、规则集、筛选预设与代理组图标 |
-| **观测与排查** | 仪表盘展示实时速率、连接统计与出口 IP，支持连通性与应用更新检测 · 工具页集中提供实时连接、近期请求、DNS 查询与运行日志 · 在「工具 → 运行」可开启「通知栏实时网速」，下载保活时复用实况窗 · 开启「节点异常提醒」后，首页节点未通过 mihomo 健康检查时接收通知（默认关闭） |
-| **折叠屏与平板** | 平板和展开的双折、三折屏跟随系统自动旋转设置。首页卡片、代理分组和配置列表随窗口宽度调整。宽屏下可以并排查看工具列表和详情。 |
-| **系统与外观** | 内置 MMDB 与 GEOSITE，支持自定义下载源与自动更新 · 支持 VPN 网络设置、通过系统应用选择器配置应用黑白名单 · 支持浅色、深色、纯黑背景、配色风格与自定义主题色 · 支持本地 ZIP 与 WebDAV 备份恢复 · 提供桌面服务卡片（VPN 控制、局域网代理、网络流量） |
+| **观测与排查** | 仪表盘展示实时速率、连接统计与出口信息（支持隐私脱敏），支持连通性与应用更新检测 · 工具页集中提供实时连接、近期请求、DNS 查询与运行日志 · 在「工具 → 运行」可开启「通知栏实时网速」，下载保活时复用实况窗 · 开启「节点异常提醒」后，首页节点未通过 mihomo 健康检查时接收通知（默认关闭） |
+| **系统、备份与外观** | 内置 MMDB 与 GEOSITE，支持自定义下载源与自动更新 · 支持 VPN 网络设置、通过系统应用选择器配置应用黑白名单 · 支持浅色、深色、纯黑背景、配色风格与自定义主题色 · 重装应用或无本地配置时自动检测华为云空间备份并弹出恢复引导（同步前支持云端归档确认），另支持本地 ZIP 与 WebDAV 备份恢复 · 提供桌面服务卡片（VPN 控制、局域网代理、网络流量） |
 
 ## 安装
 
@@ -69,7 +82,7 @@
 
 | 文件 | 适用设备 | 说明 |
 | :--- | :--- | :--- |
-| `ArkClash-<版本>-ohos-arm64-unsigned.hap` | 手机 / 通用 | 需使用匹配包名、证书与设备的调试 Profile（含 `USE_FRAUD_APP_PICKER` 与 `KEEP_BACKGROUND_RUNNING_SYSTEM`）签名后安装 |
+| `ArkClash-<版本>-ohos-arm64-unsigned.hap` | 手机 / 阔折叠 / 双折 / 三折叠（通用） | 需使用匹配包名、证书与设备的调试 Profile（含 `USE_FRAUD_APP_PICKER` 与 `KEEP_BACKGROUND_RUNNING_SYSTEM`）签名后安装 |
 | `ArkClash-<版本>-ohos-tablet-2in1-arm64-unsigned.hap` | 平板 / `2in1` | 不含 `phone` 声明与受限 ACL，免受限权限即可自行签名安装 |
 
 下载后可使用同版本的 `SHA256SUMS` 校验完整性。详见 [发布包签名与安装](docs/usage.md#安装发布包)。
