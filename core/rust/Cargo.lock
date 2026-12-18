@@ -440,6 +440,41 @@ dependencies = [
 ]
 
 [[package]]
+name = "ark-subfetch"
+version = "0.1.0"
+dependencies = [
+ "age",
+ "ark-proxylink",
+ "ark-ruleset",
+ "ark-ruletunnel",
+ "async-compression",
+ "base64 0.22.1",
+ "bytes",
+ "flate2",
+ "futures",
+ "getrandom 0.4.4",
+ "hex",
+ "http",
+ "http-body-util",
+ "mahoro-common",
+ "mahoro-core",
+ "mahoro-crypto",
+ "mahoro-tls",
+ "md-5",
+ "percent-encoding",
+ "rcgen",
+ "rustix",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-rustls",
+ "tokio-util",
+ "url",
+]
+
+[[package]]
 name = "arkstore_impl"
 version = "0.1.0"
 dependencies = [
