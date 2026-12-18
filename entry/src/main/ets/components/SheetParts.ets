@@ -1,5 +1,6 @@
 import { curves } from '@kit.ArkUI';
 import { AppearanceState, appAppearance } from './AppearanceState';
+import { DelayedBusy } from './DelayedBusy';
 import { HEADER_ACTION } from './Theme';
 import { SymbolIcon } from './SymbolIcon';
 
@@ -52,6 +53,20 @@ export struct SheetTitleBar {
   @Param closable: boolean = true;
   @Param showClose: boolean = true;
   @Event onClose: () => void = (): void => {};
+  private lockClose: DelayedBusy = new DelayedBusy();
+
+  aboutToAppear(): void {
+    this.lockClose.sync(!this.closable);
+  }
+
+  aboutToDisappear(): void {
+    this.lockClose.reset();
+  }
+
+  @Monitor('closable')
+  onClosableChange(): void {
+    this.lockClose.sync(!this.closable);
+  }
 
   build() {
     Row({ space: 12 }) {
@@ -84,8 +99,8 @@ export struct SheetTitleBar {
         .attributeModifier(HEADER_ACTION)
         .systemMaterial(this.appStyle.headerMaterial())
         .accessibilityText($r('app.string.action_close'))
-        .enabled(this.closable)
-        .onClick((): void => this.onClose())
+        .enabled(!this.lockClose.visible)
+        .onClick((): void => { if (this.closable) { this.onClose(); } })
       }
     }
     .width('100%')
@@ -241,6 +256,20 @@ export struct PrimaryButton {
   @Param busy: boolean = false;
   @Param available: boolean = true;
   @Event onPress: () => void = (): void => {};
+  private indicator: DelayedBusy = new DelayedBusy();
+
+  aboutToAppear(): void {
+    this.indicator.sync(this.busy);
+  }
+
+  aboutToDisappear(): void {
+    this.indicator.reset();
+  }
+
+  @Monitor('busy')
+  onBusyChange(): void {
+    this.indicator.sync(this.busy);
+  }
 
   private ink(): ResourceColor {
     return this.danger ? $r('app.color.status_error') : this.appStyle.palette.onBrand;
@@ -249,10 +278,10 @@ export struct PrimaryButton {
   build() {
     Button({ type: ButtonType.Capsule, stateEffect: true }) {
       Row({ space: 8 }) {
-        if (this.busy) {
+        if (this.indicator.visible) {
           LoadingProgress().width(20).height(20).color(this.ink())
         }
-        Text(this.busy ? this.busyLabel : this.label)
+        Text(this.indicator.visible ? this.busyLabel : this.label)
           .fontFamily(this.appStyle.fontFamily)
           .fontSize(16)
           .fontWeight(600)

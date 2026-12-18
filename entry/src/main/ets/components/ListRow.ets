@@ -1,5 +1,6 @@
 import { AppearanceState, appAppearance } from './AppearanceState';
 import { AppIcon } from './AppIcon';
+import { DelayedBusy } from './DelayedBusy';
 import { PressRipple, PressRippleState, rippleAllowed } from './PressRipple';
 import { SymbolIcon } from './SymbolIcon';
 
@@ -26,9 +27,20 @@ export struct ListRow {
   @Param titleShiftX: number = 0;
   @Event onTap: () => void = () => {};
   private press: PressRippleState = new PressRippleState();
+  private indicator: DelayedBusy = new DelayedBusy();
+
+  aboutToAppear(): void {
+    this.indicator.sync(this.busy);
+  }
 
   aboutToDisappear(): void {
+    this.indicator.reset();
     this.press.reset();
+  }
+
+  @Monitor('busy')
+  onBusyChange(): void {
+    this.indicator.sync(this.busy);
   }
 
   build() {
@@ -88,7 +100,7 @@ export struct ListRow {
         .constraintSize({ maxWidth: '52%' })
         .opacity(this.accessoryOpacity)
       }
-      if (this.busy) {
+      if (this.indicator.visible) {
         LoadingProgress()
           .width(20)
           .height(20)

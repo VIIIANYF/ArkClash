@@ -1,6 +1,7 @@
 import { accessibility } from '@kit.AccessibilityKit';
 import { curves } from '@kit.ArkUI';
 import { AppearanceState, appAppearance } from './AppearanceState';
+import { DelayedBusy } from './DelayedBusy';
 import {
   HEADER_MENU_FONT, HEADER_MENU_RADIUS, headerMenuCheckMark, VALUE_MENU_WIDTH, valueMenuOptions
 } from './HeaderMenu';
@@ -44,11 +45,13 @@ export struct ValueDropdownRow {
   private queuedSwapKey: string | undefined = undefined;
   private mounted: boolean = false;
   private press: PressRippleState = new PressRippleState();
+  private indicator: DelayedBusy = new DelayedBusy();
   private readonly reduceMotionChanged = (enabled: boolean): void => { this.systemReduceMotion = enabled; };
 
   aboutToAppear(): void {
     this.mounted = true;
     this.displayedKey = this.selectedKey;
+    this.indicator.sync(this.busy);
     this.systemReduceMotion = accessibility.isAnimationReduceEnabledSync();
     accessibility.onAnimationReduceStateChange(this.reduceMotionChanged);
   }
@@ -56,8 +59,14 @@ export struct ValueDropdownRow {
   aboutToDisappear(): void {
     this.mounted = false;
     this.clearDismissTimer();
+    this.indicator.reset();
     this.press.reset();
     accessibility.offAnimationReduceStateChange(this.reduceMotionChanged);
+  }
+
+  @Monitor('busy')
+  onBusyChange(): void {
+    this.indicator.sync(this.busy);
   }
 
   @Monitor('selectedKey')
@@ -174,7 +183,7 @@ export struct ValueDropdownRow {
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .layoutWeight(1)
-        if (this.busy) {
+        if (this.indicator.visible) {
           LoadingProgress()
             .width(20)
             .height(20)
