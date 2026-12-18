@@ -194,7 +194,8 @@ export struct DashboardExit {
       // 始终保留类型与质量行占位，避免加载与连接切换引起卡片高度跳动。
       Stack({ alignContent: Alignment.TopStart }) {
         DashboardIpQuality({ quality: this.probe.quality,
-          busy: this.probe.quality === undefined && (this.probe.busy || this.probe.qualityBusy) })
+          busy: this.probe.quality === undefined && (this.probe.busy || this.probe.qualityBusy),
+          failed: this.probe.qualityFailed })
       }
       .width('100%')
       .height(22)

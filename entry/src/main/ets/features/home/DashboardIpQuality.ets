@@ -30,6 +30,7 @@ export struct DashboardIpQuality {
   @Local private appStyle: AppearanceState = appAppearance;
   @Param quality: ExitIpQuality | undefined = undefined;
   @Param busy: boolean = false;
+  @Param failed: boolean = false;
 
   private qualityTextColor(): ResourceColor {
     switch (this.quality?.level) {
@@ -52,7 +53,8 @@ export struct DashboardIpQuality {
   @Builder
   Labels() {
     Row({ space: 6 }) {
-      Text(exitIpTypeLabel(this.quality, this.busy))
+      Text(this.quality === undefined && !this.busy && this.failed ?
+        $r('app.string.dash_exit_failed') : exitIpTypeLabel(this.quality, this.busy))
         .fontFamily(this.appStyle.fontFamily)
         .fontSize(11.5)
         .fontWeight(600)

@@ -39,19 +39,23 @@ interface QualityResponse {
   is_abuser?: boolean;
 }
 
-export const EXIT_IP_QUALITY_SOURCES: string[] = ['ident.me', 'iplocate.io', 'ipapi.is'];
+export const EXIT_IP_QUALITY_SOURCES: string[] = ['iplocate.io', 'ident.me', 'ipapi.is'];
 
 export function exitIpQualityUrl(source: string, address: string): string {
   switch (source) {
-    case 'ident.me': return 'https://ident.me/json';
+    // 按第一步查到的地址族选择 4/6.ident.me，避免双栈网络下返回不同 IP 被校验丢弃。
+    case 'ident.me': return address.includes(':') ? 'https://6.ident.me/json' : 'https://4.ident.me/json';
     case 'ipapi.is': return `https://api.ipapi.is/?q=${encodeURIComponent(address)}`;
     default: return `https://iplocate.io/api/lookup/${encodeURIComponent(address)}`;
   }
 }
 
 function declaredType(value: string | undefined): ExitIpType | undefined {
-  switch (value) {
-    case 'isp': return 'residential';
+  switch (value?.toLowerCase()) {
+    case 'isp':
+    case 'residential': return 'residential';
+    case 'mobile':
+    case 'cellular': return 'mobile';
     case 'business':
     case 'education':
     case 'government':

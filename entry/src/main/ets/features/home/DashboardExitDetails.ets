@@ -174,8 +174,10 @@ export struct DashboardExitDetails {
               content: this.probe.result?.asn || '—',
               loading: this.probe.result === undefined && this.probe.busy })
             this.DetailField({ label: $r('app.string.dash_ip_type'),
-              content: exitIpTypeLabel(this.probe.quality, false),
-              loading: this.probe.quality === undefined && (this.probe.busy || this.probe.qualityBusy) })
+              content: this.probe.qualityFailed ? $r('app.string.dash_exit_failed') :
+                exitIpTypeLabel(this.probe.quality, false),
+              loading: this.probe.quality === undefined && (this.probe.busy || this.probe.qualityBusy),
+              retry: this.probe.qualityFailed })
             this.DetailField({ label: $r('app.string.dash_ip_quality'),
               content: this.probe.qualityFailed ? $r('app.string.dash_exit_failed') :
                 exitIpQualityLabel(this.probe.quality, false),

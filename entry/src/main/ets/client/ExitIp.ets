@@ -6,7 +6,7 @@ const LOOKUP_URLS: string[] = ['https://ipwho.is/', 'https://api.ip.sb/geoip'];
 const TIMEOUT_MS = 5000;
 const REFRESH_MS = 60000;
 const QUALITY_MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000;
-const QUALITY_TIMEOUT_MS = 8000;
+const QUALITY_TIMEOUT_MS = 12000;
 const QUALITY_CACHE_LIMIT = 32;
 
 interface ExitIpConnection {
