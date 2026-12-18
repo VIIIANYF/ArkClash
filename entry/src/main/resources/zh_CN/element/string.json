@@ -8505,6 +8505,30 @@
       "value": "原配背景"
     },
     {
+      "name": "theme_app_icon_mode_original",
+      "value": "原配"
+    },
+    {
+      "name": "theme_app_icon_mode_theme",
+      "value": "跟随主题"
+    },
+    {
+      "name": "theme_app_icon_mode_custom",
+      "value": "自选"
+    },
+    {
+      "name": "theme_app_icon_mode_original_hint",
+      "value": "保留每款样式专属的底色与材质纹理"
+    },
+    {
+      "name": "theme_app_icon_mode_theme_hint",
+      "value": "随主题色、配色风格及深浅色自动同步"
+    },
+    {
+      "name": "theme_app_icon_mode_theme_matched",
+      "value": "当前匹配：%s"
+    },
+    {
       "name": "theme_app_icon_group_classic",
       "value": "经典"
     },

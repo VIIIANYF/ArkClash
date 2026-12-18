@@ -1,10 +1,11 @@
 import { curves } from '@kit.ArkUI';
+import { appearanceHex } from '../../components/AppearancePalette';
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
 import {
-  APP_ICON_BG_GROUPS, APP_LAUNCHER_ICONS, AppIconBgGroup, AppIconBgSpec, AppIconSelection,
-  AppLauncherIconSpec, AppLauncherIconState, AppLauncherIconSwitchResult, appIconBackgroundsInGroup,
-  appIconBgSpec, appIconGlowHex, appLauncherIcon, appLauncherIconSpec, composeAlternateIconName,
-  parseAlternateIconName
+  APP_ICON_BG_GROUPS, APP_LAUNCHER_ICONS, AppIconBgGroup, AppIconBgGroupOption, AppIconBgMode, AppIconBgSpec,
+  AppIconThemeSnapshot, AppLauncherIconSpec, AppLauncherIconState, AppLauncherIconSwitchResult,
+  appIconBackgroundsInGroup, appIconBgSpec, appIconGlowHex, appLauncherIcon, appLauncherIconSpec,
+  composeAlternateIconName, matchThemeIconBg
 } from '../../components/AppLauncherIcon';
 import { AppLauncherIconView } from '../../components/AppLauncherIconView';
 import { CapsuleSeg, CapsuleSegOption } from '../../components/CapsuleSeg';
@@ -21,16 +22,24 @@ const SWATCH_SLOTS: number[] = [0, 1, 2, 3, 4, 5, 6, 7];
 const HERO_SPRING: ICurve = curves.springMotion(0.42, 0.78);
 const TILE_STAGGER_MS = 26;
 
-const BG_GROUP_OPTIONS: CapsuleSegOption[] = [
-  { key: 'classic', label: $r('app.string.theme_app_icon_group_classic') },
-  { key: 'mist', label: $r('app.string.theme_app_icon_group_mist') },
-  { key: 'night', label: $r('app.string.theme_app_icon_group_night') }
+const BG_MODE_OPTIONS: CapsuleSegOption[] = [
+  { key: 'original', label: $r('app.string.theme_app_icon_mode_original') },
+  { key: 'theme', label: $r('app.string.theme_app_icon_mode_theme') },
+  { key: 'custom', label: $r('app.string.theme_app_icon_mode_custom') }
 ];
+
+const BG_MODE_KEYS: AppIconBgMode[] = ['original', 'theme', 'custom'];
 
 interface AppIconGridCell {
   key: string;
   spec: AppLauncherIconSpec | undefined;
   tileIndex: number;
+}
+
+interface PendingIconIntent {
+  styleId: string;
+  bgMode: AppIconBgMode;
+  customBgId: string;
 }
 
 function buildIconGridRows(icons: AppLauncherIconSpec[], columns: number): AppIconGridCell[][] {
@@ -86,22 +95,31 @@ function glowWash(hex: string, dark: boolean): string {
   return `#${alpha}${hex.slice(1)}`;
 }
 
-// 亮底色块（如奶油黄、薄荷青、琥珀黄）上用深色对勾以保证足够对比度。
-function swatchCheckColor(hex: string): string {
+function hexLuma(hex: string): number {
   const value = parseInt(hex.slice(1), 16);
   const r = (value >> 16) & 255;
   const g = (value >> 8) & 255;
   const b = value & 255;
-  const luma = 0.299 * r + 0.587 * g + 0.114 * b;
-  return luma > 168 ? '#FF181C24' : '#FFFFFFFF';
+  return 0.299 * r + 0.587 * g + 0.114 * b;
 }
 
-/** 顶部沉浸预览舞台：展示当前「样式 + 背景色」组合，切样式时徽章弹入，切颜色时底色与柔光平滑流转。 */
+// 亮底色块（如奶油黄、薄荷青、琥珀黄）上用深色对勾以保证足够对比度。
+function swatchCheckColor(hex: string): string {
+  return hexLuma(hex) > 168 ? '#FF181C24' : '#FFFFFFFF';
+}
+
+// 深色模式下极暗色块（如石墨黑、午夜黑）的选中外环提亮，避免融进深色卡片。
+function swatchRingColor(hex: string, dark: boolean): string {
+  return dark && hexLuma(hex) < 56 ? '#CCFFFFFF' : hex;
+}
+
+/** 顶部沉浸预览舞台：展示当前「样式 + 背景模式/背景色」，切样式时徽章弹入，切颜色时底色与柔光平滑流转。 */
 @ComponentV2
 struct AppIconPreviewStage {
   @Local private appStyle: AppearanceState = appAppearance;
   @Param @Require displayStyleId: string;
   @Param @Require displayBgId: string;
+  @Param @Require displayMode: AppIconBgMode;
   @Param applying: boolean = false;
   @Param motion: boolean = true;
 
@@ -111,6 +129,18 @@ struct AppIconPreviewStage {
 
   private stageGlowHex(): string {
     return appIconGlowHex(this.displayStyleId, this.displayBgId);
+  }
+
+  private backgroundCaption(): ResourceStr {
+    const bg = this.activeBg();
+    if (bg === undefined) {
+      return $r('app.string.theme_app_icon_bg_original_full');
+    }
+    if (this.displayMode === 'theme') {
+      const ui = this.getUIContext();
+      return `${uiResourceText(ui, $r('app.string.theme_app_icon_mode_theme'))} · ${uiResourceText(ui, bg.label)}`;
+    }
+    return bg.label;
   }
 
   build() {
@@ -208,8 +238,7 @@ struct AppIconPreviewStage {
               .backgroundColor(this.stageGlowHex())
               .animation(this.motion ? { curve: SETTLE_SPRING } : { duration: 0 })
 
-            Text(this.activeBg() !== undefined ?
-              this.activeBg()!.label : $r('app.string.theme_app_icon_bg_original_full'))
+            Text(this.backgroundCaption())
               .fontFamily(this.appStyle.fontFamily)
               .fontSize(13)
               .lineHeight(18)
@@ -249,7 +278,7 @@ struct AppIconPreviewStage {
   }
 }
 
-/** 紧凑样式瓷砖（4 列网格）：背景实时跟随当前选中的色板颜色联动变色。 */
+/** 紧凑样式瓷砖（4 列网格）：背景实时跟随当前背景模式（原配/跟随主题/自选）联动。 */
 @ComponentV2
 struct AppIconStyleTile {
   @Local private appStyle: AppearanceState = appAppearance;
@@ -343,6 +372,7 @@ struct AppIconStyleTile {
 /** 单个背景色块：用圆角容器画圆使切换色系时 8 枚同色相圆点原地平滑变色。 */
 @ComponentV2
 struct AppIconBgSwatch {
+  @Local private appStyle: AppearanceState = appAppearance;
   @Param @Require spec: AppIconBgSpec;
   @Param active: boolean = false;
   @Param dimmed: boolean = false;
@@ -357,7 +387,7 @@ struct AppIconBgSwatch {
         .borderRadius(18)
         .border({
           width: 2,
-          color: this.active ? this.spec.hex : Color.Transparent,
+          color: this.active ? swatchRingColor(this.spec.hex, this.appStyle.isDark) : Color.Transparent,
           radius: 18
         })
         .animation(this.motion ? { curve: SETTLE_SPRING } : { duration: 0 })
@@ -368,7 +398,7 @@ struct AppIconBgSwatch {
           .height(28)
           .borderRadius(14)
           .backgroundColor(this.spec.hex)
-          .border({ width: 0.5, color: '#1F000000', radius: 14 })
+          .border({ width: 0.5, color: this.appStyle.isDark ? '#33FFFFFF' : '#1F000000', radius: 14 })
           .animation(this.motion ? { curve: SETTLE_SPRING } : { duration: 0 })
 
         Column() {
@@ -403,19 +433,22 @@ struct AppIconBgSwatch {
   }
 }
 
-/** 背景颜色色板卡片：支持一键「原配」与「经典 / 柔雾 / 夜色」3 组共 24 色。 */
+/** 背景设置卡片：原配 / 跟随主题 / 自选三态独立切换，切到自选时展示 3 色系共 24 色。 */
 @ComponentV2
-struct AppIconPaletteCard {
+struct AppIconBackgroundCard {
   @Local private appStyle: AppearanceState = appAppearance;
+  @Param @Require bgMode: AppIconBgMode;
   @Param @Require activeGroup: AppIconBgGroup;
-  @Param @Require selectedBgId: string;
+  @Param @Require customBgId: string;
+  @Param @Require themeMatchedBgId: string;
   @Param dimmed: boolean = false;
   @Param motion: boolean = true;
+  @Event onModeChange: (mode: AppIconBgMode) => void = (_mode: AppIconBgMode): void => {};
   @Event onGroupChange: (group: AppIconBgGroup) => void = (_group: AppIconBgGroup): void => {};
-  @Event onPickBg: (bgId: string) => void = (_bgId: string): void => {};
+  @Event onPickCustomBg: (bgId: string) => void = (_bgId: string): void => {};
 
-  private groupIndex(): number {
-    const idx = APP_ICON_BG_GROUPS.findIndex((item): boolean => item.id === this.activeGroup);
+  private modeIndex(): number {
+    const idx = BG_MODE_KEYS.indexOf(this.bgMode);
     return idx >= 0 ? idx : 0;
   }
 
@@ -428,8 +461,22 @@ struct AppIconPaletteCard {
     return list[slot] ?? list[0];
   }
 
-  private selectedBg(): AppIconBgSpec | undefined {
-    return appIconBgSpec(this.selectedBgId);
+  private matchedBg(): AppIconBgSpec {
+    return appIconBgSpec(this.themeMatchedBgId) ?? this.swatchAt(0);
+  }
+
+  private currentCustomBg(): AppIconBgSpec | undefined {
+    return appIconBgSpec(this.customBgId);
+  }
+
+  private modeBadgeText(): ResourceStr {
+    if (this.bgMode === 'original') {
+      return $r('app.string.theme_app_icon_bg_original_full');
+    }
+    if (this.bgMode === 'theme') {
+      return this.matchedBg().label;
+    }
+    return this.currentCustomBg()?.label ?? $r('app.string.theme_app_icon_mode_custom');
   }
 
   build() {
@@ -440,75 +487,148 @@ struct AppIconPaletteCard {
           .fontSize(15)
           .fontWeight(600)
           .fontColor($r('sys.color.font_primary'))
-        Text(this.selectedBg() !== undefined ? this.selectedBg()!.label : $r('app.string.theme_app_icon_bg_original'))
+        Text(this.modeBadgeText())
           .fontFamily(this.appStyle.fontFamily)
           .fontSize(13)
           .fontColor($r('sys.color.font_secondary'))
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .textAlign(TextAlign.End)
           .layoutWeight(1)
-
-        Row({ space: 4 }) {
-          if (this.selectedBgId === '') {
-            SymbolIcon({
-              symbol: $r('sys.symbol.checkmark'),
-              iconSize: 11,
-              iconColor: this.appStyle.palette.brand
-            })
-          }
-          Text($r('app.string.theme_app_icon_bg_original'))
-            .fontFamily(this.appStyle.fontFamily)
-            .fontSize(12.5)
-            .fontWeight(this.selectedBgId === '' ? 600 : FontWeight.Medium)
-            .fontColor(this.selectedBgId === '' ? this.appStyle.palette.brand : $r('sys.color.font_secondary'))
-        }
-        .height(28)
-        .padding({ left: 10, right: 10 })
-        .borderRadius(14)
-        .backgroundColor(this.selectedBgId === '' ?
-          this.appStyle.palette.brandSoft : this.appStyle.palette.tileBackground)
-        .border({
-          width: 1,
-          color: this.selectedBgId === '' ? this.appStyle.palette.brand : Color.Transparent,
-          radius: 14
-        })
-        .animation(this.motion ? { curve: SETTLE_SPRING } : { duration: 0 })
-        .clickEffect(pressEffect(this.motion && !this.dimmed))
-        .id('app-icon-bg-original')
-        .accessibilitySelected(this.selectedBgId === '')
-        .onClick((): void => {
-          if (!this.dimmed) {
-            this.onPickBg('');
-          }
-        })
       }
       .width('100%')
       .alignItems(VerticalAlign.Center)
 
       CapsuleSeg({
-        options: BG_GROUP_OPTIONS,
-        selectedIndex: this.groupIndex(),
+        options: BG_MODE_OPTIONS,
+        selectedIndex: this.modeIndex(),
         reduceMotion: !this.motion,
         onSelect: (index: number): void => {
-          const nextGroup = APP_ICON_BG_GROUPS[index]?.id ?? 'classic';
-          this.onGroupChange(nextGroup);
+          if (!this.dimmed) {
+            const nextMode = BG_MODE_KEYS[index] ?? 'original';
+            this.onModeChange(nextMode);
+          }
         }
       })
 
-      Row() {
-        ForEach(SWATCH_SLOTS, (slot: number) => {
-          AppIconBgSwatch({
-            spec: this.swatchAt(slot),
-            active: this.selectedBgId === this.swatchAt(slot).id,
-            dimmed: this.dimmed,
-            motion: this.motion,
-            onPick: (bgId: string): void => this.onPickBg(bgId)
-          })
-        }, (slot: number): string => `swatch-slot:${slot}`)
+      Column() {
+        if (this.bgMode === 'original') {
+          Row({ space: 10 }) {
+            SymbolIcon({
+              symbol: $r('sys.symbol.wand_and_stars'),
+              iconSize: 16,
+              iconColor: this.appStyle.palette.brand
+            })
+            Text($r('app.string.theme_app_icon_mode_original_hint'))
+              .fontFamily(this.appStyle.fontFamily)
+              .fontSize(13)
+              .lineHeight(18)
+              .fontColor($r('sys.color.font_secondary'))
+              .layoutWeight(1)
+          }
+          .width('100%')
+          .padding({ left: 12, right: 12, top: 12, bottom: 12 })
+          .borderRadius(12)
+          .backgroundColor(this.appStyle.palette.tileBackground)
+          .transition(sectionTransition(this.motion))
+        } else if (this.bgMode === 'theme') {
+          Column({ space: 8 }) {
+            Row({ space: 8 }) {
+              Row()
+                .width(18)
+                .height(18)
+                .borderRadius(9)
+                .backgroundColor(appearanceHex(this.appStyle.seed))
+                .border({ width: 0.5, color: this.appStyle.isDark ? '#33FFFFFF' : '#26000000', radius: 9 })
+              SymbolIcon({
+                symbol: $r('sys.symbol.chevron_right'),
+                iconSize: 12,
+                iconColor: $r('sys.color.icon_tertiary')
+              })
+              Row()
+                .width(18)
+                .height(18)
+                .borderRadius(9)
+                .backgroundColor(this.matchedBg().hex)
+                .border({ width: 0.5, color: this.appStyle.isDark ? '#33FFFFFF' : '#26000000', radius: 9 })
+                .animation(this.motion ? { curve: SETTLE_SPRING } : { duration: 0 })
+              Text($r('app.string.theme_app_icon_mode_theme_matched',
+                uiResourceText(this.getUIContext(), this.matchedBg().label)))
+                .fontFamily(this.appStyle.fontFamily)
+                .fontSize(13.5)
+                .fontWeight(FontWeight.Medium)
+                .fontColor($r('sys.color.font_primary'))
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+                .layoutWeight(1)
+            }
+            .width('100%')
+            .alignItems(VerticalAlign.Center)
+
+            Text($r('app.string.theme_app_icon_mode_theme_hint'))
+              .fontFamily(this.appStyle.fontFamily)
+              .fontSize(12.5)
+              .lineHeight(17)
+              .fontColor($r('sys.color.font_secondary'))
+              .width('100%')
+          }
+          .width('100%')
+          .padding({ left: 12, right: 12, top: 10, bottom: 10 })
+          .borderRadius(12)
+          .backgroundColor(this.appStyle.palette.tileBackground)
+          .transition(sectionTransition(this.motion))
+        } else {
+          Column({ space: 10 }) {
+            Row({ space: 6 }) {
+              ForEach(APP_ICON_BG_GROUPS, (groupOption: AppIconBgGroupOption) => {
+                Row() {
+                  Text(groupOption.label)
+                    .fontFamily(this.appStyle.fontFamily)
+                    .fontSize(12.5)
+                    .fontWeight(this.activeGroup === groupOption.id ? 600 : FontWeight.Medium)
+                    .fontColor(this.activeGroup === groupOption.id ?
+                      this.appStyle.palette.brand : $r('sys.color.font_secondary'))
+                }
+                .height(28)
+                .padding({ left: 12, right: 12 })
+                .borderRadius(14)
+                .backgroundColor(this.activeGroup === groupOption.id ?
+                  this.appStyle.palette.brandSoft : this.appStyle.palette.tileBackground)
+                .animation(this.motion ? { curve: SETTLE_SPRING } : { duration: 0 })
+                .clickEffect(pressEffect(this.motion))
+                .id(`app-icon-group-${groupOption.id}`)
+                .accessibilitySelected(this.activeGroup === groupOption.id)
+                .onClick((): void => {
+                  if (this.activeGroup !== groupOption.id) {
+                    this.onGroupChange(groupOption.id);
+                  }
+                })
+              }, (groupOption: AppIconBgGroupOption): string => groupOption.id)
+            }
+            .width('100%')
+
+            Row() {
+              ForEach(SWATCH_SLOTS, (slot: number) => {
+                AppIconBgSwatch({
+                  spec: this.swatchAt(slot),
+                  active: this.customBgId === this.swatchAt(slot).id,
+                  dimmed: this.dimmed,
+                  motion: this.motion,
+                  onPick: (bgId: string): void => this.onPickCustomBg(bgId)
+                })
+              }, (slot: number): string => `swatch-slot:${slot}`)
+            }
+            .width('100%')
+            .justifyContent(FlexAlign.SpaceBetween)
+            .padding({ top: 2, bottom: 2 })
+          }
+          .width('100%')
+          .transition(sectionTransition(this.motion))
+        }
       }
       .width('100%')
-      .justifyContent(FlexAlign.SpaceBetween)
-      .padding({ top: 2, bottom: 2 })
+      .constraintSize({ minHeight: 80 })
+      .justifyContent(FlexAlign.Center)
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)
@@ -519,7 +639,7 @@ struct AppIconPaletteCard {
 }
 
 /**
- * 应用图标切换抽屉：顶部沉浸预览舞台 + 7 款样式 4 列网格 + 经典/柔雾/夜色 24 色背景板。
+ * 应用图标切换抽屉：顶部沉浸预览舞台 + 7 款样式 4 列网格 + 原配 / 跟随主题 / 自选三态背景设置。
  */
 @ComponentV2
 export struct AppIconSheet {
@@ -529,7 +649,7 @@ export struct AppIconSheet {
   @Event onClose: () => void = (): void => {};
   @Local private entered: boolean = false;
   @Local private activeGroup: AppIconBgGroup = 'classic';
-  @Local private pendingSelection: AppIconSelection | undefined = undefined;
+  @Local private pendingIntent: PendingIconIntent | undefined = undefined;
   private mounted: boolean = false;
   private pickGeneration: number = 0;
 
@@ -537,26 +657,54 @@ export struct AppIconSheet {
     return !this.reduceMotion;
   }
 
+  private currentThemeSnapshot(): AppIconThemeSnapshot {
+    return {
+      seed: this.appStyle.seed,
+      dark: this.appStyle.isDark,
+      pureBlack: this.appStyle.isDark && this.appStyle.config.pureBlack,
+      style: this.appStyle.config.style
+    };
+  }
+
+  private themeMatchedBgId(): string {
+    return matchThemeIconBg(this.currentThemeSnapshot());
+  }
+
   private shownStyleId(): string {
-    return this.pendingSelection !== undefined ? this.pendingSelection.styleId : this.launcherIcon.styleId;
+    return this.pendingIntent !== undefined ? this.pendingIntent.styleId : this.launcherIcon.styleId;
+  }
+
+  private shownBgMode(): AppIconBgMode {
+    return this.pendingIntent !== undefined ? this.pendingIntent.bgMode : this.launcherIcon.bgMode;
+  }
+
+  private shownCustomBgId(): string {
+    return this.pendingIntent !== undefined ? this.pendingIntent.customBgId : this.launcherIcon.customBgId;
   }
 
   private shownBgId(): string {
-    return this.pendingSelection !== undefined ? this.pendingSelection.bgId : this.launcherIcon.bgId;
+    const mode = this.shownBgMode();
+    if (mode === 'original') {
+      return '';
+    }
+    if (mode === 'theme') {
+      return this.themeMatchedBgId();
+    }
+    return this.shownCustomBgId();
   }
 
   aboutToAppear(): void {
     this.mounted = true;
     this.entered = !this.motionEnabled();
-    const initialBg = appIconBgSpec(this.launcherIcon.bgId);
+    const initialBg = appIconBgSpec(this.launcherIcon.customBgId);
     if (initialBg !== undefined) {
       this.activeGroup = initialBg.group;
     }
     this.launcherIcon.refresh().then((): void => {
-      if (!this.mounted || this.pendingSelection !== undefined) {
+      if (!this.mounted || this.pendingIntent !== undefined) {
         return;
       }
-      const syncedBg = appIconBgSpec(this.launcherIcon.bgId);
+      const syncedBg = appIconBgSpec(this.launcherIcon.customBgId);
       if (syncedBg !== undefined) {
         this.activeGroup = syncedBg.group;
       }
@@ -576,35 +724,52 @@ export struct AppIconSheet {
     } catch (_error) {}
   }
 
-  private summaryText(styleId: string, bgId: string): string {
+  private summaryText(styleId: string, mode: AppIconBgMode, resolvedBgId: string): string {
     const ui = this.getUIContext();
     const styleName = uiResourceText(ui, appLauncherIconSpec(styleId).label);
-    const bg = appIconBgSpec(bgId);
+    if (mode === 'original') {
+      return styleName;
+    }
+    const bg = appIconBgSpec(resolvedBgId);
     if (bg === undefined) {
       return styleName;
+    }
+    if (mode === 'theme') {
+      return `${styleName} · ${uiResourceText(ui, $r('app.string.theme_app_icon_mode_theme'))}`;
     }
     return `${styleName} · ${uiResourceText(ui, bg.label)}`;
   }
 
-  private async pickCombination(nextStyleId: string, nextBgId: string): Promise<void> {
+  private async commitIntent(nextStyleId: string, nextMode: AppIconBgMode, nextCustomBgId: string): Promise<void> {
     if (!this.launcherIcon.supported) {
       this.showToast($r('app.string.theme_app_icon_unsupported'));
       return;
     }
-    const targetName = composeAlternateIconName(nextStyleId, nextBgId);
-    const currentShown = composeAlternateIconName(this.shownStyleId(), this.shownBgId());
-    if (targetName === currentShown) {
+    const theme = this.currentThemeSnapshot();
+    const resolvedBg = nextMode === 'original' ? '' :
+      (nextMode === 'theme' ? matchThemeIconBg(theme) : nextCustomBgId);
+    const targetName = composeAlternateIconName(nextStyleId, resolvedBg);
+    const shownName = composeAlternateIconName(this.shownStyleId(), this.shownBgId());
+    if (targetName === shownName && nextMode === this.shownBgMode() && nextCustomBgId === this.shownCustomBgId()) {
       return;
     }
     const generation = ++this.pickGeneration;
-    this.pendingSelection = parseAlternateIconName(targetName);
-    const result: AppLauncherIconSwitchResult = await this.launcherIcon.selectCombination(nextStyleId, nextBgId);
+    const applyLocal = (): void => {
+      this.pendingIntent = { styleId: nextStyleId, bgMode: nextMode, customBgId: nextCustomBgId };
+    };
+    if (this.motionEnabled() && nextMode !== this.shownBgMode()) {
+      this.getUIContext().animateTo({ curve: SETTLE_SPRING }, applyLocal);
+    } else {
+      applyLocal();
+    }
+    const result: AppLauncherIconSwitchResult =
+      await this.launcherIcon.applySelection(nextStyleId, nextMode, theme, nextCustomBgId);
     if (!this.mounted || generation !== this.pickGeneration) {
       return;
     }
-    this.pendingSelection = undefined;
+    this.pendingIntent = undefined;
     if (result === 'ok') {
-      this.showToast($r('app.string.theme_app_icon_switched', this.summaryText(nextStyleId, nextBgId)));
+      this.showToast($r('app.string.theme_app_icon_switched', this.summaryText(nextStyleId, nextMode, resolvedBg)));
     } else if (result === 'theme_conflict') {
       this.showToast($r('app.string.theme_app_icon_theme_conflict'));
     } else if (result === 'unsupported') {
@@ -628,6 +793,7 @@ export struct AppIconSheet {
           AppIconPreviewStage({
             displayStyleId: this.shownStyleId(),
             displayBgId: this.shownBgId(),
+            displayMode: this.shownBgMode(),
             applying: this.launcherIcon.switching,
             motion: this.motionEnabled()
           })
@@ -651,7 +817,7 @@ export struct AppIconSheet {
                     entered: this.entered,
                     tileIndex: cell.tileIndex,
                     onPick: (styleId: string): void => {
-                      this.pickCombination(styleId, this.shownBgId()).catch((): void => {});
+                      this.commitIntent(styleId, this.shownBgMode(), this.shownCustomBgId()).catch((): void => {});
                     }
                   })
                 } else {
@@ -665,16 +831,27 @@ export struct AppIconSheet {
         .width('100%')
 
         Column() {
-          AppIconPaletteCard({
+          AppIconBackgroundCard({
+            bgMode: this.shownBgMode(),
             activeGroup: this.activeGroup,
-            selectedBgId: this.shownBgId(),
+            customBgId: this.shownCustomBgId(),
+            themeMatchedBgId: this.themeMatchedBgId(),
             dimmed: !this.launcherIcon.supported,
             motion: this.motionEnabled(),
+            onModeChange: (mode: AppIconBgMode): void => {
+              if (mode === 'custom') {
+                const bg = appIconBgSpec(this.shownCustomBgId());
+                if (bg !== undefined) {
+                  this.activeGroup = bg.group;
+                }
+              }
+              this.commitIntent(this.shownStyleId(), mode, this.shownCustomBgId()).catch((): void => {});
+            },
             onGroupChange: (group: AppIconBgGroup): void => {
               this.activeGroup = group;
             },
-            onPickBg: (bgId: string): void => {
-              this.pickCombination(this.shownStyleId(), bgId).catch((): void => {});
+            onPickCustomBg: (bgId: string): void => {
+              this.commitIntent(this.shownStyleId(), 'custom', bgId).catch((): void => {});
             }
           })
         }

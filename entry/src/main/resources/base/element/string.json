@@ -8525,6 +8525,30 @@
       "value": "Original background"
     },
     {
+      "name": "theme_app_icon_mode_original",
+      "value": "Original"
+    },
+    {
+      "name": "theme_app_icon_mode_theme",
+      "value": "Theme"
+    },
+    {
+      "name": "theme_app_icon_mode_custom",
+      "value": "Custom"
+    },
+    {
+      "name": "theme_app_icon_mode_original_hint",
+      "value": "Keep each style's signature background and texture"
+    },
+    {
+      "name": "theme_app_icon_mode_theme_hint",
+      "value": "Syncs with accent color, color style, and dark mode"
+    },
+    {
+      "name": "theme_app_icon_mode_theme_matched",
+      "value": "Matched: %s"
+    },
+    {
       "name": "theme_app_icon_group_classic",
       "value": "Classic"
     },

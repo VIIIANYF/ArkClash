@@ -4,12 +4,16 @@ import { BusinessError, deviceInfo } from '@kit.BasicServicesKit';
 import { DrawableDescriptor } from '@kit.ArkUI';
 import { image } from '@kit.ImageKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
+import { AppearanceColorStyle } from './AppearancePalette';
 
 const DOMAIN = 0x0A11;
 const TAG = 'AppLauncherIcon';
 // 独立于 appearance preferences，避免便携备份把本机桌面图标状态带到不支持或版本不同的设备上。
 const PREF_STORE = 'launcher_icon';
-const PREF_KEY = 'activeIcon';
+const PREF_KEY_ACTIVE = 'activeIcon';
+const PREF_KEY_MODE = 'bgMode';
+const PREF_KEY_CUSTOM_BG = 'customBgId';
+const DEFAULT_CUSTOM_BG_ID = 'classic_01';
 
 const ERR_CAPABILITY_NOT_SUPPORTED = 801;
 const ERR_ICON_NOT_CONFIGURED = 17700308;
@@ -19,6 +23,14 @@ const ERR_GET_FAILED = 17700311;
 
 export type AppLauncherIconSwitchResult = 'ok' | 'noop' | 'unsupported' | 'theme_conflict' | 'failed';
 export type AppIconBgGroup = 'classic' | 'mist' | 'night';
+export type AppIconBgMode = 'original' | 'theme' | 'custom';
+
+export interface AppIconThemeSnapshot {
+  seed: number;
+  dark: boolean;
+  pureBlack: boolean;
+  style: AppearanceColorStyle;
+}
 
 export interface AppLauncherIconSpec {
   /** 样式标识：default 表示仓库默认主图标样式，其余与 AppScope/app.json5 前缀对应。 */
@@ -53,6 +65,25 @@ export interface AppIconSelection {
   /** 空串表示使用样式自身的原配背景。 */
   bgId: string;
 }
+
+interface IconOklab {
+  l: number;
+  a: number;
+  b: number;
+  chroma: number;
+}
+
+// 8 个经典预设主题色：与经典 8 色图标背景 1:1 对应，也供外观页主题色板复用。
+export const THEME_PRESET_SEEDS: number[] = [
+  0xFF0A59F7,
+  0xFF009B99,
+  0xFF129469,
+  0xFF7254DB,
+  0xFFDB497C,
+  0xFFEB5546,
+  0xFFF5AE29,
+  0xFF242936
+];
 
 export const APP_LAUNCHER_ICONS: AppLauncherIconSpec[] = [
   {
@@ -153,6 +184,73 @@ export const APP_ICON_BACKGROUNDS: AppIconBgSpec[] = [
   { id: 'night_08', group: 'night', hex: '#10131C', label: $r('app.string.theme_app_icon_bg_night_08') }
 ];
 
+function srgbToLinear(channel: number): number {
+  const encoded = channel / 255;
+  return encoded <= 0.04045 ? encoded / 12.92 : Math.pow((encoded + 0.055) / 1.055, 2.4);
+}
+
+function rgbToOklab(color: number): IconOklab {
+  const red = srgbToLinear((color >>> 16) & 0xFF);
+  const green = srgbToLinear((color >>> 8) & 0xFF);
+  const blue = srgbToLinear(color & 0xFF);
+  const l = Math.cbrt(0.4122214708 * red + 0.5363325363 * green + 0.0514459929 * blue);
+  const m = Math.cbrt(0.2119034982 * red + 0.6806995451 * green + 0.1073969566 * blue);
+  const s = Math.cbrt(0.0883024619 * red + 0.2817188376 * green + 0.6299787005 * blue);
+  const a = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s;
+  const b = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s;
+  return {
+    l: 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+    a: a,
+    b: b,
+    chroma: Math.sqrt(a * a + b * b)
+  };
+}
+
+const CLASSIC_LABS: IconOklab[] = THEME_PRESET_SEEDS.map((seed: number): IconOklab => rgbToOklab(seed));
+
+function nearestPaletteSlot(seed: number): number {
+  const solid = (0xFF000000 | (seed & 0x00FFFFFF)) >>> 0;
+  const exactIndex = THEME_PRESET_SEEDS.indexOf(solid);
+  if (exactIndex >= 0) {
+    return exactIndex;
+  }
+  const target = rgbToOklab(solid);
+  // 极低彩度的灰/黑/白直接归入中性槽位（石墨黑 / 雾霾蓝 / 午夜黑）。
+  if (target.chroma < 0.035) {
+    return 7;
+  }
+  let bestSlot = 0;
+  let bestDist = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < 7; i++) {
+    const ref = CLASSIC_LABS[i];
+    // 先沿色相轴对齐 7 个有彩色槽位，确保自定义亮色切到深色模式时仍保持同一色相而非偏成黑色。
+    const dl = (target.l - ref.l) * 0.45;
+    const da = target.a - ref.a;
+    const db = target.b - ref.b;
+    const dist = dl * dl + da * da + db * db;
+    if (dist < bestDist) {
+      bestDist = dist;
+      bestSlot = i;
+    }
+  }
+  return bestSlot;
+}
+
+/** 根据当前主题（主色、深浅色、纯黑模式、配色风格）在 24 色板中匹配最贴合的背景色 ID。 */
+export function matchThemeIconBg(theme: AppIconThemeSnapshot): string {
+  if (theme.dark && theme.pureBlack) {
+    return 'night_08';
+  }
+  if (theme.style === 'monochrome') {
+    return theme.dark ? 'night_08' : 'classic_08';
+  }
+  const group: AppIconBgGroup = theme.dark ? 'night' :
+    (theme.style === 'soft' || theme.style === 'tinted' ? 'mist' : 'classic');
+  const slot = nearestPaletteSlot(theme.seed);
+  const suffix = `0${slot + 1}`;
+  return `${group}_${suffix}`;
+}
+
 export function appIconBackgroundsInGroup(group: AppIconBgGroup): AppIconBgSpec[] {
   return APP_ICON_BACKGROUNDS.filter((item: AppIconBgSpec): boolean => item.group === group);
 }
@@ -229,10 +327,21 @@ function errorCodeOf(error: Object): number {
   return typeof err.code === 'number' ? err.code : -1;
 }
 
+function decodeBgMode(raw: Object): AppIconBgMode | undefined {
+  if (raw === 'original' || raw === 'theme' || raw === 'custom') {
+    return raw as AppIconBgMode;
+  }
+  return undefined;
+}
+
 @ObservedV2
 export class AppLauncherIconState {
   /** 当前生效的 alternateIconName（空串表示仓库默认主图标）。 */
   @Trace currentId: string = '';
+  /** 背景模式：原配（original）、跟随主题（theme）、自选色板（custom）。 */
+  @Trace bgMode: AppIconBgMode = 'original';
+  /** 自选模式下记住的背景色 ID，切换模式再切回「自选」时自动恢复。 */
+  @Trace customBgId: string = DEFAULT_CUSTOM_BG_ID;
   @Trace switching: boolean = false;
   @Trace supported: boolean = true;
   private context?: common.UIAbilityContext;
@@ -242,6 +351,9 @@ export class AppLauncherIconState {
   private inFlight?: Promise<AppLauncherIconSwitchResult>;
   private queuedTarget?: string;
   private queuedWaiters: Array<(result: AppLauncherIconSwitchResult) => void> = [];
+  private latestTheme?: AppIconThemeSnapshot;
+  private cacheLoaded: boolean = false;
+  private selectionGeneration: number = 0;
 
   @Computed
   get selection(): AppIconSelection {
@@ -302,17 +414,34 @@ export class AppLauncherIconState {
     try {
       const store = await preferences.getPreferences(context, { name: PREF_STORE });
       this.prefs = store;
-      const saved = await store.get(PREF_KEY, '');
-      if (typeof saved === 'string' && isKnownAlternateIconName(saved) && !this.switching) {
-        this.currentId = saved;
+      const savedActive = await store.get(PREF_KEY_ACTIVE, '');
+      const savedMode = decodeBgMode(await store.get(PREF_KEY_MODE, ''));
+      const savedCustom = await store.get(PREF_KEY_CUSTOM_BG, DEFAULT_CUSTOM_BG_ID);
+      if (typeof savedCustom === 'string' && appIconBgSpec(savedCustom) !== undefined) {
+        this.customBgId = savedCustom;
+      }
+      if (typeof savedActive === 'string' && isKnownAlternateIconName(savedActive) && !this.switching) {
+        this.currentId = savedActive;
+        const parsed = parseAlternateIconName(savedActive);
+        if (savedMode !== undefined) {
+          this.bgMode = savedMode;
+        } else {
+          this.bgMode = parsed.bgId === '' ? 'original' : 'custom';
+        }
+        if (this.bgMode === 'custom' && parsed.bgId !== '') {
+          this.customBgId = parsed.bgId;
+        }
+      } else if (savedMode !== undefined) {
+        this.bgMode = savedMode;
       }
     } catch (error) {
       hilog.warn(DOMAIN, TAG, 'Could not read cached icon: %{public}d', errorCodeOf(error as Object));
     }
+    this.cacheLoaded = true;
     await this.refresh();
   }
 
-  /** 以系统包管理返回的 enabled 状态为准刷新当前图标。 */
+  /** 以系统包管理返回的 enabled 状态为准刷新当前图标；跟随主题模式下若后台主题已变则顺带校准。 */
   refresh(): Promise<void> {
     if (this.refreshing !== undefined) {
       return this.refreshing;
@@ -345,7 +474,23 @@ export class AppLauncherIconState {
       this.iconIds = nextIds;
       if (!this.switching) {
         this.currentId = activeId;
-        await this.persist(activeId);
+        const parsed = parseAlternateIconName(activeId);
+        if (this.bgMode === 'original' && parsed.bgId !== '') {
+          this.bgMode = 'custom';
+          this.customBgId = parsed.bgId;
+        } else if (this.bgMode === 'custom' && parsed.bgId === '') {
+          this.bgMode = 'original';
+        } else if (this.bgMode === 'custom' && parsed.bgId !== '') {
+          this.customBgId = parsed.bgId;
+        }
+        await this.persist();
+        if (this.bgMode === 'theme' && this.latestTheme !== undefined) {
+          const expected = composeAlternateIconName(this.styleId, matchThemeIconBg(this.latestTheme));
+          if (expected !== activeId) {
+            await this.select(expected);
+            return;
+          }
+        }
         this.syncPcWindowIcon(activeId).catch((): void => {});
       }
     } catch (error) {
@@ -357,9 +502,55 @@ export class AppLauncherIconState {
     }
   }
 
-  /** 切换指定样式与背景色组合；连点时按最新意图合并排队，避免丢弃最后一次选择。 */
-  selectCombination(styleId: string, bgId: string): Promise<AppLauncherIconSwitchResult> {
-    return this.select(composeAlternateIconName(styleId, bgId));
+  /** 应用外观变化时调用；仅在背景模式为「跟随主题」且匹配色改变时静默同步桌面图标。 */
+  async syncWithTheme(theme: AppIconThemeSnapshot): Promise<void> {
+    this.latestTheme = theme;
+    if (!this.cacheLoaded || !this.supported || this.bgMode !== 'theme') {
+      return;
+    }
+    const activeStyle = this.queuedTarget !== undefined ?
+      parseAlternateIconName(this.queuedTarget).styleId : this.styleId;
+    const targetName = composeAlternateIconName(activeStyle, matchThemeIconBg(theme));
+    if (targetName === this.currentId && this.inFlight === undefined) {
+      return;
+    }
+    await this.select(targetName);
+  }
+
+  /** 切换指定样式与背景模式（以及自选模式下的具体色板 ID），仅在系统调用成功后提交模式状态。 */
+  async applySelection(styleId: string, mode: AppIconBgMode, theme: AppIconThemeSnapshot,
+    customBgId: string = this.customBgId): Promise<AppLauncherIconSwitchResult> {
+    this.latestTheme = theme;
+    const generation = ++this.selectionGeneration;
+    const safeCustom = appIconBgSpec(customBgId) !== undefined ? customBgId : DEFAULT_CUSTOM_BG_ID;
+    const resolvedBg = mode === 'original' ? '' :
+      (mode === 'theme' ? matchThemeIconBg(theme) : safeCustom);
+    const targetName = composeAlternateIconName(styleId, resolvedBg);
+    const modeChanged = mode !== this.bgMode || (mode === 'custom' && safeCustom !== this.customBgId);
+    if (this.inFlight === undefined && targetName === this.currentId) {
+      if (!modeChanged) {
+        return 'noop';
+      }
+      this.bgMode = mode;
+      if (mode === 'custom') {
+        this.customBgId = safeCustom;
+      }
+      await this.persist();
+      return 'ok';
+    }
+    const result = await this.select(targetName);
+    if (generation !== this.selectionGeneration) {
+      return 'noop';
+    }
+    if (result === 'ok' || result === 'noop') {
+      this.bgMode = mode;
+      if (mode === 'custom') {
+        this.customBgId = safeCustom;
+      }
+      await this.persist();
+      return 'ok';
+    }
+    return result;
   }
 
   select(targetId: string): Promise<AppLauncherIconSwitchResult> {
@@ -427,7 +618,7 @@ export class AppLauncherIconState {
       await bundleManager.setAlternateIcon(targetId);
       this.supported = true;
       this.currentId = targetId;
-      await this.persist(targetId);
+      await this.persist();
       this.syncPcWindowIcon(targetId).catch((): void => {});
       return 'ok';
     } catch (error) {
@@ -436,7 +627,7 @@ export class AppLauncherIconState {
       if (targetId === '' && code === ERR_NO_ALTERNATE_ENABLED) {
         this.supported = true;
         this.currentId = '';
-        await this.persist('');
+        await this.persist();
         this.syncPcWindowIcon('').catch((): void => {});
         return 'ok';
       }
@@ -455,7 +646,7 @@ export class AppLauncherIconState {
     }
   }
 
-  private async persist(id: string): Promise<void> {
+  private async persist(): Promise<void> {
     const context = this.context;
     if (context === undefined) {
       return;
@@ -463,7 +654,9 @@ export class AppLauncherIconState {
     try {
       const store = this.prefs ?? await preferences.getPreferences(context, { name: PREF_STORE });
       this.prefs = store;
-      await store.put(PREF_KEY, id);
+      await store.put(PREF_KEY_ACTIVE, this.currentId);
+      await store.put(PREF_KEY_MODE, this.bgMode);
+      await store.put(PREF_KEY_CUSTOM_BG, this.customBgId);
       await store.flush();
     } catch (error) {
       hilog.warn(DOMAIN, TAG, 'Could not persist active icon: %{public}d', errorCodeOf(error as Object));

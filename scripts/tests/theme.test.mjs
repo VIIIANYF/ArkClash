@@ -5,16 +5,18 @@ import { test } from 'node:test';
 
 const require = createRequire(import.meta.url);
 const ts = require(process.env.ARKCLASH_TYPESCRIPT);
-function loadComponent(file, imports = {}) {
+function loadComponent(file, imports = {}, globals = {}) {
   const source = readFileSync(new URL(`../../entry/src/main/ets/components/${file}.ets`, import.meta.url), 'utf8');
   const code = ts.transpileModule(source, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, experimentalDecorators: true }
   }).outputText;
   const exports = {};
-  new Function('exports', 'require', 'ObservedV2', 'Trace', code)(exports, name => {
+  const extraNames = Object.keys(globals);
+  const extraValues = extraNames.map(key => globals[key]);
+  new Function('exports', 'require', 'ObservedV2', 'Trace', 'Computed', ...extraNames, code)(exports, name => {
     assert.ok(name in imports, `unexpected import ${name}`);
     return imports[name];
-  }, type => type, () => {});
+  }, type => type, () => {}, () => {}, ...extraValues);
   return exports;
 }
 
@@ -378,4 +380,138 @@ test('menu icons follow all icon sets including sticker and adapt danger/ink col
   const editFlow = decodeMenuSvg(menuIcon({ id: 1 }));
   assert.ok(editFlow.includes('#18C8F0'));
   assert.ok(editFlow.includes('stroke="url(#g)"'));
+});
+
+function loadLauncherIconFixture(options = {}) {
+  const store = new Map(Object.entries(options.saved ?? {}));
+  let active = options.initialSystemIcon ?? '';
+  const calls = [];
+  const prefs = {
+    async get(key, fallback) { return store.has(key) ? store.get(key) : fallback; },
+    async put(key, value) { store.set(key, value); },
+    async flush() {}
+  };
+  const bundleManager = {
+    async getAlternateIcons() {
+      return active === '' ? [] : [{ iconName: active, iconId: 1, enabled: true }];
+    },
+    async setAlternateIcon(name) {
+      calls.push(name);
+      if (options.onSet) {
+        await options.onSet(name);
+      }
+      active = name;
+    }
+  };
+  const mod = loadComponent('AppLauncherIcon', {
+    '@kit.AbilityKit': { bundleManager },
+    '@kit.ArkData': { preferences: { getPreferences: async () => prefs } },
+    '@kit.BasicServicesKit': { deviceInfo: { deviceType: 'phone' } },
+    '@kit.ArkUI': {},
+    '@kit.ImageKit': {},
+    '@kit.PerformanceAnalysisKit': { hilog: { warn() {} } },
+    './AppearancePalette': palette
+  }, {
+    $r: name => ({ name }),
+    canIUse: () => true
+  });
+  return { mod, state: new mod.AppLauncherIconState(), store, calls, getActive: () => active };
+}
+
+test('matchThemeIconBg maps all 8 theme presets and dark/soft/pure-black/monochrome variants accurately', () => {
+  const { mod } = loadLauncherIconFixture();
+  const { THEME_PRESET_SEEDS, matchThemeIconBg } = mod;
+  assert.equal(THEME_PRESET_SEEDS.length, 8);
+  THEME_PRESET_SEEDS.forEach((seed, idx) => {
+    const slot = `0${idx + 1}`;
+    assert.equal(matchThemeIconBg({ seed, dark: false, pureBlack: false, style: 'vivid' }), `classic_${slot}`);
+    assert.equal(matchThemeIconBg({ seed, dark: false, pureBlack: false, style: 'soft' }), `mist_${slot}`);
+    assert.equal(matchThemeIconBg({ seed, dark: false, pureBlack: false, style: 'tinted' }), `mist_${slot}`);
+    assert.equal(matchThemeIconBg({ seed, dark: true, pureBlack: false, style: 'vivid' }), `night_${slot}`);
+    assert.equal(matchThemeIconBg({ seed, dark: true, pureBlack: true, style: 'vivid' }), 'night_08');
+    assert.equal(matchThemeIconBg({ seed, dark: false, pureBlack: false, style: 'monochrome' }), 'classic_08');
+    assert.equal(matchThemeIconBg({ seed, dark: true, pureBlack: false, style: 'monochrome' }), 'night_08');
+  });
+  // 自定义相近颜色与极低彩度中性色都能稳定归入对应色相/中性槽位。
+  assert.equal(matchThemeIconBg({ seed: 0xFF007AFF, dark: false, pureBlack: false, style: 'vivid' }), 'classic_01');
+  assert.equal(matchThemeIconBg({ seed: 0xFF8E8E93, dark: false, pureBlack: false, style: 'vivid' }), 'classic_08');
+  assert.equal(matchThemeIconBg({ seed: 0xFF8E8E93, dark: true, pureBlack: false, style: 'vivid' }), 'night_08');
+});
+
+test('AppLauncherIconState keeps original, theme-sync, and custom modes independent and remembers customBgId', async () => {
+  const { state, calls, store } = loadLauncherIconFixture();
+  const blueLight = { seed: 0xFF0A59F7, dark: false, pureBlack: false, style: 'vivid' };
+  const purpleLight = { seed: 0xFF7254DB, dark: false, pureBlack: false, style: 'vivid' };
+  const purpleDark = { seed: 0xFF7254DB, dark: true, pureBlack: false, style: 'vivid' };
+  const purplePureBlack = { seed: 0xFF7254DB, dark: true, pureBlack: true, style: 'vivid' };
+
+  state.attach({});
+  await new Promise(resolve => setTimeout(resolve, 0));
+  await state.refresh();
+
+  // 1. 原配模式：保留样式自带背景，主题变化不干预。
+  assert.equal(await state.applySelection('felt', 'original', blueLight), 'ok');
+  assert.equal(state.currentId, 'felt');
+  assert.equal(state.bgMode, 'original');
+  await state.syncWithTheme(purpleDark);
+  assert.equal(state.currentId, 'felt');
+
+  // 2. 跟随主题模式：切主题色、深色、纯黑时自动同步桌面图标。
+  assert.equal(await state.applySelection('felt', 'theme', blueLight), 'ok');
+  assert.equal(state.currentId, 'felt_classic_01');
+  assert.equal(state.bgMode, 'theme');
+  await state.syncWithTheme(purpleLight);
+  assert.equal(state.currentId, 'felt_classic_04');
+  await state.syncWithTheme(purpleDark);
+  assert.equal(state.currentId, 'felt_night_04');
+  await state.syncWithTheme(purplePureBlack);
+  assert.equal(state.currentId, 'felt_night_08');
+
+  // 3. 自选模式：独立于主题变化；切回原配再切回自选时记住上次自选色。
+  assert.equal(await state.applySelection('felt', 'custom', purplePureBlack, 'mist_05'), 'ok');
+  assert.equal(state.currentId, 'felt_mist_05');
+  assert.equal(state.bgMode, 'custom');
+  assert.equal(state.customBgId, 'mist_05');
+  await state.syncWithTheme(blueLight);
+  assert.equal(state.currentId, 'felt_mist_05');
+
+  assert.equal(await state.applySelection('felt', 'original', blueLight), 'ok');
+  assert.equal(state.currentId, 'felt');
+  assert.equal(state.customBgId, 'mist_05');
+  assert.equal(await state.applySelection('felt', 'custom', blueLight), 'ok');
+  assert.equal(state.currentId, 'felt_mist_05');
+  assert.equal(store.get('customBgId'), 'mist_05');
+  assert.ok(calls.length >= 6);
+});
+
+test('AppLauncherIconState rapid toggle reversal during in-flight IPC settles on the final user choice', async () => {
+  let releaseFirst;
+  let startedFirst;
+  const gate = new Promise(resolve => { releaseFirst = resolve; });
+  const entered = new Promise(resolve => { startedFirst = resolve; });
+  let count = 0;
+  const { state, calls } = loadLauncherIconFixture({
+    initialSystemIcon: 'felt',
+    saved: { activeIcon: 'felt', bgMode: 'original', customBgId: 'classic_02' },
+    onSet: async () => {
+      if (++count === 1) {
+        startedFirst();
+        await gate;
+      }
+    }
+  });
+  const theme = { seed: 0xFF0A59F7, dark: false, pureBlack: false, style: 'vivid' };
+  state.attach({});
+  await new Promise(resolve => setTimeout(resolve, 0));
+  await state.refresh();
+
+  const first = state.applySelection('felt', 'custom', theme, 'classic_02');
+  await entered;
+  const revert = state.applySelection('felt', 'original', theme, 'classic_02');
+  releaseFirst();
+  await Promise.all([first, revert]);
+
+  assert.equal(state.currentId, 'felt');
+  assert.equal(state.bgMode, 'original');
+  assert.deepEqual(calls, ['felt_classic_02', 'felt']);
 });

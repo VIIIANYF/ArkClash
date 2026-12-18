@@ -144,6 +144,7 @@ export class AppearanceState {
   // 持有方监听它调用 updateConfiguration()，否则 sys.color、字符串等随配置变化的资源停在旧值。
   @Trace configEpoch: number = 0;
   colorModeTransition?: (apply: () => void) => void;
+  onThemeChanged?: (seed: number, dark: boolean, pureBlack: boolean, style: AppearanceColorStyle) => void;
   private updates: Promise<void> = Promise.resolve();
   private prefs?: preferences.Preferences;
   private context?: common.UIAbilityContext;
@@ -335,6 +336,7 @@ export class AppearanceState {
     this.lastPure = pure;
     this.lastStyle = config.style;
     this.palette = appearancePalette(seed, dark, pure, config.style);
+    this.onThemeChanged?.(seed, dark, pure, config.style);
   }
 }
 
