@@ -1,0 +1,33 @@
+[package]
+name = "ark-probe"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ark-ctrl.workspace = true
+ark-ruletunnel.workspace = true
+async-compression = { version = "0.4", features = ["tokio", "gzip"] }
+axum = { version = "0.8", default-features = false }
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+http-body-util = "0.1"
+mahoro-common.workspace = true
+mahoro-core.workspace = true
+mahoro-dns.workspace = true
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+tokio = { version = "1", features = ["io-util", "macros", "sync", "time"] }
+tokio-util = { version = "0.7", features = ["io", "rt"] }
+url = "2"
+
+[dev-dependencies]
+base64 = "0.22"
+flate2 = "1"
+hickory-proto = { version = "0.26", default-features = false }
+serde_json = "1"
+tokio = { version = "1", features = ["net", "rt", "test-util"] }
