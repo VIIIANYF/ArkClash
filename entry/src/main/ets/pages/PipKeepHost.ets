@@ -6,6 +6,7 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { KeepPipEvent, KeepPipHost } from '../client/BackgroundKeep';
 import { appAppearance } from '../components/AppearanceState';
+import { appLauncherIcon } from '../components/AppLauncherIcon';
 
 const DOMAIN = 0x0A11;
 const TAG = 'BackgroundKeep';
@@ -14,14 +15,15 @@ const PIP_HEIGHT_PX = 200;
 
 interface PipKeepCardParams {
   traffic: string;
-  // 底色经参数传入：BuilderNode 里的全局 @Builder 不追踪色板变化，只随 update() 刷新。
+  // 底色与图标经参数传入：BuilderNode 里的全局 @Builder 不追踪状态变化，只随 update() 刷新。
   background: number;
+  icon: Resource;
 }
 
 @Builder
 function buildPipKeepCard(params: PipKeepCardParams) {
   Row({ space: 12 }) {
-    Image($r('app.media.startIcon'))
+    Image(params.icon)
       .width(42)
       .height(42)
       .borderRadius(11)
@@ -89,7 +91,11 @@ class PipKeepNodeController extends NodeController {
   }
 
   private params(): PipKeepCardParams {
-    return { traffic: this.traffic, background: appAppearance.palette.cardBackground };
+    return {
+      traffic: this.traffic,
+      background: appAppearance.palette.cardBackground,
+      icon: appLauncherIcon.currentPreview
+    };
   }
 
   dispose(): void {

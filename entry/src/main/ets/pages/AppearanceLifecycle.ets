@@ -3,6 +3,7 @@ import { accessibility } from '@kit.AccessibilityKit';
 import { window } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { appAppearance } from '../components/AppearanceState';
+import { appLauncherIcon } from '../components/AppLauncherIcon';
 
 export class AppearanceLifecycle {
   private loading?: Promise<void>;
@@ -32,6 +33,7 @@ export class AppearanceLifecycle {
 
   load(context: common.UIAbilityContext): void {
     this.loading = appAppearance.load(context);
+    appLauncherIcon.attach(context);
     try {
       const appContext = context.getApplicationContext();
       appContext.onSystemConfigurationUpdated(this.systemListener);
@@ -56,6 +58,7 @@ export class AppearanceLifecycle {
   }
 
   destroy(): void {
+    appLauncherIcon.detach();
     this.appContext?.offSystemConfigurationUpdated(this.systemListener);
     this.appContext = undefined;
   }

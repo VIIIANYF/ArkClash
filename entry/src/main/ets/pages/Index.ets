@@ -18,6 +18,7 @@ import { DiagnosticFeedTarget } from '../client/Diagnostics';
 import { generalSettingsState } from '../client/GeneralSettings';
 import { traffic } from '../client/Traffic';
 import { AppearanceState, appAppearance } from '../components/AppearanceState';
+import { AppLauncherIconState, appLauncherIcon } from '../components/AppLauncherIcon';
 import { INTERACTIVE_FRAME_RATE } from '../components/Motion';
 import {
   ROW_EXPAND_TIMEOUT_MS, RowCornerRadii, RowExpandController, RowExpandLayer, RowExpandRect, RowExpandStyle, destinationMask,
@@ -219,6 +220,7 @@ function useTabRail(insets: WindowInsets, style: AppearanceState): boolean {
 @ComponentV2
 struct MainTabBarItem {
   @Local private appStyle: AppearanceState = appAppearance;
+  @Local private launcherIcon: AppLauncherIconState = appLauncherIcon;
   @Param @Require shell: MainTabShell;
   @Param @Require icon: string;
   @Param @Require label: Resource;
@@ -398,6 +400,7 @@ struct MiniBarHost {
 @ComponentV2
 struct Index {
   @Local private appStyle: AppearanceState = appAppearance;
+  @Local private launcherIcon: AppLauncherIconState = appLauncherIcon;
   @Local private shell: MainTabShell = new MainTabShell();
   @Local stack: NavPathStack = new NavPathStack();
   @Local private toolStack: ToolDetailStack = new ToolDetailStack();
@@ -518,8 +521,8 @@ struct Index {
     this.pipHost = undefined;
   }
 
-  // 画中画状态卡由 BuilderNode 构建，不随系统深浅色或语言切换刷新，需手动下发。
-  @Monitor('appStyle.configEpoch')
+  // 画中画状态卡由 BuilderNode 构建，不随系统深浅色、语言或应用图标切换自动刷新，需手动下发。
+  @Monitor('appStyle.configEpoch', 'launcherIcon.currentId')
   refreshPipColors(): void {
     this.pipHost?.refreshColors();
   }

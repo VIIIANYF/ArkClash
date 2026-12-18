@@ -8,6 +8,7 @@ import { Connection, connection } from '../../client/Connection';
 import { cloneGeneralSettings, GeneralSettingsState, generalSettingsState } from '../../client/GeneralSettings';
 import { TrustedWifiState, trustedWifiState, normalizeWifiSsid } from '../../client/TrustedWifi';
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
+import { AppLauncherIconState, appLauncherIcon } from '../../components/AppLauncherIcon';
 import { CapsuleSeg, CapsuleSegOption } from '../../components/CapsuleSeg';
 import { DestinationTitle } from '../../components/DestinationTitle';
 import { InlineExpand } from '../../components/InlineExpand';
@@ -46,6 +47,7 @@ export struct RunPage {
   @Param foreground: boolean = true;
   @Param reduceMotion: boolean = false;
   @Local private appStyle: AppearanceState = appAppearance;
+  @Local private launcherIcon: AppLauncherIconState = appLauncherIcon;
   @Local private insets: WindowInsets = windowInsets();
   @Local private conn: Connection = connection;
   @Local private general: GeneralSettingsState = generalSettingsState;
@@ -506,7 +508,7 @@ export struct RunPage {
       Column() {
         if (this.keep.mode === 'audio') {
           Row({ space: 12 }) {
-            Image($r('app.media.startIcon'))
+            Image(this.launcherIcon.currentPreview)
               .width(38)
               .height(38)
               .borderRadius(10)
@@ -536,7 +538,7 @@ export struct RunPage {
           .backgroundColor(this.appStyle.palette.cardBackground)
         } else if (this.keep.mode === 'location') {
           Row({ space: 12 }) {
-            Image($r('app.media.startIcon'))
+            Image(this.launcherIcon.currentPreview)
               .width(38)
               .height(38)
               .borderRadius(10)
@@ -567,7 +569,7 @@ export struct RunPage {
           .backgroundColor(this.appStyle.palette.cardBackground)
         } else if (this.keep.mode === 'pip') {
           Row({ space: 12 }) {
-            Image($r('app.media.startIcon'))
+            Image(this.launcherIcon.currentPreview)
               .width(38)
               .height(38)
               .borderRadius(10)
@@ -613,7 +615,7 @@ export struct RunPage {
           .backgroundColor(this.appStyle.palette.cardBackground)
         } else if (this.keep.channel === 'taskKeeping') {
           Row({ space: 12 }) {
-            Image($r('app.media.startIcon'))
+            Image(this.launcherIcon.currentPreview)
               .width(38)
               .height(38)
               .borderRadius(10)
@@ -641,7 +643,7 @@ export struct RunPage {
           .backgroundColor(this.appStyle.palette.cardBackground)
         } else {
           Row({ space: 12 }) {
-            Image($r('app.media.startIcon'))
+            Image(this.launcherIcon.currentPreview)
               .width(38)
               .height(38)
               .borderRadius(10)
@@ -1075,6 +1077,7 @@ export struct RunPage {
 @ComponentV2
 struct RunToggleRow {
   @Local private appStyle: AppearanceState = appAppearance;
+  @Local private launcherIcon: AppLauncherIconState = appLauncherIcon;
   @Param @Require label: Resource;
   @Param detail: Resource | undefined = undefined;
   @Param checked: boolean = false;

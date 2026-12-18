@@ -8499,6 +8499,98 @@
     {
       "name": "profile_detail_kind_rule",
       "value": "Rule"
+    },
+    {
+      "name": "theme_app_icon",
+      "value": "App Icon"
+    },
+    {
+      "name": "theme_app_icon_subtitle",
+      "value": "Choose the icon shown on the home screen and in the app"
+    },
+    {
+      "name": "theme_app_icon_active",
+      "value": "Active"
+    },
+    {
+      "name": "theme_app_icon_applying",
+      "value": "Applying…"
+    },
+    {
+      "name": "theme_app_icon_switched",
+      "value": "App icon switched to %s"
+    },
+    {
+      "name": "theme_app_icon_unsupported",
+      "value": "App icon switching is unavailable in this environment"
+    },
+    {
+      "name": "theme_app_icon_theme_conflict",
+      "value": "Could not switch icon: overridden by a custom theme or app clone"
+    },
+    {
+      "name": "theme_app_icon_failed",
+      "value": "Could not switch app icon. Try again later."
+    },
+    {
+      "name": "theme_app_icon_default",
+      "value": "Default"
+    },
+    {
+      "name": "theme_app_icon_default_desc",
+      "value": "Classic glossy finish"
+    },
+    {
+      "name": "theme_app_icon_felt",
+      "value": "Felt"
+    },
+    {
+      "name": "theme_app_icon_felt_desc",
+      "value": "Soft needle-felted wool"
+    },
+    {
+      "name": "theme_app_icon_paper",
+      "value": "Paper Cut"
+    },
+    {
+      "name": "theme_app_icon_paper_desc",
+      "value": "Layered paper relief"
+    },
+    {
+      "name": "theme_app_icon_enamel",
+      "value": "Enamel"
+    },
+    {
+      "name": "theme_app_icon_enamel_desc",
+      "value": "Gilded enamel badge"
+    },
+    {
+      "name": "theme_app_icon_flat",
+      "value": "Flat"
+    },
+    {
+      "name": "theme_app_icon_flat_desc",
+      "value": "Clean modern geometry"
+    },
+    {
+      "name": "theme_app_icon_pixel",
+      "value": "Pixel"
+    },
+    {
+      "name": "theme_app_icon_pixel_desc",
+      "value": "Retro 8-bit sprites"
+    },
+    {
+      "name": "theme_app_icon_goofy",
+      "value": "Goofy"
+    },
+    {
+      "name": "theme_app_icon_goofy_desc",
+      "value": "Playful cheeky edition"
+    },
+    {
+      "name": "tools_search_item_app_icon",
+      "value": "App Icon"
     }
   ]
 }

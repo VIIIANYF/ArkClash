@@ -4,11 +4,13 @@ import {
   AppearanceGlass, AppearanceMode, AppearanceMotion, AppearanceSettings, AppearanceState, appAppearance
 } from '../../components/AppearanceState';
 import { AppIcon } from '../../components/AppIcon';
+import { AppLauncherIconState, appLauncherIcon } from '../../components/AppLauncherIcon';
 import { CapsuleSeg, CapsuleSegOption } from '../../components/CapsuleSeg';
 import { DestinationTitle } from '../../components/DestinationTitle';
 import { ScrollDestination } from '../../components/ScrollDestination';
 import { uiResourceText } from '../../components/ResourceText';
 import { PAGE_GUTTER } from '../../components/Theme';
+import { AppIconSheet } from './AppIconSheet';
 import { SettingsSection } from './SettingsSection';
 import { ThemeColorSheet } from './ThemeColorSheet';
 import { ThemeFonts } from './ThemeFonts';
@@ -133,8 +135,10 @@ struct ThemeSegRow {
 export struct ThemePage {
   @Param reduceMotion: boolean = true;
   @Local private appStyle: AppearanceState = appAppearance;
+  @Local private launcherIcon: AppLauncherIconState = appLauncherIcon;
   @Local private fontsOpen: boolean = false;
   @Local private iconsOpen: boolean = false;
+  @Local private appIconOpen: boolean = false;
   @Local private customOpen: boolean = false;
   private shown: boolean = false;
 
@@ -359,6 +363,43 @@ export struct ThemePage {
 
   @Builder
   InterfaceRows() {
+    Row({ space: 10 }) {
+      Text($r('app.string.theme_app_icon'))
+        .fontFamily(this.appStyle.fontFamily)
+        .fontSize(16)
+        .fontColor($r('sys.color.font_primary'))
+        .layoutWeight(1)
+      Image(this.launcherIcon.currentPreview)
+        .width(26)
+        .height(26)
+        .borderRadius(7)
+        .draggable(false)
+        .syncLoad(true)
+        .shadow({ radius: 6, color: this.launcherIcon.currentSpec.shadowArgb, offsetY: 2 })
+      Text(this.launcherIcon.currentSpec.label)
+        .fontFamily(this.appStyle.fontFamily)
+        .fontSize(14)
+        .fontColor($r('sys.color.font_secondary'))
+      AppIcon({ name: 'forward', iconSize: 18, iconColor: $r('sys.color.icon_secondary') })
+    }
+    .width('100%')
+    .height(56)
+    .padding({ left: 16, right: 16 })
+    .id('theme-app-icon-open')
+    .onClick((): void => { this.appIconOpen = true; })
+    .bindSheet($$this.appIconOpen, this.LauncherIconSheet, adaptiveSheet({
+      scrollSizeMode: ScrollSizeMode.CONTINUOUS,
+      height: SheetSize.FIT_CONTENT,
+      showClose: false,
+      systemMaterial: this.appStyle.sheetMaterial(),
+      backgroundColor: this.appStyle.palette.pageBackground,
+      onWillDismiss: (action: DismissSheetAction): void => {
+        if (this.launcherIcon.switchingId === '') {
+          action.dismiss();
+        }
+      }
+    }))
+    this.Rule()
     Row({ space: 12 }) {
       Text($r('app.string.theme_icon_set'))
         .fontFamily(this.appStyle.fontFamily)
@@ -443,6 +484,18 @@ export struct ThemePage {
     }
     .width('100%')
     .padding({ bottom: 24 })
+  }
+
+  @Builder
+  LauncherIconSheet() {
+    AppIconSheet({
+      reduceMotion: this.reduceMotion,
+      onClose: (): void => {
+        if (this.launcherIcon.switchingId === '') {
+          this.appIconOpen = false;
+        }
+      }
+    })
   }
 
   @Builder

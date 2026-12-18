@@ -8479,6 +8479,98 @@
     {
       "name": "profile_detail_kind_rule",
       "value": "规则"
+    },
+    {
+      "name": "theme_app_icon",
+      "value": "应用图标"
+    },
+    {
+      "name": "theme_app_icon_subtitle",
+      "value": "更改桌面与应用内显示的图标"
+    },
+    {
+      "name": "theme_app_icon_active",
+      "value": "使用中"
+    },
+    {
+      "name": "theme_app_icon_applying",
+      "value": "切换中…"
+    },
+    {
+      "name": "theme_app_icon_switched",
+      "value": "已切换为「%s」图标"
+    },
+    {
+      "name": "theme_app_icon_unsupported",
+      "value": "当前环境暂不支持切换应用图标"
+    },
+    {
+      "name": "theme_app_icon_theme_conflict",
+      "value": "切换失败：当前系统主题已覆盖图标或处于应用分身"
+    },
+    {
+      "name": "theme_app_icon_failed",
+      "value": "切换应用图标失败，请稍后重试"
+    },
+    {
+      "name": "theme_app_icon_default",
+      "value": "默认"
+    },
+    {
+      "name": "theme_app_icon_default_desc",
+      "value": "经典立体光泽"
+    },
+    {
+      "name": "theme_app_icon_felt",
+      "value": "羊毛毡"
+    },
+    {
+      "name": "theme_app_icon_felt_desc",
+      "value": "温暖毛绒针毡"
+    },
+    {
+      "name": "theme_app_icon_paper",
+      "value": "立体剪纸"
+    },
+    {
+      "name": "theme_app_icon_paper_desc",
+      "value": "层叠纸艺浮雕"
+    },
+    {
+      "name": "theme_app_icon_enamel",
+      "value": "金边珐琅"
+    },
+    {
+      "name": "theme_app_icon_enamel_desc",
+      "value": "精致金属徽章"
+    },
+    {
+      "name": "theme_app_icon_flat",
+      "value": "极简扁平"
+    },
+    {
+      "name": "theme_app_icon_flat_desc",
+      "value": "纯粹现代几何"
+    },
+    {
+      "name": "theme_app_icon_pixel",
+      "value": "像素风"
+    },
+    {
+      "name": "theme_app_icon_pixel_desc",
+      "value": "复古 8-bit 点阵"
+    },
+    {
+      "name": "theme_app_icon_goofy",
+      "value": "搞怪"
+    },
+    {
+      "name": "theme_app_icon_goofy_desc",
+      "value": "俏皮歪耳吐舌"
+    },
+    {
+      "name": "tools_search_item_app_icon",
+      "value": "应用图标"
     }
   ]
 }

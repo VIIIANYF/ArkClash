@@ -82,6 +82,12 @@ export function buildToolSearchIndex(): ToolSearchItem[] {
       keywords: ['沉浸光感', '导航栏', '悬浮', '材质', 'glass', 'floating bar']
     },
     {
+      id: 'theme_app_icon', title: $r('app.string.tools_search_item_app_icon'), section: $r('app.string.tools_theme'),
+      route: ToolRoute.Theme, icon: $r('sys.symbol.paintpalette'),
+      keywords: ['应用图标', '桌面图标', '换图标', '默认', '羊毛毡', '立体剪纸', '金边珐琅', '极简扁平', '像素风', '搞怪',
+        'app icon', 'launcher icon', 'alternate icon', 'felt', 'paper', 'enamel', 'flat', 'pixel', 'goofy']
+    },
+    {
       id: 'added_rules', title: $r('app.string.added_rules_title'), section: $r('app.string.tools_group_rules'),
       route: ToolRoute.AddedRules, icon: $r('sys.symbol.route'),
       keywords: ['附加规则', '自定义规则', '规则', 'added rules', 'rules']

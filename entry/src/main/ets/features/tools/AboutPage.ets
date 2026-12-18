@@ -7,6 +7,7 @@ import {
 } from '../../client/AppUpdate';
 import { Connection, connection } from '../../client/Connection';
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
+import { AppLauncherIconState, appLauncherIcon } from '../../components/AppLauncherIcon';
 import { CapsuleSeg, CapsuleSegOption } from '../../components/CapsuleSeg';
 import { DestinationTitle } from '../../components/DestinationTitle';
 import { ListRow } from '../../components/ListRow';
@@ -43,6 +44,7 @@ export struct AboutPage {
   @Param reduceMotion: boolean = false;
   @Event onOpenContributors: () => void = () => {};
   @Local private appStyle: AppearanceState = appAppearance;
+  @Local private launcherIcon: AppLauncherIconState = appLauncherIcon;
   @Local private conn: Connection = connection;
   @Local private updates: AppUpdateState = appUpdateState;
   @Local private contributors: ContributorsBundle = {
@@ -196,11 +198,11 @@ export struct AboutPage {
   @Builder
   HeroSection() {
     Column() {
-      Image($r('app.media.startIcon'))
+      Image(this.launcherIcon.currentPreview)
         .width(88)
         .height(88)
         .borderRadius(24)
-        .shadow({ radius: 20, color: '#33082A7A', offsetY: 8 })
+        .shadow({ radius: 20, color: this.launcherIcon.currentSpec.shadowArgb, offsetY: 8 })
         .onClick((): void => { this.handleHeroTap(); })
       Text($r('app.string.app_title'))
         .fontFamily(this.appStyle.fontFamily)

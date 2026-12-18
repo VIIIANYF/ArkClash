@@ -1,0 +1,6 @@
+{
+  "layered-image": {
+    "background": "$media:icon_pixel_bg",
+    "foreground": "$media:icon_pixel_fg"
+  }
+}

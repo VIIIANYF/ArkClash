@@ -1,11 +1,38 @@
 {
   "app": {
     "bundleName": "com.vodstudio.arkclash",
+    "bundleType": "app",
     "vendor": "VOD-Studio",
     // hvigorfile.ts 根据构建版本重算 versionCode。
     "versionCode": 1000,
     "versionName": "0.7.3", // x-release-please-version
     "icon": "$media:layered_image",
+    "alternateIcons": [
+      {
+        "name": "felt",
+        "icon": "$media:icon_felt"
+      },
+      {
+        "name": "paper",
+        "icon": "$media:icon_paper"
+      },
+      {
+        "name": "enamel",
+        "icon": "$media:icon_enamel"
+      },
+      {
+        "name": "flat",
+        "icon": "$media:icon_flat"
+      },
+      {
+        "name": "pixel",
+        "icon": "$media:icon_pixel"
+      },
+      {
+        "name": "goofy",
+        "icon": "$media:icon_goofy"
+      }
+    ],
     "configuration": "$profile:configuration",
     "label": "$string:app_name",
     "cloudFileSyncEnabled": true
