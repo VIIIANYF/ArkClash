@@ -219,7 +219,6 @@ export struct ProxyFiltersPage {
       this.publish(await commitProxyFilters(this.context().filesDir, this.snapshot.revision, presets));
       this.sheetShown = false;
       if (this.count === 0) { this.managing = false; }
-      this.toast($r('app.string.proxy_filter_saved'));
     } catch (error) {
       this.refreshRows();
       const reason = (error as Error).message;
@@ -410,8 +409,7 @@ export struct ProxyFiltersPage {
         Row({ space: 10 }) {
           SecondaryButton({
             label: $r('app.string.action_cancel'),
-            available: !this.saving,
-            onPress: (): void => this.closeSheet((): void => { this.sheetShown = false; })
+            onPress: (): void => { if (!this.saving) { this.closeSheet((): void => { this.sheetShown = false; }); } }
           }).layoutWeight(1)
           if (this.deleting) {
             PrimaryButton({

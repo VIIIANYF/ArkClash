@@ -102,7 +102,9 @@ export struct NetworkPage {
       if (inEditor) {
         this.editing = false;
       }
-      this.toast(this.conn.connected ? $r('app.string.network_reconnect') : $r('app.string.network_saved'));
+      if (this.conn.connected) {
+        this.toast($r('app.string.network_reconnect'));
+      }
     } catch (error) {
       const message = this.errorText((error as Error).message);
       if (inEditor) {
@@ -352,8 +354,7 @@ export struct NetworkPage {
       Row({ space: 10 }) {
         SecondaryButton({
           label: $r('app.string.action_cancel'),
-          available: !this.saving,
-          onPress: (): void => { this.editing = false; }
+          onPress: (): void => { if (!this.saving) { this.editing = false; } }
         }).layoutWeight(1)
         PrimaryButton({
           label: $r('app.string.action_save'),

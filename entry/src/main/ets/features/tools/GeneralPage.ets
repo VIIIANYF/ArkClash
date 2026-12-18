@@ -6,6 +6,7 @@ import { getAllowLan } from '../../client/Controller';
 import { cloneGeneralSettings, GeneralSettingsState, generalSettingsState } from '../../client/GeneralSettings';
 import { Connection, connection } from '../../client/Connection';
 import { appAppearance, AppearanceState } from '../../components/AppearanceState';
+import { DelayedBusy } from '../../components/DelayedBusy';
 import { DestinationTitle } from '../../components/DestinationTitle';
 import { ScrollDestination } from '../../components/ScrollDestination';
 import { ListRow } from '../../components/ListRow';
@@ -133,6 +134,7 @@ export struct GeneralPage {
   private pendingCoreEditor?: 'testUrl' | 'geodataLoader';
   private allowLanGeneration: number = 0;
   private mounted: boolean = false;
+  private savingIndicator: DelayedBusy = new DelayedBusy();
 
   private context(): common.UIAbilityContext { return this.getUIContext().getHostContext() as common.UIAbilityContext; }
 
@@ -145,6 +147,12 @@ export struct GeneralPage {
   aboutToDisappear(): void {
     this.mounted = false;
     this.allowLanGeneration++;
+    this.savingIndicator.reset();
+  }
+
+  @Monitor('isSaving')
+  onSavingChange(): void {
+    this.savingIndicator.sync(this.isSaving);
   }
 
   @Monitor('conn.coreReady', 'conn.configRevision', 'conn.allowLan')
@@ -184,9 +192,6 @@ export struct GeneralPage {
         if (effective !== isOn) {
           throw new Error('allow_lan_not_applied');
         }
-      }
-      if (this.mounted) {
-        this.getUIContext().getPromptAction().showToast({ message: $r('app.string.general_saved') });
       }
     } catch (_error) {
       this.effectiveAllowLan = previous;
@@ -284,9 +289,6 @@ export struct GeneralPage {
       if (inEditor) { this.closeEditor(); }
       if (this.availableCoreOverrides().length === 0) {
         this.corePickerOpen = false;
-      }
-      if (this.mounted) {
-        this.getUIContext().getPromptAction().showToast({ message: $r('app.string.general_saved') });
       }
     } catch (error) {
       const label = this.errorLabel(error as Error);
@@ -599,7 +601,6 @@ export struct GeneralPage {
       options: TIMEOUT_OPTIONS,
       selectedKey: this.settings.saved.delayTimeout.toString(),
       busy: this.savingKey === 'choice:timeout',
-      available: !this.isSaving,
       onSelect: (key: string): void => this.selectTimeout(Number(key), false)
     })
     this.Rule()
@@ -613,7 +614,7 @@ export struct GeneralPage {
   CoreOverrideRow(key: CoreOverrideKey) {
     Row() {
       Button({ type: ButtonType.Circle }) {
-        if (this.savingKey === `remove:${key}`) {
+        if (this.savingIndicator.visible && this.savingKey === `remove:${key}`) {
           LoadingProgress().width(18).height(18).color($r('app.color.status_error'))
         } else {
           SymbolIcon({ symbol: $r('sys.symbol.minus'), iconSize: 16, iconColor: $r('app.color.status_error') })
@@ -623,7 +624,7 @@ export struct GeneralPage {
       .height(40)
       .buttonStyle(ButtonStyleMode.NORMAL)
       .accessibilityText($r('app.string.general_core_override_remove'))
-      .enabled(!this.isSaving)
+      .hitTestBehavior(this.isSaving ? HitTestMode.None : HitTestMode.Default)
       .onClick((): void => this.removeCoreOverride(key))
       if (key === 'testUrl') {
         ListRow({ title: this.coreOverrideLabel(key),
@@ -636,7 +637,6 @@ export struct GeneralPage {
           options: GEODATA_LOADER_OPTIONS,
           selectedKey: this.settings.saved.coreOverrides?.geodataLoader ?? 'memconservative',
           busy: this.savingKey === 'choice:geodataLoader',
-          available: !this.isSaving,
           onSelect: (val: string): void => this.selectGeodataLoader(val as GeneralGeodataLoader, false)
         })
           .layoutWeight(1)
@@ -647,7 +647,7 @@ export struct GeneralPage {
           .fontColor($r('sys.color.font_primary'))
           .layoutWeight(1)
           .padding({ left: 12 })
-        if (this.savingKey === `core:${key}`) {
+        if (this.savingIndicator.visible && this.savingKey === `core:${key}`) {
           LoadingProgress()
             .width(20)
             .height(20)
@@ -657,7 +657,7 @@ export struct GeneralPage {
         Toggle({ type: ToggleType.Switch, isOn: this.switchChecked(`core:${key}`, this.coreOverrideChecked(key)) })
           .accessibilityText(uiResourceText(this.getUIContext(), this.coreOverrideLabel(key)))
           .selectedColor(this.appStyle.palette.brand)
-          .enabled(!this.isSaving)
+          .hitTestBehavior(this.isSaving ? HitTestMode.None : HitTestMode.Default)
           .onChange((isOn: boolean): void => this.setCoreToggle(key, isOn))
           .margin({ right: 16 })
       }
@@ -766,7 +766,6 @@ export struct GeneralPage {
       options: LOG_LEVEL_OPTIONS,
       selectedKey: this.settings.saved.logLevel,
       busy: this.savingKey === 'choice:level',
-      available: !this.isSaving,
       onSelect: (key: string): void => this.selectLevel(key, false)
     })
     this.Rule()
@@ -788,7 +787,7 @@ export struct GeneralPage {
     Text($r('app.string.general_ports_hint')).fontSize(13).fontColor($r('sys.color.font_secondary'))
     if (this.settings.saved.ports !== undefined) {
       Button() {
-        if (this.savingKey === 'editor:inherit') {
+        if (this.savingIndicator.visible && this.savingKey === 'editor:inherit') {
           LoadingProgress().width(18).height(18).color(this.appStyle.palette.brand)
         } else {
           Text($r('app.string.general_inherit'))
@@ -798,7 +797,7 @@ export struct GeneralPage {
         }
       }
       .buttonStyle(ButtonStyleMode.TEXTUAL)
-      .enabled(!this.isSaving)
+      .hitTestBehavior(this.isSaving ? HitTestMode.None : HitTestMode.Default)
       .onClick((): void => this.saveEditor(true))
     }
   }
@@ -927,7 +926,7 @@ export struct GeneralPage {
         if (this.editor !== 'level' && this.editor !== 'timeout' && this.editor !== 'geodataLoader' &&
           !this.agentEditorOpen) {
           Button() {
-            if (this.savingKey === 'editor:save') {
+            if (this.savingIndicator.visible && this.savingKey === 'editor:save') {
               LoadingProgress().width(20).height(20).color($r('sys.color.font_on_primary'))
             } else {
               Text($r('app.string.action_save'))
@@ -940,7 +939,7 @@ export struct GeneralPage {
           .id('general-editor-save')
           .width('100%')
           .height(48)
-          .enabled(!this.isSaving)
+          .hitTestBehavior(this.isSaving ? HitTestMode.None : HitTestMode.Default)
           .onClick((): void => this.saveEditor())
         }
       }.width('100%').alignItems(HorizontalAlign.Start)
@@ -999,15 +998,21 @@ struct GeneralSwitchRow {
   @Param busy: boolean = false;
   @Event onToggle: (isOn: boolean) => void = () => {};
   @Local private appStyle: AppearanceState = appAppearance;
+  private indicator: DelayedBusy = new DelayedBusy();
+
+  aboutToAppear(): void { this.indicator.sync(this.busy); }
+  aboutToDisappear(): void { this.indicator.reset(); }
+  @Monitor('busy') onBusyChange(): void { this.indicator.sync(this.busy); }
 
   build() {
     Row({ space: 8 }) {
       Text(this.label).fontFamily(this.appStyle.fontFamily).fontSize(16).layoutWeight(1)
-      if (this.busy) {
+      if (this.indicator.visible) {
         LoadingProgress().width(20).height(20).color(this.appStyle.palette.brand)
       }
       Toggle({ type: ToggleType.Switch, isOn: this.checked }).accessibilityText(this.label)
-        .selectedColor(this.appStyle.palette.brand).enabled(this.interactive)
+        .selectedColor(this.appStyle.palette.brand)
+        .hitTestBehavior(this.interactive ? HitTestMode.Default : HitTestMode.None)
         .onChange((isOn: boolean): void => { this.onToggle(isOn); })
     }.constraintSize({ minHeight: 56 }).padding({ left: 16, right: 16 }).width('100%')
   }
@@ -1022,6 +1027,11 @@ struct CoreOverridePickerRow {
   @Param interactive: boolean = true;
   @Event onSelect: () => void = () => {};
   @Local private appStyle: AppearanceState = appAppearance;
+  private indicator: DelayedBusy = new DelayedBusy();
+
+  aboutToAppear(): void { this.indicator.sync(this.busy); }
+  aboutToDisappear(): void { this.indicator.reset(); }
+  @Monitor('busy') onBusyChange(): void { this.indicator.sync(this.busy); }
 
   build() {
     Row({ space: 12 }) {
@@ -1042,7 +1052,7 @@ struct CoreOverridePickerRow {
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
 
-      if (this.busy) {
+      if (this.indicator.visible) {
         LoadingProgress()
           .width(20)
           .height(20)

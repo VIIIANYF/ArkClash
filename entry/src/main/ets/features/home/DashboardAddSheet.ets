@@ -49,9 +49,8 @@ export struct DashboardAddSheet {
     .padding(0)
     .borderRadius(22)
     .backgroundColor(this.appStyle.palette.tileBackground)
-    .enabled(!this.busy)
     .accessibilityText(uiResourceText(this.getUIContext(), dashboardCardTitle(id)))
-    .onClick((): void => { this.onAdd(id); })
+    .onClick((): void => { if (!this.busy) { this.onAdd(id); } })
   }
 
   build() {

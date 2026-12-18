@@ -187,6 +187,7 @@ export struct SpeedSubscriptionPage {
   }
 
   private async submitSheet(): Promise<void> {
+    if (this.saving) { return; }
     const value = this.draftText.trim();
     if (this.sheetKind === 'testUrl') {
       if (value !== '' && !validGeneralTestUrl(value)) {
@@ -432,7 +433,6 @@ export struct SpeedSubscriptionPage {
           .constraintSize({ minHeight: 44 })
           .backgroundColor(this.appStyle.palette.brand)
           .fontColor(this.appStyle.palette.onBrand)
-          .enabled(!this.saving)
           .onClick((): void => { this.submitSheet(); })
       }
       .width('100%')

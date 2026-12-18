@@ -7,6 +7,7 @@ import {
 import { cloneGeneralSettings, GeneralSettingsState, generalSettingsState } from '../../client/GeneralSettings';
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
 import { CapsuleSeg, CapsuleSegOption } from '../../components/CapsuleSeg';
+import { DelayedBusy } from '../../components/DelayedBusy';
 import { DestinationTitle } from '../../components/DestinationTitle';
 import { ExpandChevron, InlineExpand } from '../../components/InlineExpand';
 import { ScrollDestination } from '../../components/ScrollDestination';
@@ -107,6 +108,16 @@ export struct DnsOverridesPage {
   @Local private editorError: ResourceStr = '';
   private pendingEditor?: DnsOverrideField;
   private shown: boolean = false;
+  private savingIndicator: DelayedBusy = new DelayedBusy();
+
+  aboutToDisappear(): void {
+    this.savingIndicator.reset();
+  }
+
+  @Monitor('saving')
+  onSavingChange(): void {
+    this.savingIndicator.sync(this.saving);
+  }
 
   private context(): common.UIAbilityContext {
     return this.getUIContext().getHostContext() as common.UIAbilityContext;
@@ -234,7 +245,6 @@ export struct DnsOverridesPage {
       const saved = await saveDnsOverrides(this.context(), previous.revision, entries, nextEnabled);
       cachedDnsOverrides = saved;
       this.settings = saved;
-      this.toast($r('app.string.dns_override_saved'));
       return true;
     } catch (error) {
       this.settings = previous;
@@ -330,7 +340,6 @@ export struct DnsOverridesPage {
       draft.hosts = parsed;
       await this.general.save(this.context(), draft);
       this.hostsSheetOpen = false;
-      this.toast($r('app.string.dns_hosts_saved'));
     } catch (_error) {
       this.hostsError = $r('app.string.dns_hosts_invalid');
     } finally {
@@ -395,7 +404,6 @@ export struct DnsOverridesPage {
       if (this.totalAvailable() === 0) {
         this.pickerShown = false;
       }
-      this.toast($r('app.string.dns_override_saved'));
     } catch (error) {
       this.settings = previous;
       const failure = error as Error;
@@ -487,7 +495,7 @@ export struct DnsOverridesPage {
         .attributeModifier(HEADER_ACTION)
         .systemMaterial(this.appStyle.headerMaterial())
         .accessibilityText($r('app.string.dns_override_add'))
-        .enabled(!this.saving && this.totalAvailable() > 0)
+        .enabled(this.totalAvailable() > 0)
         .onClick((): void => { this.openPicker(); })
       }
       .height('100%')
@@ -505,7 +513,7 @@ export struct DnsOverridesPage {
   SettingRow(field: DnsOverrideField) {
     Row() {
       Button({ type: ButtonType.Circle }) {
-        if (this.savingKey === field.key) {
+        if (this.savingIndicator.visible && this.savingKey === field.key) {
           LoadingProgress().width(16).height(16).color(this.appStyle.palette.brand)
         } else {
           SymbolIcon({ symbol: $r('sys.symbol.minus'), iconSize: 16, iconColor: $r('app.color.status_error') })
@@ -535,7 +543,6 @@ export struct DnsOverridesPage {
           selectedKey: typeof this.entry(field.key) === 'string' ? this.entry(field.key) as string :
             String(field.initial),
           busy: this.savingKey === field.key,
-          available: !this.saving,
           motionEnabled: !this.reduceMotion,
           onSelect: (choice: string): void => { this.commit(field, choice); }
         })
@@ -681,7 +688,6 @@ export struct DnsOverridesPage {
                 trailingIcon: this.draft === choice ? $r('sys.symbol.checkmark') : undefined,
                 onTap: (): void => { if (this.field !== undefined) { this.commit(this.field, choice); } }
               })
-                .enabled(!this.saving)
             }, (choice: string): string => choice)
           }
           .width('100%')
@@ -720,13 +726,11 @@ export struct DnsOverridesPage {
           Row({ space: 10 }) {
             SecondaryButton({
               label: $r('app.string.action_cancel'),
-              available: !this.saving,
-              onPress: (): void => { this.editorShown = false; }
+              onPress: (): void => { if (!this.saving) { this.editorShown = false; } }
             }).layoutWeight(1)
             PrimaryButton({
               label: $r('app.string.action_save'),
               busy: this.saving,
-              available: !this.saving,
               onPress: (): void => this.saveEditor()
             }).layoutWeight(1)
           }
@@ -970,7 +974,7 @@ export struct DnsOverridesPage {
           .constraintSize({ minHeight: 44 })
           .backgroundColor(this.appStyle.palette.brand)
           .fontColor(this.appStyle.palette.onBrand)
-          .enabled(!this.saving && this.serverDraft.trim() !== '')
+          .enabled(this.serverDraft.trim() !== '')
           .onClick((): void => { this.submitServer(); })
       }
       .width('100%')
@@ -998,7 +1002,6 @@ export struct DnsOverridesPage {
           .padding({ left: 18, right: 18 })
           .backgroundColor(this.appStyle.palette.brand)
           .fontColor(this.appStyle.palette.onBrand)
-          .enabled(!this.saving)
           .onClick((): void => { this.saveHosts(); })
       }
       .width('100%')
@@ -1177,6 +1180,11 @@ struct DnsOverridePickerRow {
   @Param busy: boolean = false;
   @Param interactive: boolean = true;
   @Event onPick: () => void = (): void => {};
+  private indicator: DelayedBusy = new DelayedBusy();
+
+  aboutToAppear(): void { this.indicator.sync(this.busy); }
+  aboutToDisappear(): void { this.indicator.reset(); }
+  @Monitor('busy') onBusyChange(): void { this.indicator.sync(this.busy); }
 
   build() {
     Row({ space: 12 }) {
@@ -1206,7 +1214,7 @@ struct DnsOverridePickerRow {
         .borderRadius(8)
         .backgroundColor(this.appStyle.palette.surfaceBlock)
 
-      if (this.busy) {
+      if (this.indicator.visible) {
         LoadingProgress().width(20).height(20).color(this.appStyle.palette.brand)
       } else if (this.field.kind === 'toggle') {
         Stack() {
