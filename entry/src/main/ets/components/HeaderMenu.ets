@@ -1,18 +1,16 @@
 import { accessibility } from '@kit.AccessibilityKit';
-import { curves, LengthMetrics, SymbolGlyphModifier } from '@kit.ArkUI';
+import { curves, LengthMetrics, SymbolGlyphModifier, uiMaterial } from '@kit.ArkUI';
 import { AppearanceState, appAppearance } from './AppearanceState';
 import { AppGlyph } from './AppGlyph';
 import { uiResourceText } from './ResourceText';
 import { SymbolIcon } from './SymbolIcon';
 import { HEADER_ACTION, HEADER_ICON_SIZE } from './Theme';
-import { windowInsets } from './WindowInsets';
 
 export const HEADER_MENU_WIDTH = 236;
 export const VALUE_MENU_WIDTH = 188;
 export const HEADER_SUB_MENU_WIDTH = HEADER_MENU_WIDTH + 20;
 export const HEADER_MENU_RADIUS = 20;
 export const HEADER_MENU_FONT: Font = { size: 15, weight: FontWeight.Normal };
-export const HEADER_MENU_SUB_MODE: SubMenuExpandingMode = SubMenuExpandingMode.STACK_EXPAND;
 
 const HEADER_MENU_TARGET_SPACE = 8;
 const VALUE_MENU_TARGET_SPACE = 6;
@@ -28,11 +26,18 @@ export interface MenuAnchorOptions {
   centerY?: string | number;
   onOpenChange?: (open: boolean) => void;
   onDisappear?: () => void;
+  // 内容自己画面板（TieredMenu）时为 true：系统背板透明、不模糊
+  bare?: boolean;
 }
 
-// 宽屏分栏（>= 600vp）下 STACK_EXPAND 子菜单会被系统误算到面板左侧，因此宽窗改用侧边展开以紧贴父菜单。
-export function headerMenuSubMode(): SubMenuExpandingMode {
-  return windowInsets().wide ? SubMenuExpandingMode.SIDE_EXPAND : HEADER_MENU_SUB_MODE;
+/** 由宿主按钮持有、菜单内容也能关掉的 bindMenu 开关（自定义内容里的点击不会自动关菜单）。 */
+@ObservedV2
+export class MenuSwitch {
+  @Trace shown: boolean = false;
+
+  close(): void {
+    this.shown = false;
+  }
 }
 
 function resolveMotion(motionEnabled?: boolean): boolean {
@@ -74,7 +79,7 @@ export function headerMenuOptions(motionEnabled?: boolean, options?: MenuAnchorO
   // 系统未回调菜单是否因空间不足自动翻转到上方，未指定时统一按顶边锚定。
   const centerY = options?.centerY ?? (placement === Placement.TopRight || placement === Placement.TopLeft ||
     placement === Placement.Top ? '100%' : '0%');
-  return {
+  const result: MenuOptions = {
     placement: placement,
     targetSpace: LengthMetrics.vp(space),
     transition: menuTransition(motion, centerX, centerY),
@@ -85,6 +90,13 @@ export function headerMenuOptions(motionEnabled?: boolean, options?: MenuAnchorO
       options?.onDisappear?.();
     }
   };
+  if (options?.bare === true) {
+    // API 26 菜单默认带系统沉浸材质，会在整块内容范围画白底和阴影，透明背板要连材质一起关掉。
+    result.backgroundColor = Color.Transparent;
+    result.backgroundBlurStyle = BlurStyle.NONE;
+    result.systemMaterial = uiMaterial.Material.empty;
+  }
+  return result;
 }
 
 /** 值下拉菜单参数：锚定胶囊下方 6vp、右缘对齐。 */
@@ -116,16 +128,19 @@ export function confirmDialogTransition(motionEnabled?: boolean): TransitionEffe
 /**
  * 长按跟随菜单共用参数：保留 IMAGE 预览缩放与触觉反馈。
  * 不设自定义 transition：它作用在「预览图 + 菜单」整个外层上，按外层顶边缩放会让卡片缩小后从上方飞下来；
- * 系统默认动效让菜单从抬起的卡片边上长出。
+ * 系统默认动效让菜单从抬起的卡片边上长出。`bare` 为 true 时背板透明，面板由 TieredMenu 画。
  */
 export function contextMenuOptions(motionEnabled?: boolean, extra?: ContextMenuOptions,
-  previewRadius?: Length): ContextMenuOptions {
+  previewRadius?: Length, bare: boolean = false): ContextMenuOptions {
   const motion = resolveMotion(motionEnabled);
   const merged: ContextMenuOptions = {
     preview: extra?.preview ?? MenuPreviewMode.IMAGE,
     previewBorderRadius: extra?.previewBorderRadius ?? previewRadius,
     previewAnimationOptions: extra?.previewAnimationOptions ?? (motion ? { scale: [0.965, 1.015] } : undefined),
     hapticFeedbackMode: extra?.hapticFeedbackMode ?? HapticFeedbackMode.ENABLED,
+    backgroundColor: bare ? Color.Transparent : extra?.backgroundColor,
+    backgroundBlurStyle: bare ? BlurStyle.NONE : extra?.backgroundBlurStyle,
+    systemMaterial: bare ? uiMaterial.Material.empty : extra?.systemMaterial,
     placement: extra?.placement,
     offset: extra?.offset,
     borderRadius: extra?.borderRadius,
@@ -165,6 +180,9 @@ export struct HeaderMoreButton {
   @Param motionEnabled: boolean | undefined = undefined;
   @Param inspectorId: string = '';
   @Event onMenuDisappear: () => void = (): void => {};
+  // 自定义菜单内容（TieredMenu）要自己关菜单时由页面传入同一个开关；不传则按钮自用。
+  @Param menuSwitch: MenuSwitch = new MenuSwitch();
+  @Param bareMenu: boolean = false;
   @Local private menuOpen: boolean = false;
   @Local private systemReduceMotion: boolean = false;
   private readonly reduceMotionChanged = (enabled: boolean): void => { this.systemReduceMotion = enabled; };
@@ -203,9 +221,14 @@ export struct HeaderMoreButton {
     .accessibilityText(uiResourceText(this.getUIContext(), this.label))
     .id(this.inspectorId)
     .enabled(this.available)
-    .bindMenu(this.menu, headerMenuOptions(this.effectiveMotion(), {
+    .onClick((): void => { this.menuSwitch.shown = true; })
+    .bindMenu(this.menuSwitch.shown, this.menu, headerMenuOptions(this.effectiveMotion(), {
+      bare: this.bareMenu,
       onOpenChange: (open: boolean): void => { this.menuOpen = open; },
-      onDisappear: (): void => { this.onMenuDisappear(); }
+      onDisappear: (): void => {
+        this.menuSwitch.shown = false;
+        this.onMenuDisappear();
+      }
     }))
   }
 }

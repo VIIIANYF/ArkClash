@@ -7,10 +7,8 @@ import { pasteboard } from '@kit.BasicServicesKit';
 import { connection, Connection } from '../../client/Connection';
 import { ObjectActionSheet, SheetActionItem, SheetObjectHeader } from '../../components/ActionSheet';
 import { DestinationTitle } from '../../components/DestinationTitle';
-import {
-  HEADER_MENU_FONT, HEADER_MENU_RADIUS, headerMenuSubMode, HEADER_MENU_WIDTH, HEADER_SUB_MENU_WIDTH,
-  confirmDialogTransition, HeaderMoreButton, headerMenuCheckMark
-} from '../../components/HeaderMenu';
+import { confirmDialogTransition, HeaderMoreButton, MenuSwitch } from '../../components/HeaderMenu';
+import { TieredMenu, TieredRow } from '../../components/TieredMenu';
 import { HeaderSearch } from '../../components/HeaderSearch';
 import { ScrollDestination } from '../../components/ScrollDestination';
 import { EmptyState } from '../../components/EmptyState';
@@ -25,7 +23,6 @@ import { recordErrorText } from './RecordLabels';
 import { ConnectionRecordList, RECORD_LIST_ANIMATION, recordListTransition } from './RecordList';
 import { connectionRecords, ConnectionRecordsStore } from './RecordStores';
 import { LatestPill } from './LatestPill';
-import { menuIcon } from '../../components/MenuIcon';
 
 @ComponentV2
 export struct ConnectionsPage {
@@ -54,6 +51,7 @@ export struct ConnectionsPage {
   private actionOpen: boolean = false;
   private confirmationOpen: boolean = false;
   private pendingConfirmKind: 'closeAll' | 'clearRecent' | undefined = undefined;
+  private moreMenu: MenuSwitch = new MenuSwitch();
   private runtimeBoot: string = '';
   private runtimeRevision: number = 0;
   private runtimeReady: boolean = false;
@@ -367,107 +365,78 @@ export struct ConnectionsPage {
     DestinationTitle({ titleText: this.pageTitle() })
   }
 
-  @Builder
-  SortSubmenu() {
-    Menu() {
-      MenuItem({
-        content: $r('app.string.records_sort_speed'),
-        symbolEndIcon: headerMenuCheckMark(this.store.sort.column === '' || this.store.sort.column === 'downloadSpeed',
-          this.appStyle.palette.brand)
-      })
-        .accessibilitySelected(this.store.sort.column === '' || this.store.sort.column === 'downloadSpeed')
-        .onClick((): void => { this.store.setSort({ column: '', direction: '' }); })
-      MenuItem({
-        content: $r('app.string.records_sort_start_time'),
-        symbolEndIcon: headerMenuCheckMark(this.store.sort.column === 'time', this.appStyle.palette.brand)
-      })
-        .accessibilitySelected(this.store.sort.column === 'time')
-        .onClick((): void => { this.store.setSort({ column: 'time', direction: 'desc' }); })
-    }
-    .font(HEADER_MENU_FONT)
-    .width(HEADER_SUB_MENU_WIDTH)
-    .radius(HEADER_MENU_RADIUS)
-  }
-
-  @Builder
-  RouteFilterSubmenu() {
-    Menu() {
-      MenuItem({
-        content: $r('app.string.records_only_all'),
-        symbolEndIcon: headerMenuCheckMark(this.activeRouteFilter() === '', this.appStyle.palette.brand)
-      })
-        .accessibilitySelected(this.activeRouteFilter() === '')
-        .onClick((): void => { this.store.setFacetSingle('route', ''); })
-      MenuItem({
-        content: $r('app.string.records_only_proxy'),
-        symbolEndIcon: headerMenuCheckMark(this.activeRouteFilter() === 'proxy', this.appStyle.palette.brand)
-      })
-        .accessibilitySelected(this.activeRouteFilter() === 'proxy')
-        .onClick((): void => { this.store.setFacetSingle('route', 'proxy'); })
-      MenuItem({
-        content: $r('app.string.records_only_direct'),
-        symbolEndIcon: headerMenuCheckMark(this.activeRouteFilter() === 'direct', this.appStyle.palette.brand)
-      })
-        .accessibilitySelected(this.activeRouteFilter() === 'direct')
-        .onClick((): void => { this.store.setFacetSingle('route', 'direct'); })
-    }
-    .font(HEADER_MENU_FONT)
-    .width(HEADER_SUB_MENU_WIDTH)
-    .radius(HEADER_MENU_RADIUS)
+  private sortKey(): string {
+    return this.store.sort.column === 'time' ? 'time' : (this.store.sort.column === 'traffic' ? 'traffic' : 'speed');
   }
 
   // 菜单内容按设计稿：连接是 排序 / 只看 / 关闭全部连接，请求是 只看失败 / 清空记录。
+  private moreRows(): TieredRow[] {
+    const rows: TieredRow[] = [];
+    if (this.isLive()) {
+      rows.push({
+        key: 'sort', label: $r('app.string.records_menu_sort'), icon: $r('sys.symbol.sort'),
+        value: this.sortLabel(), selected: this.sortKey(),
+        options: [
+          { key: 'speed', label: $r('app.string.records_sort_speed') },
+          { key: 'time', label: $r('app.string.records_sort_start_time') }
+        ]
+      });
+      rows.push({
+        key: 'route', label: $r('app.string.records_filter_only'), icon: $r('sys.symbol.slider_horizontal_2'),
+        value: this.routeFilterLabel(), selected: this.activeRouteFilter(),
+        options: [
+          { key: '', label: $r('app.string.records_only_all') },
+          { key: 'proxy', label: $r('app.string.records_only_proxy') },
+          { key: 'direct', label: $r('app.string.records_only_direct') }
+        ]
+      });
+      rows.push({
+        key: 'closeAll', label: $r('app.string.diagnostics_close_all'), icon: $r('sys.symbol.xmark'),
+        danger: true, divider: true, disabled: !this.store.canAct
+      });
+    } else {
+      rows.push({
+        key: 'failed', label: $r('app.string.records_only_failed'), icon: $r('sys.symbol.exclamationmark_circle'),
+        checked: this.isOnlyFailed()
+      });
+      rows.push({
+        key: 'clearRecent', label: $r('app.string.records_clear_requests'), icon: $r('sys.symbol.trash'),
+        danger: true, divider: true, disabled: !this.store.canClearRecent
+      });
+    }
+    return rows;
+  }
+
+  private onMoreRow(key: string): void {
+    if (key === 'failed') {
+      this.store.setFacetSingle('status', this.isOnlyFailed() ? '' : 'failed');
+    } else if (key === 'closeAll' || key === 'clearRecent') {
+      // 危险动作：等菜单完全消失（onMenuDisappear）后再弹确认框。
+      this.pendingConfirmKind = key === 'closeAll' ? 'closeAll' : 'clearRecent';
+    }
+  }
+
+  private onMoreOption(row: string, option: string): void {
+    if (row === 'sort') {
+      if (option === 'time') {
+        this.store.setSort({ column: 'time', direction: 'desc' });
+      } else {
+        this.store.setSort({ column: '', direction: '' });
+      }
+    } else if (row === 'route') {
+      this.store.setFacetSingle('route', option);
+    }
+  }
+
   @Builder
   MoreMenu() {
-    Menu() {
-      if (this.isLive()) {
-        MenuItem({
-          content: $r('app.string.records_menu_sort'),
-          labelInfo: this.sortLabel(),
-          startIcon: menuIcon($r('sys.symbol.sort')),
-          builder: this.SortSubmenu
-        })
-        MenuItem({
-          content: $r('app.string.records_filter_only'),
-          labelInfo: this.routeFilterLabel(),
-          startIcon: menuIcon($r('sys.symbol.slider_horizontal_2')),
-          builder: this.RouteFilterSubmenu
-        })
-      } else {
-        MenuItem({
-          content: $r('app.string.records_only_failed'),
-          startIcon: menuIcon($r('sys.symbol.exclamationmark_circle')),
-          symbolEndIcon: headerMenuCheckMark(this.isOnlyFailed(), this.appStyle.palette.brand)
-        })
-          .accessibilitySelected(this.isOnlyFailed())
-          .onClick((): void => {
-            this.store.setFacetSingle('status', this.isOnlyFailed() ? '' : 'failed');
-          })
-      }
-      MenuItemGroup() {
-        if (this.isLive()) {
-          MenuItem({
-            content: $r('app.string.diagnostics_close_all'),
-            startIcon: menuIcon($r('sys.symbol.xmark'), true)
-          })
-            .contentFontColor($r('app.color.status_error'))
-            .enabled(this.store.canAct)
-            .onClick((): void => { this.pendingConfirmKind = 'closeAll'; })
-        } else {
-          MenuItem({
-            content: $r('app.string.records_clear_requests'),
-            startIcon: menuIcon($r('sys.symbol.trash'), true)
-          })
-            .contentFontColor($r('app.color.status_error'))
-            .enabled(this.store.canClearRecent)
-            .onClick((): void => { this.pendingConfirmKind = 'clearRecent'; })
-        }
-      }
-    }
-    .font(HEADER_MENU_FONT)
-    .width(HEADER_MENU_WIDTH)
-    .radius(HEADER_MENU_RADIUS)
-    .subMenuExpandingMode(headerMenuSubMode())
+    TieredMenu({
+      rows: this.moreRows(),
+      motionEnabled: !this.reduceMotion,
+      onRow: (key: string): void => this.onMoreRow(key),
+      onOption: (row: string, option: string): void => this.onMoreOption(row, option),
+      onClose: (): void => this.moreMenu.close()
+    })
   }
 
   @Builder
@@ -498,6 +467,8 @@ export struct ConnectionsPage {
         label: $r('app.string.diagnostics_more'),
         busy: this.store.actionPending,
         motionEnabled: !this.reduceMotion,
+        menuSwitch: this.moreMenu,
+        bareMenu: true,
         onMenuDisappear: (): void => {
           const kind = this.pendingConfirmKind;
           this.pendingConfirmKind = undefined;

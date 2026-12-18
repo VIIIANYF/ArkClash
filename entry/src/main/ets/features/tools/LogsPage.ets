@@ -14,10 +14,8 @@ import {
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
 import { CapsuleSeg, CapsuleSegOption } from '../../components/CapsuleSeg';
 import { DestinationTitle } from '../../components/DestinationTitle';
-import {
-  HEADER_MENU_FONT, HEADER_MENU_RADIUS, headerMenuSubMode, HEADER_MENU_WIDTH, HEADER_SUB_MENU_WIDTH,
-  HeaderMoreButton, headerMenuCheckMark
-} from '../../components/HeaderMenu';
+import { HeaderMoreButton, MenuSwitch } from '../../components/HeaderMenu';
+import { TieredMenu, TieredOption, TieredRow } from '../../components/TieredMenu';
 import { HeaderSearch } from '../../components/HeaderSearch';
 import { EmptyState } from '../../components/EmptyState';
 import { KeyedListSource } from '../../components/KeyedListSource';
@@ -37,7 +35,6 @@ import { logCopyText, logLevelLabel, logSummaryLabel } from './LogLabels';
 import { logLevelLetter, LogRecordDetails, LogRecordItem } from './LogRecordView';
 import { RecordActionMenu, RecordMenuOption, RecordMenuState } from './RecordFilters';
 import { RECORD_LIST_ANIMATION, recordListTransition, RecordListViewport } from './RecordList';
-import { menuIcon } from '../../components/MenuIcon';
 
 const LOG_SEGMENT_LEVELS: string[] = ['', 'error', 'warning', 'info'];
 const LOG_GAP_TOAST_COOLDOWN_MS = 15000;
@@ -111,6 +108,7 @@ export struct LogsPage {
   private exportOpen: boolean = false;
   private pendingExportRedact: boolean | undefined = undefined;
   private pendingMenuAction: 'export' | 'clear' | undefined = undefined;
+  private moreMenu: MenuSwitch = new MenuSwitch();
   private followingBeforeDetail: boolean = false;
   private readonly rows: KeyedListSource<LogListRow> = new KeyedListSource<LogListRow>();
 
@@ -783,80 +781,67 @@ export struct LogsPage {
     return true;
   }
 
-  @Builder
-  LevelSubmenu() {
-    Menu() {
-      ForEach(GENERAL_LEVELS, (level: string) => {
-        MenuItem({
-          content: logLevelLabel(level),
-          symbolEndIcon: headerMenuCheckMark(this.settings.saved.logLevel === level, this.appStyle.palette.brand)
-        })
-          .accessibilitySelected(this.settings.saved.logLevel === level)
-          .enabled(!this.isUpdatingSettings)
-          .onClick((): void => {
-            if (this.settings.saved.logLevel !== level) {
-              this.updateLogSettings(this.settings.saved.captureLogs, level);
-            }
-          })
-      }, (level: string): string => level)
+  private moreRows(): TieredRow[] {
+    const saved = this.settings.saved;
+    return [
+      {
+        key: 'pause', label: this.paused ? $r('app.string.records_log_resume') : $r('app.string.records_log_pause'),
+        icon: this.paused ? $r('sys.symbol.play') : $r('sys.symbol.pause')
+      },
+      {
+        key: 'level', label: $r('app.string.logs_level_menu'), icon: $r('sys.symbol.slider_horizontal_2'),
+        value: logLevelLabel(saved.logLevel), selected: saved.logLevel, disabled: this.isUpdatingSettings,
+        options: GENERAL_LEVELS.map((level: string): TieredOption => ({ key: level, label: logLevelLabel(level) }))
+      },
+      {
+        key: 'capture', label: $r('app.string.general_capture_logs'), icon: $r('sys.symbol.waveform_path_ecg_square'),
+        checked: saved.captureLogs, disabled: this.isUpdatingSettings
+      },
+      {
+        key: 'redact', label: $r('app.string.logs_redact'), icon: $r('sys.symbol.eye_slash'),
+        checked: saved.redactLogs === true, disabled: this.isUpdatingSettings
+      },
+      {
+        key: 'export', label: $r('app.string.logs_export_diagnostics'), icon: $r('sys.symbol.arrow_down_to_line'),
+        disabled: this.isExporting
+      },
+      {
+        key: 'clear', label: $r('app.string.logs_clear'), icon: $r('sys.symbol.trash'),
+        danger: true, divider: true, disabled: !this.canClear
+      }
+    ];
+  }
+
+  private onMoreRow(key: string): void {
+    const saved = this.settings.saved;
+    if (key === 'pause') {
+      this.setPaused(!this.paused);
+    } else if (key === 'capture') {
+      this.updateLogSettings(!saved.captureLogs);
+    } else if (key === 'redact') {
+      this.updateLogSettings(saved.captureLogs, undefined, saved.redactLogs !== true);
+    } else if (key === 'export') {
+      this.pendingMenuAction = 'export';
+    } else if (key === 'clear') {
+      this.pendingMenuAction = 'clear';
     }
-    .font(HEADER_MENU_FONT)
-    .width(HEADER_SUB_MENU_WIDTH)
-    .radius(HEADER_MENU_RADIUS)
+  }
+
+  private onMoreOption(row: string, option: string): void {
+    if (row === 'level' && this.settings.saved.logLevel !== option) {
+      this.updateLogSettings(this.settings.saved.captureLogs, option);
+    }
   }
 
   @Builder
   MoreMenu() {
-    Menu() {
-      MenuItem({
-        content: this.paused ? $r('app.string.records_log_resume') : $r('app.string.records_log_pause'),
-        startIcon: menuIcon(this.paused ? $r('sys.symbol.play') : $r('sys.symbol.pause'))
-      })
-        .onClick((): void => { this.setPaused(!this.paused); })
-      MenuItem({
-        content: $r('app.string.logs_level_menu'),
-        labelInfo: logLevelLabel(this.settings.saved.logLevel),
-        startIcon: menuIcon($r('sys.symbol.slider_horizontal_2')),
-        builder: this.LevelSubmenu
-      })
-      MenuItem({
-        content: $r('app.string.general_capture_logs'),
-        startIcon: menuIcon($r('sys.symbol.waveform_path_ecg_square')),
-        symbolEndIcon: headerMenuCheckMark(this.settings.saved.captureLogs, this.appStyle.palette.brand)
-      })
-        .accessibilitySelected(this.settings.saved.captureLogs)
-        .enabled(!this.isUpdatingSettings)
-        .onClick((): void => { this.updateLogSettings(!this.settings.saved.captureLogs); })
-      MenuItem({
-        content: $r('app.string.logs_redact'),
-        startIcon: menuIcon($r('sys.symbol.eye_slash')),
-        symbolEndIcon: headerMenuCheckMark(this.settings.saved.redactLogs === true, this.appStyle.palette.brand)
-      })
-        .accessibilitySelected(this.settings.saved.redactLogs === true)
-        .enabled(!this.isUpdatingSettings)
-        .onClick((): void => {
-          this.updateLogSettings(this.settings.saved.captureLogs, undefined, this.settings.saved.redactLogs !== true);
-        })
-      MenuItem({
-        content: $r('app.string.logs_export_diagnostics'),
-        startIcon: menuIcon($r('sys.symbol.arrow_down_to_line'))
-      })
-        .enabled(!this.isExporting)
-        .onClick((): void => { this.pendingMenuAction = 'export'; })
-      MenuItemGroup() {
-        MenuItem({
-          content: $r('app.string.logs_clear'),
-          startIcon: menuIcon($r('sys.symbol.trash'), true)
-        })
-          .contentFontColor($r('app.color.status_error'))
-          .enabled(this.canClear)
-          .onClick((): void => { this.pendingMenuAction = 'clear'; })
-      }
-    }
-    .font(HEADER_MENU_FONT)
-    .width(HEADER_MENU_WIDTH)
-    .radius(HEADER_MENU_RADIUS)
-    .subMenuExpandingMode(headerMenuSubMode())
+    TieredMenu({
+      rows: this.moreRows(),
+      motionEnabled: !this.reduceMotion,
+      onRow: (key: string): void => this.onMoreRow(key),
+      onOption: (row: string, option: string): void => this.onMoreOption(row, option),
+      onClose: (): void => this.moreMenu.close()
+    })
   }
 
   @Builder
@@ -867,6 +852,8 @@ export struct LogsPage {
         label: $r('app.string.diagnostics_more'),
         inspectorId: 'logs-more',
         motionEnabled: !this.reduceMotion,
+        menuSwitch: this.moreMenu,
+        bareMenu: true,
         onMenuDisappear: (): void => {
           const action = this.pendingMenuAction;
           this.pendingMenuAction = undefined;

@@ -1,8 +1,6 @@
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
-import {
-  contextMenuOptions, HEADER_MENU_FONT, HEADER_MENU_RADIUS, headerMenuSubMode, HEADER_MENU_WIDTH, HEADER_SUB_MENU_WIDTH
-} from '../../components/HeaderMenu';
-import { menuIcon } from '../../components/MenuIcon';
+import { contextMenuOptions } from '../../components/HeaderMenu';
+import { TieredMenu, TieredOption, TieredRow } from '../../components/TieredMenu';
 import { formatBytes, formatDate } from '../../components/Format';
 import { hostOf } from '../../shared/profiles/Download';
 import { describeError } from './ProfileErrors';
@@ -87,49 +85,69 @@ export struct ProfileCard {
     return $r('app.string.profile_updated_now');
   }
 
-  @Builder
-  DetailsMenu() {
-    Menu() {
-      if (this.extensionAvailable) {
-        MenuItem({ content: $r('app.string.profile_extension') }).onClick((): void => this.onExtension())
-      }
-      MenuItem({ content: $r('app.string.profile_runtime_preview') }).onClick((): void => this.onRuntimePreview())
-      MenuItem({ content: $r('app.string.profile_details_title') }).onClick((): void => this.onDetails())
-      if (this.item.isSubscription) {
-        MenuItem({ content: $r('app.string.action_copy_link') }).onClick((): void => this.onCopy())
-        MenuItem({ content: $r('app.string.profile_qr_share') }).onClick((): void => this.onShare())
-      }
-      MenuItem({ content: $r('app.string.profile_export') }).onClick((): void => this.onExport())
+  private detailOptions(): TieredOption[] {
+    const options: TieredOption[] = [];
+    if (this.extensionAvailable) {
+      options.push({ key: 'extension', label: $r('app.string.profile_extension') });
     }
-    .font(HEADER_MENU_FONT)
-    .width(HEADER_SUB_MENU_WIDTH)
-    .radius(HEADER_MENU_RADIUS)
+    options.push({ key: 'runtime', label: $r('app.string.profile_runtime_preview') });
+    options.push({ key: 'details', label: $r('app.string.profile_details_title') });
+    if (this.item.isSubscription) {
+      options.push({ key: 'copy', label: $r('app.string.action_copy_link') });
+      options.push({ key: 'share', label: $r('app.string.profile_qr_share') });
+    }
+    options.push({ key: 'export', label: $r('app.string.profile_export') });
+    return options;
+  }
+
+  private moreRows(): TieredRow[] {
+    const busy = this.item.updating;
+    const rows: TieredRow[] = [
+      { key: 'edit', label: $r('app.string.action_edit'), icon: $r('sys.symbol.pencil_line'), disabled: busy }
+    ];
+    if (this.item.isSubscription) {
+      rows.push({ key: 'update', label: $r('app.string.action_update'), icon: $r('sys.symbol.arrow_clockwise'),
+        disabled: busy });
+    }
+    rows.push({ key: 'more', label: $r('app.string.action_more'), icon: $r('sys.symbol.ellipsis_circle'),
+      disabled: busy, options: this.detailOptions() });
+    rows.push({ key: 'delete', label: $r('app.string.action_delete'), icon: $r('sys.symbol.trash'), danger: true,
+      divider: true, disabled: busy || !this.removable });
+    return rows;
+  }
+
+  private onMoreRow(key: string): void {
+    if (key === 'edit') {
+      this.onEdit();
+    } else if (key === 'update') {
+      this.onUpdate();
+    } else if (key === 'delete') {
+      // 危险动作：等菜单完全消失后再执行（onDisappear）。
+      this.pendingRemove = true;
+    }
+  }
+
+  private onDetailOption(option: string): void {
+    switch (option) {
+      case 'extension': this.onExtension(); break;
+      case 'runtime': this.onRuntimePreview(); break;
+      case 'details': this.onDetails(); break;
+      case 'copy': this.onCopy(); break;
+      case 'share': this.onShare(); break;
+      case 'export': this.onExport(); break;
+      default: break;
+    }
   }
 
   @Builder
   MoreMenu() {
-    Menu() {
-      MenuItem({ content: $r('app.string.action_edit'), startIcon: menuIcon($r('sys.symbol.pencil_line')) })
-        .enabled(!this.item.updating)
-        .onClick((): void => this.onEdit())
-      if (this.item.isSubscription) {
-        MenuItem({ content: $r('app.string.action_update'), startIcon: menuIcon($r('sys.symbol.arrow_clockwise')) })
-          .enabled(!this.item.updating)
-          .onClick((): void => this.onUpdate())
-      }
-      MenuItem({ content: $r('app.string.action_more'), startIcon: menuIcon($r('sys.symbol.ellipsis_circle')), builder: this.DetailsMenu })
-      MenuItemGroup() {
-        MenuItem({ content: $r('app.string.action_delete'), startIcon: menuIcon($r('sys.symbol.trash'), true) })
-          .contentFontColor($r('app.color.status_error'))
-          .enabled(this.removable && !this.item.updating)
-          .onClick((): void => { this.pendingRemove = true; })
-      }
-    }
-    .font(HEADER_MENU_FONT)
-    .width(HEADER_MENU_WIDTH)
-    .radius(HEADER_MENU_RADIUS)
-    .subMenuExpandingMode(headerMenuSubMode())
-    .enabled(!this.item.updating)
+    TieredMenu({
+      rows: this.moreRows(),
+      anchorEnd: false,
+      onRow: (key: string): void => this.onMoreRow(key),
+      onOption: (_row: string, option: string): void => this.onDetailOption(option),
+      onClose: (): void => { this.getUIContext().getContextMenuController().close(); }
+    })
   }
 
   @Builder
@@ -218,6 +236,6 @@ export struct ProfileCard {
         }
       },
       onDidDisappear: (): void => { this.contextMenuOpen = false; }
-    }, 24))
+    }, 24, true))
   }
 }
