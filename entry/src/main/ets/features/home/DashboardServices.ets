@@ -5,6 +5,7 @@ import { common } from '@kit.AbilityKit';
 import { connection, Connection } from '../../client/Connection';
 import { AppGlyph } from '../../components/AppGlyph';
 import { KeyedListSource } from '../../components/KeyedListSource';
+import { ScrollSheet } from '../../components/ScrollSheet';
 import { SHEET_CARD_RADIUS } from '../../components/SheetParts';
 import { DASHBOARD_CARD, HEADER_ACTION, HEADER_GAP,
   HEADER_ICON_SIZE, PAGE_GUTTER } from '../../components/Theme';
@@ -128,27 +129,8 @@ export struct DashboardServices {
 
 
   @Builder
-  SheetHeader() {
+  HeaderActions() {
     Row({ space: HEADER_GAP }) {
-      Column({ space: 1 }) {
-        Text($r('app.string.card_services'))
-          .fontFamily(this.appStyle.fontFamily)
-          .fontSize(20)
-          .lineHeight(26)
-          .fontWeight(600)
-          .fontColor($r('sys.color.font_primary'))
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-        Text(this.managing ? $r('app.string.dash_service_manage_hint') :
-          $r('app.string.dash_service_count', this.enabledSlots().length))
-          .fontFamily(this.appStyle.fontFamily)
-          .fontSize(12.5)
-          .lineHeight(17)
-          .fontColor($r('sys.color.font_secondary'))
-          .maxLines(1)
-      }
-      .alignItems(HorizontalAlign.Start)
-      .layoutWeight(1)
       Button({ type: ButtonType.Circle, stateEffect: true }) {
         Stack() {
           if (this.state.busy) {
@@ -202,14 +184,16 @@ export struct DashboardServices {
         this.managing = next;
       })
     }
-    .width('100%')
-    .padding({ left: PAGE_GUTTER, right: PAGE_GUTTER, top: 20, bottom: 8 })
   }
 
   @Builder
   Details() {
-    Column({ space: 8 }) {
-      this.SheetHeader()
+    ScrollSheet({
+      heading: $r('app.string.card_services'),
+      subheading: this.managing ? $r('app.string.dash_service_manage_hint') :
+        $r('app.string.dash_service_count', this.enabledSlots().length),
+      actions: (): void => { this.HeaderActions(); }
+    }) {
       if (this.managing) {
         List({ space: 8 }) {
           LazyForEach(this.manageRows, (row: ServiceManageRowItem): void => {
@@ -229,18 +213,14 @@ export struct DashboardServices {
             .onMove((from: number, to: number): void => { this.move(from, to); })
         }
         .width('100%')
-        .layoutWeight(1)
-        // ListItem 保持卡片自身宽，避免系统拖拽高亮溢出到左右留白；用 BOUNDARY 裁剪边界防止放大被 padding 裁切。
+        .height('100%')
         .padding({ left: PAGE_GUTTER, right: PAGE_GUTTER })
-        .clipContent(ContentClipMode.BOUNDARY)
-        .clip(false)
+        .clipContent(ContentClipMode.SAFE_AREA)
         .scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring)
         .cachedCount(2, true)
         .fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(16) })
-        // 上下预留 16vp 缓冲，防止首尾项长按放大与投影在列表边界被硬切。
-        .contentStartOffset(16)
-        .contentEndOffset(20)
+        .contentEndOffset(24)
       } else {
         List({ space: 8 }) {
           ForEach(this.enabledSlots(), (slot: ServiceSlot): void => {
@@ -258,19 +238,15 @@ export struct DashboardServices {
           }, (slot: ServiceSlot): string => slot.id)
         }
         .width('100%')
+        .height('100%')
         .padding({ left: PAGE_GUTTER, right: PAGE_GUTTER })
-        .layoutWeight(1)
+        .clipContent(ContentClipMode.SAFE_AREA)
         .scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring)
         .fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(16) })
-        .contentStartOffset(16)
-        .contentEndOffset(20)
+        .contentEndOffset(24)
       }
     }
-    .width('100%')
-    .alignItems(HorizontalAlign.Start)
-    .height('100%')
-    .padding({ bottom: 24 })
   }
 
   // 仅首次尚无结果时显示转圈；已有结果后再次刷新保留旧读数，新结果到位原地替换。

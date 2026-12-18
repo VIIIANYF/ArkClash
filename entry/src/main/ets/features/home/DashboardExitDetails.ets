@@ -219,6 +219,7 @@ export struct DashboardExitDetails {
       .width('100%')
       .layoutWeight(1)
       .align(Alignment.TopStart)
+      .clipContent(ContentClipMode.SAFE_AREA)
       .scrollBar(BarState.Off)
       Button($r('app.string.dash_copy_ip'))
         .fontFamily(this.appStyle.fontFamily)

@@ -3,6 +3,7 @@ import { AppearanceState, appAppearance } from '../../components/AppearanceState
 import { connection, Connection } from '../../client/Connection';
 import { exitIpProbe, ExitIpProbe } from '../../client/ExitIp';
 import { DASHBOARD_CARD } from '../../components/Theme';
+import { ScrollSheet } from '../../components/ScrollSheet';
 import { DashboardCardHeader } from './DashboardCardHeader';
 import { dashboardSettings, DashboardSettings } from './DashboardSettings';
 import { DashboardExitDetails } from './DashboardExitDetails';
@@ -91,7 +92,13 @@ export struct DashboardExit {
 
   @Builder
   Details() {
-    DashboardExitDetails({ visible: this.visible && this.details, onRefresh: (): void => { this.refresh(); } })
+    ScrollSheet({
+      heading: $r('app.string.dash_exit_details'),
+      showClose: true,
+      onClose: (): void => { this.details = false; }
+    }) {
+      DashboardExitDetails({ visible: this.visible && this.details, onRefresh: (): void => { this.refresh(); } })
+    }
   }
 
   private loadingExit(): boolean {
@@ -196,9 +203,8 @@ export struct DashboardExit {
     .onClick((): void => { if (this.interactive) { this.details = true; } })
     .accessibilityDescription($r('app.string.dash_exit_hint'))
     .bindSheet($$this.details, this.Details, adaptiveSheet({
-      title: { title: $r('app.string.dash_exit_details') },
       detents: [SheetSize.MEDIUM, SheetSize.LARGE], scrollSizeMode: ScrollSizeMode.CONTINUOUS,
-      systemMaterial: this.appStyle.sheetMaterial(), showClose: true
+      systemMaterial: this.appStyle.sheetMaterial(), showClose: false
     }))
   }
 }

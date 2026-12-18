@@ -9,6 +9,7 @@ import { parseGeoEvent } from '../../client/GeoResources';
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
 import { formatBytes } from '../../components/Format';
 import { ListRow } from '../../components/ListRow';
+import { ScrollSheet } from '../../components/ScrollSheet';
 import { CARD_RADIUS, HEADER_ACTION, HEADER_ICON_SIZE, PAGE_GUTTER } from '../../components/Theme';
 import { GeoResourceStatus } from '../../shared/GeoResources';
 import { SymbolIcon } from '../../components/SymbolIcon';
@@ -234,7 +235,13 @@ export struct DashboardLiveStatus {
 
   @Builder
   StatusSheet() {
-    Scroll() {
+    ScrollSheet({
+      heading: $r('app.string.live_status_title'),
+      dragBar: false,
+      showClose: true,
+      onClose: (): void => { this.expanded = false; }
+    }) {
+      Scroll() {
       Column({ space: 12 }) {
         Column() {
           ListRow({ title: $r('app.string.about_core'), value: this.coreLabel(), chevron: false })
@@ -258,8 +265,9 @@ export struct DashboardLiveStatus {
               chevron: false })
           }, (item: GeoResourceStatus): string => item.operationId)
         }.width('100%').borderRadius(CARD_RADIUS).backgroundColor(this.appStyle.palette.cardBackground)
-      }.width('100%').padding({ left: PAGE_GUTTER, right: PAGE_GUTTER, top: 12, bottom: 24 })
-    }.width('100%').align(Alignment.Top).scrollBar(BarState.Off)
+      }.width('100%').padding({ left: PAGE_GUTTER, right: PAGE_GUTTER, bottom: 24 })
+    }.width('100%').height('100%').align(Alignment.Top).clipContent(ContentClipMode.SAFE_AREA).scrollBar(BarState.Off)
+    }
   }
 
   build() {
@@ -291,7 +299,7 @@ export struct DashboardLiveStatus {
     .onClick((): void => { this.expanded = true; })
     .bindSheet($$this.expanded, this.StatusSheet, adaptiveSheet({
       scrollSizeMode: ScrollSizeMode.CONTINUOUS,
-      title: { title: $r('app.string.live_status_title') }, height: SheetSize.LARGE, showClose: true,
+      height: SheetSize.LARGE, showClose: false,
       systemMaterial: this.appStyle.sheetMaterial(),
       onDisappear: (): void => {
         if (this.openResources) { this.openResources = false; this.onOpenResources(); }

@@ -6,6 +6,7 @@ import { memoryStats, MemoryStats, uiMemoryStats, UiMemoryStats } from '../../cl
 import { dashboardTraffic } from './DashboardFormat';
 import { AppGlyph } from '../../components/AppGlyph';
 import { LabeledValue } from '../../components/Labels';
+import { ScrollSheet } from '../../components/ScrollSheet';
 import { DASHBOARD_CARD, PAGE_GUTTER } from '../../components/Theme';
 import { DashboardCardHeader } from './DashboardCardHeader';
 
@@ -125,7 +126,13 @@ export struct DashboardMemory {
 
   @Builder
   Details() {
-    DashboardMemoryDetails({ conn: this.conn, core: this.core, ui: this.ui, stale: this.staleState })
+    ScrollSheet({
+      heading: $r('app.string.card_memory'),
+      showClose: true,
+      onClose: (): void => { this.details = false; }
+    }) {
+      DashboardMemoryDetails({ conn: this.conn, core: this.core, ui: this.ui, stale: this.staleState })
+    }
   }
 
   build() {
@@ -165,9 +172,8 @@ export struct DashboardMemory {
     .backgroundColor(this.appStyle.palette.cardBackground)
     .onClick((): void => { if (this.interactive) { this.details = true; } })
     .bindSheet($$this.details, this.Details, adaptiveSheet({
-      title: { title: $r('app.string.card_memory') },
       detents: [SheetSize.MEDIUM, SheetSize.LARGE], scrollSizeMode: ScrollSizeMode.CONTINUOUS,
-      systemMaterial: this.appStyle.sheetMaterial(), showClose: true
+      systemMaterial: this.appStyle.sheetMaterial(), showClose: false
     }))
   }
 }
@@ -212,7 +218,7 @@ struct DashboardMemoryDetails {
             .width('100%')
         }
         .width('100%')
-        .padding({ left: 5, right: 5, top: 8 })
+        .padding({ left: 5, right: 5 })
         Column({ space: 12 }) {
           Text($r('app.string.dash_memory_app'))
             .fontFamily(this.appStyle.fontFamily)
@@ -281,6 +287,7 @@ struct DashboardMemoryDetails {
     .width('100%')
     .height('100%')
     .align(Alignment.TopStart)
+    .clipContent(ContentClipMode.SAFE_AREA)
     .scrollBar(BarState.Off)
   }
 }
