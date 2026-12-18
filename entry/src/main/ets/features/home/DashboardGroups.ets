@@ -185,7 +185,12 @@ export struct DashboardGroups {
 
   build() {
     Column({ space: 8 }) {
-      DashboardCardHeader({ title: $r('app.string.card_group'), glyph: 'layers' })
+      DashboardCardHeader({
+        title: $r('app.string.card_group'),
+        glyph: 'layers',
+        chevron: true,
+        chevronVisible: this.interactive
+      })
       if (this.visibleItems.length > 0) {
         Column() {
           ForEach(this.visibleItems, (item: DashboardGroupItem): void => {
@@ -276,10 +281,10 @@ export struct DashboardGroups {
     .backgroundColor(this.appStyle.palette.cardBackground)
     .onClick((): void => {
       if (!this.interactive) { return; }
-      if (this.visibleItems.length > 0 && !this.isDirect()) {
-        this.onOpenGroup('');
-      } else if (this.failed && !this.loading) {
+      if (this.failed && !this.loading) {
         this.refresh();
+      } else {
+        this.onOpenGroup('');
       }
     })
   }
