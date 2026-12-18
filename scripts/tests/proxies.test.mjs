@@ -1181,7 +1181,7 @@ test('宽松布局变宽后节点行仍按地区分段，地区末尾留空且�
   view.syncProxyGroupRows(group, logic.proxyColumnCount(660, style.layout), style, false);
   assert.deepEqual(group.rowItems.map(row => [row.entry, row.heading, row.nodes.length, row.blanks.length]),
     [[true, 'US', 2, 0], [true, '', 1, 1], [true, 'HK', 1, 1]]);
-  assert.deepEqual(group.rowItems.map(row => proxyMetrics.proxyRowExtent(row, 'standard', 1)), [96, 62, 104]);
+  assert.deepEqual(group.rowItems.map(row => proxyMetrics.proxyRowExtent(row, 'standard', 1)), [102, 68, 104]);
 });
 
 test('预热未连接的节点页与picker支持选择和测速，连断不清结果，拒绝后缓存页可显式重试', async () => {

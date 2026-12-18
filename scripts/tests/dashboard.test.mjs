@@ -852,9 +852,12 @@ try {
   const newRun = state.run(['google']); await flush(); const newRequest = requests.at(-1);
   respondProbe(oldRequest); respondProbe(newRequest); await Promise.all([oldRun, newRun]);
   assert.equal(state.results.google.route, 'route-b');
-  const cancelledRun = state.run(['google']); await flush(); const cancelledRequest = requests.at(-1);
-  state.observe('/unused', 'route-b', true, false, []); respondProbe(cancelledRequest, {}, 500); await cancelledRun;
-  assert.equal(cancelledRequest.destroyed, true); assert.equal(state.results.google.httpCode, 200);
+  // 离页不中断已有的一次性检测，切页期间返回的响应正常落盘；仅在路由变更或断开时中止。
+  const backgroundRun = state.run(['google']); await flush(); const backgroundRequest = requests.at(-1);
+  state.observe('/unused', 'route-b', true, false, []);
+  assert.equal(backgroundRequest.destroyed, false);
+  respondProbe(backgroundRequest, {}, 500); await backgroundRun;
+  assert.equal(state.results.google.httpCode, 500);
   state.observe('/unused', 'route-b', true, true, []);
   const obsoleteRun = state.run(['google']); await flush(); respond(requests.at(-1), { message: 'route changed' }, 409);
   await obsoleteRun; assert.equal(state.failed, true); assert.equal(Object.keys(state.results).length, 0);
