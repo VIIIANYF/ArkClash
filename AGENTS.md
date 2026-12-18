@@ -20,7 +20,7 @@ UI 进程只做界面，内核和 TUN 在 VPN 进程里，两者只通过 mihomo
 
 ## 提交
 
-每完成一个功能点，单独创建一次 Git 提交。
+每完成一个功能点，单独创建一次 Git 提交。提交前读 `docs/agents/git.md`，按中文 Conventional Commits 写标题，并在正文用 `- ` 列表写清改动事实。
 
 ## 构建与真机验证
 
