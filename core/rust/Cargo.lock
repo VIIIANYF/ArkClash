@@ -275,6 +275,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "ark-ctrl"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "futures-util",
+ "hyper",
+ "hyper-util",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-tungstenite",
+ "tokio-util",
+]
+
+[[package]]
 name = "ark-platform"
 version = "0.1.0"
 dependencies = [
