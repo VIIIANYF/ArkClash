@@ -322,6 +322,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "ark-ruletunnel"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "futures",
+ "h2",
+ "http",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "mahoro-core",
+ "mahoro-tls",
+ "rcgen",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-rustls",
+ "tokio-util",
+]
+
+[[package]]
 name = "ark-script"
 version = "0.1.0"
 dependencies = [

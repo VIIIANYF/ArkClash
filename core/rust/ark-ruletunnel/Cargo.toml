@@ -1,0 +1,29 @@
+[package]
+name = "ark-ruletunnel"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+futures = { version = "0.3", default-features = false, features = ["std"] }
+http = "1"
+hyper = { version = "1", features = ["client", "http1", "http2"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+mahoro-core.workspace = true
+mahoro-tls.workspace = true
+thiserror = "2"
+tokio = { version = "1", features = ["time"] }
+tokio-util = { version = "0.7", features = ["rt"] }
+
+[target.'cfg(not(target_env = "ohos"))'.dev-dependencies]
+base64 = "0.22"
+h2 = "0.4"
+http-body-util = "0.1"
+rcgen = { version = "0.14", default-features = false, features = ["ring"] }
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "sync", "test-util"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
