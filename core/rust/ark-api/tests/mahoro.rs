@@ -14,6 +14,7 @@ use serde_json::Value;
 use tower::ServiceExt;
 
 mod contracts;
+mod subsystems;
 
 fn running() -> RunningConfig {
     configured(

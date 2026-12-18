@@ -195,7 +195,11 @@ TUN 由 `core/internal/engine/tun.go` 单独持有，不走配置文件，所以
 
 这条链路仅在[嵌入验证](ci.md#mahoro-嵌入验证)中启用，不替代应用 VPN 内核。`arkstore` 只链接独立的 `ark-backup-core` 和 JSON 依赖，不引入转发、脚本或异步运行时。
 
-Rust 基础库之间不相互依赖。`ark-ctrl` 提供请求解码、事件与反向命令，`ark-proxylink` 只处理内存中的分享链接。`ark-ruleset` 限制解压窗口与展开大小，`ark-ruletunnel` 持有单次请求及响应流，取消或丢弃时释放规则连接。`ark-script` 与 Go 复用 QuickJS C 桥，单并发、独立上下文，另按中断检查和 Promise 任务计步。`ark-platform` 统一接入系统库；仅在 Tailscale 设备订阅期间监听链路，按设备发布去掉 VPN 接口的地址快照。`ark-config` 当前承担共享设置格式与脚本后附加规则合成，不接管应用的加载或热切换。
+Rust 基础库之间不相互依赖。`ark-ctrl` 提供请求解码、事件与反向命令，`ark-proxylink` 只处理内存中的分享链接。`ark-ruleset` 限制解压窗口与展开大小，`ark-ruletunnel` 持有单次请求及响应流，取消或丢弃时释放规则连接。`ark-script` 与 Go 复用 QuickJS C 桥，单并发、独立上下文，另按中断检查和 Promise 任务计步。`ark-platform` 统一接入系统库；仅在 Tailscale 设备订阅期间监听链路，按设备发布去掉 VPN 接口的地址快照。
+
+`ark-config` 的运行候选和只读预览共享脚本、出站解析、附加规则与平台覆写。预览不创建隧道、不补写规则缓存，也不接收内部控制器密钥。只有新配置发布成功后才能提交暂存的设置和规则集版本。
+
+`ark-geo` 管理四类资源的下载和热替换，同一资源只允许一个在途更新，提交串行。`ark-providers` 分别订阅节点内容、订阅用量和规则集更新。`ark-probe`、`ark-subfetch` 与诊断上报复用规则拨号，规则试算不建立连接。`ark-diagnostics` 按启动和配置代次管理采集与页面流；它把连接观察分发给 `ark-usage`，即使没有页面订阅也不打断按小时记账。换代先取消旧任务，在锁外等待退出。
 
 ## 构建产物
 

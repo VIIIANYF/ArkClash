@@ -1,7 +1,7 @@
 use std::convert::Infallible;
 use std::sync::Arc;
 
-use ark_config::{GeneralSettings, SettingsRequest, rules::AddedRules};
+use ark_config::{GeneralSettings, SettingsRequest, compose, options::StartOptions};
 use ark_ctrl::{ApiError, Commands, EventBus, SETTINGS_LIMIT, decode_json};
 use ark_ruletunnel::{Error, RuleTransport};
 use axum::body::{Body, Bytes, to_bytes};
@@ -38,6 +38,7 @@ async fn bytewise_settings_preserve_revisions_utf8_false_and_error_envelopes() {
         fixture["defaultSettings"]
     );
     let request = settings(&fixture["settingsRequest"]).await.unwrap();
+    request.settings.validate().unwrap();
     assert_eq!(
         serde_json::to_value(request).unwrap(),
         fixture["settingsRequest"]
@@ -62,31 +63,63 @@ async fn bytewise_settings_preserve_revisions_utf8_false_and_error_envelopes() {
 
 #[tokio::test]
 async fn final_outbounds_and_compiled_rule_order_match_the_shared_profile() {
-    let mut fixture = contracts();
-    let config = &mut fixture["configuration"];
-    let added: AddedRules = serde_json::from_value(config["addedRules"].take()).unwrap();
-    let yaml = config["yaml"].as_str().unwrap();
+    let fixture = contracts();
+    let config = &fixture["configuration"];
+    let home = super::temporary_home();
+    let profiles = home.path().join("profiles");
+    std::fs::create_dir(&profiles).unwrap();
+    let path = profiles.join("fixture.yaml");
+    std::fs::write(&path, config["yaml"].as_str().unwrap()).unwrap();
+    std::fs::write(
+        home.path().join("added-rules.json"),
+        config["addedRules"].to_string(),
+    )
+    .unwrap();
     for mode in ["standard", "scripted", "custom"] {
-        let mut document = mahoro_common::yaml::from_str::<Value>(yaml).unwrap();
-        assert_eq!(document["proxy-groups"][0]["name"], config["baseGroup"]);
-        if mode == "scripted" {
-            let output = ark_script::evaluate(
-                config["script"].as_str().unwrap().into(),
-                serde_json::to_vec(&document).unwrap(),
-                &CancellationToken::new(),
-            )
+        let kind = if mode == "custom" { "custom" } else { "file" };
+        std::fs::write(
+            profiles.join("list.json"),
+            json!({"profiles":[{"id":"fixture","type":kind}]}).to_string(),
+        )
+        .unwrap();
+        let binding = if mode == "standard" {
+            "standard"
+        } else {
+            "script"
+        };
+        std::fs::write(
+            profiles.join("scripts.json"),
+            json!({
+                "version":1,
+                "scripts":[{"id":"s", "revision":"r", "source":config["script"]}],
+                "bindings":[{"profile":"fixture", "mode":binding, "scriptId":"s"}]
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let candidate = compose::load(
+            StartOptions {
+                home_dir: home.path().into(),
+                config_path: path.clone(),
+                profile: "fixture".into(),
+                ..Default::default()
+            },
+            &CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+        let preview = compose::preview(&candidate.options, "fixture", &CancellationToken::new())
             .await
             .unwrap();
-            document = serde_json::from_slice(&output).unwrap();
-        }
-        added
-            .prepend(
-                document.as_object_mut().unwrap(),
-                "fixture",
-                mode == "custom",
-            )
-            .unwrap();
-        let parsed = parse_and_validate(&serde_json::to_vec(&document).unwrap()).unwrap();
+        assert!(preview.matches(&candidate.options));
+        let parsed = candidate.config;
+        let rendered = preview.response(&candidate.options, "boot", 1);
+        let preview_config = parse_and_validate(rendered.yaml.as_bytes()).unwrap();
+        assert_eq!(parsed.raw.rules, preview_config.raw.rules);
+        assert_eq!(
+            serde_json::to_value(&parsed.raw.proxy_groups[0]).unwrap()["name"],
+            config["baseGroup"]
+        );
         let actual: Vec<_> = parsed
             .rules
             .iter()
