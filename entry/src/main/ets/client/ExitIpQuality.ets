@@ -49,7 +49,7 @@ interface QualityResponse {
   is_abuser?: boolean;
 }
 
-export const EXIT_IP_QUALITY_SOURCES: string[] = ['iplocate.io', 'ipquery.io', 'ident.me', 'ipapi.is'];
+export const EXIT_IP_QUALITY_SOURCES: string[] = ['ipquery.io', 'iplocate.io', 'ident.me', 'ipapi.is'];
 
 export function exitIpQualityUrl(source: string, address: string): string {
   switch (source) {

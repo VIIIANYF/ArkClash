@@ -985,7 +985,7 @@ try {
   assert.equal(exit.result.route, 'route-b'); assert.equal(exit.result.ip, '198.51.100.2');
   assertCoreRequest(newExitRequest, 'https://ipwho.is/', 'GET'); assert.equal(exit.result.bootId, 'host-boot');
   assert.equal(exit.qualityBusy, true); assert.equal(exit.quality, undefined);
-  assertCoreRequest(requests.at(-1), 'https://iplocate.io/api/lookup/198.51.100.2', 'GET');
+  assertCoreRequest(requests.at(-1), 'https://api.ipquery.io/198.51.100.2', 'GET');
   respondProbe(requests.at(-1), { ip: '198.51.100.2', type: 'isp' }); await flush();
   assert.equal(exit.quality.type, 'residential'); assert.equal(exit.quality.level, 'good');
   assert.equal(exit.qualityBusy, false); assert.equal(exit.busy, false);
@@ -1042,7 +1042,7 @@ try {
   respond(obsoleteQualityRequest, { ip: '203.0.113.10', type: 'isp' }); await flush();
   assert.equal(exit.quality, undefined);
   respond(lastQualityRequest, { ip: '203.0.113.11' }); await flush();
-  assert.equal(requests.at(-1).url, 'https://api.ipquery.io/203.0.113.11');
+  assert.equal(requests.at(-1).url, 'https://iplocate.io/api/lookup/203.0.113.11');
   respond(requests.at(-1), { ip: '203.0.113.11', company: { type: 'business' } }); await flush();
   assert.equal(exit.quality.ip, '203.0.113.11'); assert.equal(exit.quality.type, 'business');
   const cancelledQuality = exit.refresh(); await flush();
@@ -1050,6 +1050,18 @@ try {
   const hiddenQualityRequest = requests.at(-1); exit.observe('/unused', 'last-route', false, false);
   respond(hiddenQualityRequest, { ip: '203.0.113.11', type: 'hosting' }); await cancelledQuality;
   assert.equal(hiddenQualityRequest.destroyed, true); assert.equal(exit.quality, undefined);
+  // 质量源返回 429 后进入冷却，下一次自动探测直接跳过该源改用后备源。
+  exit.observe('/unused', 'cooldown-a', false, true); await flush();
+  respond(requests.at(-1), { ip: '203.0.113.20' }); await flush();
+  assert.equal(requests.at(-1).url, 'https://api.ipquery.io/203.0.113.20');
+  respond(requests.at(-1), {}, 429); await flush();
+  assert.equal(requests.at(-1).url, 'https://iplocate.io/api/lookup/203.0.113.20');
+  respond(requests.at(-1), { ip: '203.0.113.20', company: { type: 'isp' } }); await flush();
+  assert.equal(exit.quality.type, 'residential');
+  exit.observe('/unused', 'cooldown-b', false, true); await flush();
+  respond(requests.at(-1), { ip: '203.0.113.21' }); await flush();
+  assert.equal(requests.at(-1).url, 'https://iplocate.io/api/lookup/203.0.113.21');
+  respond(requests.at(-1), { ip: '203.0.113.21', company: { type: 'isp' } }); await flush();
 
   const coordinatedServices = new DashboardServiceState();
   const coordinatedExit = new exits.ExitIpProbe();
