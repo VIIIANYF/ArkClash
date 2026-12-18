@@ -38,6 +38,89 @@ fn configured(yaml: &[u8]) -> RunningConfig {
     }
 }
 
+#[tokio::test]
+async fn provider_files_publish_valid_snapshots_and_survive_reload() {
+    use mahoro_core::config::parse_and_validate_at;
+    use mahoro_outbound::adapter::url_test_delay_expected_cancellable;
+    use std::time::Duration;
+    use tokio_util::sync::CancellationToken;
+
+    #[cfg(target_env = "ohos")]
+    ark_platform::install_network_hooks();
+    #[cfg(target_env = "ohos")]
+    let dir = tempfile::tempdir_in(".").unwrap();
+    #[cfg(not(target_env = "ohos"))]
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    let config = parse_and_validate_at(
+        br#"
+find-process-mode: 'off'
+proxy-providers:
+  local: {type: http, path: nodes.yaml, url: 'http://127.0.0.1/nodes', override: {additional-prefix: 'local-'}}
+proxy-groups:
+  - {name: choose, type: select, use: [local], url: 'http://127.0.0.1/probe'}
+rule-providers:
+  deny: {type: http, behavior: domain, format: text, path: domains.txt, url: 'http://127.0.0.1/domains'}
+rules: ['RULE-SET,deny,REJECT', 'MATCH,DIRECT']
+"#,
+        home,
+    ).unwrap();
+    let tunnel =
+        Tunnel::from_validated_config_at(&config, None, ConnectionManager::new(), home).unwrap();
+    let nodes = &tunnel.proxy_providers()["local"];
+    let data = b"proxies: [{name: node, type: socks5, server: 192.0.2.1, port: 1080}]";
+    assert!(nodes.replace_from_bytes(data.to_vec()).await.unwrap());
+    let snapshot = nodes.snapshot();
+    let node = &snapshot.proxies[0];
+    let raw: Value = serde_json::from_slice(node.raw_definition().unwrap()).unwrap();
+    assert_eq!(raw["name"], "local-node");
+    assert_eq!(raw["port"], 1080);
+    assert!(!nodes.replace_from_bytes(data.to_vec()).await.unwrap());
+    assert_eq!(nodes.snapshot().proxies[0].id(), node.id());
+    let group = tunnel.get_proxy("choose").unwrap();
+    let url = group.health_check_url().unwrap();
+    assert_eq!(url, "http://127.0.0.1/probe");
+    let cancel = CancellationToken::new();
+    cancel.cancel();
+    let err = url_test_delay_expected_cancellable(
+        node.as_ref(),
+        &tunnel.dial_context(),
+        url,
+        Duration::from_secs(1),
+        &[],
+        &cancel,
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(err.kind(), std::io::ErrorKind::Interrupted);
+    assert!(node.delay_history().is_empty());
+    let rules = &tunnel.rule_providers()["deny"];
+    let contents = b"+.denied.test\n";
+    assert!(rules.replace_from_bytes(contents.to_vec()).await.unwrap());
+    assert!(rules.replace_from_bytes(Vec::new()).await.is_err());
+    assert_eq!(std::fs::read(home.join("domains.txt")).unwrap(), contents);
+    tunnel.initialize_providers().await;
+    let next =
+        Tunnel::reload_validated_config_at(&config, None, &tunnel, &config.raw, home).unwrap();
+    next.initialize_providers().await;
+    assert!(Arc::ptr_eq(&next.rule_providers()["deny"], rules));
+    let preview = next
+        .dry_run_match(Metadata {
+            host: "sub.denied.test".to_owned(),
+            dst_port: 443,
+            inbound_type: InboundType::Tun,
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    assert!(preview.blocked);
+    assert_eq!(
+        next.proxy_providers()["local"].snapshot().proxies[0].name(),
+        "local-node"
+    );
+    next.shutdown_providers().await;
+}
+
 fn observe_tun(
     tunnel: &Tunnel,
 ) -> (

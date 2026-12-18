@@ -277,6 +277,12 @@ flowchart LR
 - HTTP、SOCKS 和 Mixed 监听器先 `bind`，再 `start()`，由宿主持有句柄并 `close().await`。Mixed 的 TCP、UDP 绑定失败与运行、清理失败分开处理；仅端口绑定失败可作为端口冲突处理。监听器关闭不应影响同一 Tunnel 的其他入口。
 - `inner::dial_inner_tcp` / `dial_inner_udp` 按规则或指定出口拨号，独立于业务转发开关。连接阶段由调用方的 `CancellationToken` 控制；取消返回 `Interrupted`，不复用业务的在途 DNS 或加密 DNS 连接池。成功后流或数据报套接字由调用方持有，结束请求时释放。
 
+#### PR-5 的 Provider 管理
+
+- `embed` 下从 `ProxyAdapter::raw_definition()` 借用覆盖生效后的节点 JSON，可能含凭据，仅用于沙箱内入库。内建出口和策略组没有原始定义。`update_with_changed` / `replace_from_bytes` 的布尔值表示内容变化，更新时间和订阅用量不计入。字节替换只支持文件和 HTTP 来源，校验通过后才原子换文件、发布快照。
+- 用量用 `subscription_updates()` 订阅后重读 `snapshot()`，缓存按请求来源隔离。自动探测用 `subscribe_health_checks()`，按节点实例、URL 和探测开始时间判定结果是否过期；接收方落后可检测丢失。手动测速不发自动事件，`url_test_delay_expected_cancellable` 主动取消不计失败。
+- `reload_validated_config_at` 构建候选不打断活动代次，同目录、同名、定义未变且已加载非空文件的 Domain/IPCIDR 集合可复用。选定候选后才调用 `initialize_providers()`：先回收上一代，再读取本地文件与包；缺失或过期的 HTTP 缓存在后台更新，先代理后规则，规则优先 DNS、再按路由引用顺序，最多八路。停核调用 `shutdown_providers().await`，宿主另行取消自己发起的手动操作。
+
 ### Stage 2：ArkClash Rust 控制面自底向上构建（L5 → L0）
 
 **目标**：在 `core/rust/` 完整构建第 1.2 节的 16 个分层 crate，保持对外 C ABI、HTTP/WS 与文件契约 100% 兼容。建议按 4 个独立可验收里程碑提交：
