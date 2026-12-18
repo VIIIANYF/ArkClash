@@ -7,6 +7,8 @@ export const PROXY_LANE_GAP = 16;
 
 // 网格里相邻两行节点卡的间距，也是卡片之间的横向间距。
 export const PROXY_ROW_GAP = 8;
+// 单列节点行之间的纵向间距，与左右内边距（6vp）一致，避免相邻的首选/选中圆角底色紧贴。
+export const PROXY_ENTRY_GAP = 6;
 // 分组卡纵向间距，对齐配置页列表（listSpacing: 8）。
 export const PROXY_GROUP_GAP = 8;
 export const PROXY_GROUP_RADIUS = 24;
@@ -64,7 +66,7 @@ export function proxyRowExtent(row: ProxyNodeRow, density: ProxyDensity, scale: 
   if (row.first) {
     extent += proxyBodyTop(row.entry);
   }
-  return extent + (row.last ? (row.entry ? 10 : 12) : (row.entry ? 0 : PROXY_ROW_GAP));
+  return extent + (row.last ? (row.entry ? 10 : 12) : (row.entry ? PROXY_ENTRY_GAP : PROXY_ROW_GAP));
 }
 
 // 列宽变化时行号会变。记录吸顶标题下第一行的节点和露出的部分，换列后按节点重新算偏移。

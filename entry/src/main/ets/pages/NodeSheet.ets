@@ -7,7 +7,7 @@ import { AppGlyph } from '../components/AppGlyph';
 import { HEADER_ACTION, HEADER_ICON_SIZE } from '../components/Theme';
 import { displayNodeText } from '../components/NodeRegion';
 import { ProxyBrowser } from '../features/proxies/Proxies';
-import { proxyEntryHeight, proxyTextScale } from '../features/proxies/ProxyMetrics';
+import { PROXY_ENTRY_GAP, proxyEntryHeight, proxyTextScale } from '../features/proxies/ProxyMetrics';
 import { ProxyNodeEntry } from '../features/proxies/ProxyNodeEntry';
 import { ProxyNodeMenu, ProxyNodeMenuState } from '../features/proxies/ProxyNodeMenu';
 import { proxyNoticeLabel, showProxyToast } from '../features/proxies/ProxyNotice';
@@ -241,7 +241,7 @@ export struct NodeSheet {
 
   @Builder
   NodeList() {
-    List({ initialIndex: this.startIndex() }) {
+    List({ space: PROXY_ENTRY_GAP, initialIndex: this.startIndex() }) {
       Repeat<ProxyNodeView>(this.group()?.nodes ?? [])
         .each((item: RepeatItem<ProxyNodeView>): void => {
           ListItem() {

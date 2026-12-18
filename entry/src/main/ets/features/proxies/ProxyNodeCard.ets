@@ -246,13 +246,13 @@ export struct ProxyNodeCard {
     .height(proxyCardHeight(this.cardType, this.env.textScale))
     .borderRadius(CARD_RADIUS)
     .backgroundColor(this.surface())
-    // 宽屏选中只改变底色，描边留给定位高亮，避免尺寸变化打断触点波纹。
+    // 定位高亮只用阴影，不改 border 宽度以免卡片内容布局抖动或打断触点波纹。
     .animation(undefined)
     .border({
-      width: this.node.located ? 2 : !this.env.wide && this.chosen() ? 1.5 : 0,
-      color: this.node.located ? this.appStyle.palette.brand : this.appStyle.palette.brandPulse
+      width: !this.env.wide && this.chosen() ? 1.5 : 0,
+      color: this.appStyle.palette.brandPulse
     })
-    .shadow(this.node.located ? { radius: 12, color: this.appStyle.palette.brandPulse } : undefined)
+    .shadow(this.node.located ? { radius: 14, color: this.appStyle.palette.brandPulse } : undefined)
     .animation({ duration: this.env.motionEnabled ? 220 : 0, curve: Curve.EaseOut })
     // 长按优先于卡片自身的点击，松手早于阈值时仍按点击处理。
     .priorityGesture(LongPressGesture({ duration: 450 }).onAction((): void => {

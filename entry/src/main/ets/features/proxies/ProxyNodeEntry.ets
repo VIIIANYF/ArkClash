@@ -323,10 +323,9 @@ export struct ProxyNodeEntry {
     .width('100%')
     .height(proxyEntryHeight(this.cardType, this.env.textScale))
     .borderRadius(this.rowRadius())
-    // 只为定位高亮的描边与阴影挂隐式动画，避免宽高与圆角在挂载和复用时触发额外布局动画。
+    // 只为定位高亮的阴影挂隐式动画，不改 border 宽度以免触发内容布局抖动。
     .animation(undefined)
-    .border({ width: this.node.located ? 2 : 0, color: this.appStyle.palette.brand })
-    .shadow(this.node.located ? { radius: 12, color: this.appStyle.palette.brandPulse } : undefined)
+    .shadow(this.node.located ? { radius: 14, color: this.appStyle.palette.brandPulse } : undefined)
     .animation({ duration: this.env.motionEnabled ? 220 : 0, curve: Curve.EaseOut })
     // 长按优先于行自身的点击，松手早于阈值时仍按点击处理。
     .priorityGesture(LongPressGesture({ duration: 450 }).onAction((): void => {
