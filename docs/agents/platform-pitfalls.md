@@ -27,6 +27,12 @@ ARM64 的运行问题已在真机（Pura 70 Ultra，API 26）上验证；x86_64 
 - API 26 x86_64 模拟器通过 `make core-smoke ABI=x86_64`：加载前 4 线程、加载后 16 线程，42,002 次 API 调用，耗时 55.871 ms。该数字仅为原生冒烟耗时，不代表启动或网络性能。
 - `make run ABI=x86_64` 因未配置签名而未能安装。ARM64 真机启动、TUN 与代理转发尚未验证；冷启动、8 小时待机耗电、新连接延迟及 24 小时稳定性均无本轮测量值，需签名后在同一真机、同一配置下与升级前版本及同类客户端对比。
 
+### Go 1.27.5 升级复查（2026-12-18）
+
+- ARM64 与 x86_64 原有补丁无需修改；两种架构均通过 `make core`（`libclash.so` 与 `libarkstore_impl.so` 仅保留 `R_AARCH64_TLSDESC` / `R_X86_64_TLSDESC`，无静态 TLS 重定位）与 `make hap`。反汇编确认 ARM64 两段读 `TPIDR_EL0` 辅助函数开头均为 `sub sp, sp, #32`，x86_64 辅助函数保存标志位与非目标寄存器且无静态 `%fs` 偏移访问。
+- `CORE_LINUX_FD=1 make test TESTS=core`、CI 同口径 `CORE_RACE=1` 核心回归、`make lint`（缺少 shellcheck、actionlint 跳过）与 `make lint CHECKS=vuln`（升级漏洞依赖后 0 漏洞）全部通过。
+- ARM64 真机（Pura 70 Ultra，`HBP-AL00`，API 26）安装签名调试包通过启动、开启「追加系统 DNS」触发解析、VPN/TUN 建连与浏览器代理站点 TCP/UDP 转发验收，VPN 进程全程未重启（Total PSS 约 153 MiB，无 `cppcrash`）。本机仅连接 ARM64 模拟器，未执行 `x86_64` 模拟器 `core-smoke`；冷启动、8 小时待机耗电、新连接延迟与 24 小时稳定性未另行采集。
+
 ## 2. 内核自己的流量绕回 VPN
 
 - **现象**：DNS 查询超时、连接不断增加，VPN 进程内存迅速超过 1 GiB。一次真机快照里有 20,284 条指向默认 DoT 上游 853 端口的 TUN 连接、40,695 个 goroutine；GC 仍在运行。
