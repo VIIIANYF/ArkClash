@@ -297,6 +297,8 @@ dependencies = [
  "libc",
  "mahoro-dns",
  "mahoro-net",
+ "mahoro-outbound",
+ "tokio",
 ]
 
 [[package]]

@@ -13,3 +13,9 @@ workspace = true
 libc = "0.2"
 mahoro-dns.workspace = true
 mahoro-net.workspace = true
+mahoro-outbound = { workspace = true, features = ["embed"] }
+tokio = { version = "1", features = ["macros", "rt", "sync"] }
+
+[dev-dependencies]
+mahoro-outbound = { workspace = true, features = ["embed"] }
+tokio = { version = "1", features = ["macros", "rt", "sync", "test-util"] }

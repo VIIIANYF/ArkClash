@@ -77,17 +77,58 @@ rules: ['MATCH,REJECT']
         Err(Error::new(ErrorKind::NetworkDown, "private interface"))
     })));
     let result = node.tailscale_login(&ctx).await;
-    set_tailscale_network_provider(previous);
+    set_tailscale_network_provider(previous.clone());
     let error = result.unwrap_err();
     assert_eq!(error.kind(), ErrorKind::NetworkDown);
     assert!(!error.to_string().contains("private interface"));
 
     #[cfg(target_env = "ohos")]
     {
-        // 实验开关缺失也会返回 PermissionDenied，不能把它误判成平台拒绝。
+        // 实验开关和 Network Kit 都可能拒绝，必须分别观测，不能把缺工厂误判成平台拒绝。
+        let network = previous.expect("OHOS network provider")().unwrap();
+        let (shutdown, watch) = tokio::sync::watch::channel(false);
+        match network.monitor.watch(watch) {
+            Ok((mut events, _handle)) => {
+                (network.interface_addrs)().unwrap();
+                shutdown.send(true).unwrap();
+                tokio::time::timeout(std::time::Duration::from_secs(2), async {
+                    while events.recv().await.is_some() {}
+                })
+                .await
+                .unwrap();
+            }
+            Err(e) => {
+                // 裸 shell 的注册接口可能只报内部错误。须独立验证查询确实无权限，
+                // 不能让有权限设备上的注册故障通过，也不能把 2100003 映射为权限拒绝。
+                match e.to_string().as_str() {
+                    "OH_NetConn_RegisterDefaultNetConnCallback: 2100003" => {
+                        assert_eq!(e.kind(), ErrorKind::Other);
+                        let dns = mahoro_dns::system_dns_provider().unwrap();
+                        let denial = dns.servers().await.unwrap_err();
+                        assert_eq!(denial.kind(), ErrorKind::PermissionDenied, "{denial}");
+                        assert!(matches!(
+                            denial.to_string().as_str(),
+                            "OH_NetConn_GetDefaultNet: 201" | "OH_NetConn_GetDefaultNet: 2100208"
+                        ));
+                    }
+                    "OH_NetConn_RegisterDefaultNetConnCallback: 201"
+                    | "OH_NetConn_RegisterDefaultNetConnCallback: 2100208"
+                    | "OH_NetConn_GetDefaultNet: 201"
+                    | "OH_NetConn_GetDefaultNet: 2100208" => {
+                        assert_eq!(e.kind(), ErrorKind::PermissionDenied);
+                    }
+                    _ => panic!("unexpected network monitor error: {e}"),
+                }
+                assert_eq!(
+                    (network.interface_addrs)().unwrap_err().kind(),
+                    ErrorKind::NotConnected
+                );
+                println!("Network Kit refused Tailscale discovery: {e}");
+            }
+        }
         let error = node.tailscale_login(&ctx).await.unwrap_err();
         assert_eq!(error.kind(), ErrorKind::PermissionDenied);
-        assert!(error.to_string().contains("network provider"));
+        assert!(error.to_string().contains("TS_RS_EXPERIMENT"));
     }
     #[cfg(unix)]
     std::fs::File::open(state).unwrap().try_lock().unwrap();
