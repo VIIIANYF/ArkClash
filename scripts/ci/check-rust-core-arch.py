@@ -16,7 +16,16 @@ ALLOWED = {
     "ark-ruleset": {"mahoro-rules"},
     "ark-ruletunnel": {"mahoro-core", "mahoro-tls"},
     "ark-platform": {"mahoro-dns", "mahoro-net", "mahoro-outbound"},
-    "ark-config": {"ark-ruleset"},
+    "ark-geo": {"ark-backup-core", "ark-ctrl", "ark-ruletunnel", "mahoro-core"},
+    "ark-providers": {"ark-ctrl", "ark-ruleset", "mahoro-core"},
+    "ark-probe": {"ark-ctrl", "ark-ruletunnel", "mahoro-core", "mahoro-common", "mahoro-dns"},
+    "ark-subfetch": {"ark-proxylink", "ark-ruletunnel", "ark-ruleset", "mahoro-common", "mahoro-crypto"},
+    "ark-diagnostics": {"ark-ctrl", "ark-ruletunnel", "mahoro-common", "mahoro-core", "mahoro-dns"},
+    "ark-usage": {"ark-ctrl", "mahoro-common", "mahoro-core"},
+    "ark-config": {
+        "ark-backup-core", "ark-geo", "ark-proxylink", "ark-ruleset", "ark-ruletunnel", "ark-script",
+        "mahoro-common", "mahoro-core", "mahoro-crypto", "mahoro-outbound",
+    },
     "ark-api": {"mahoro-api", "mahoro-core", "mahoro-outbound"},
 }
 EXPORT = re.compile(r"#\s*\[\s*(?:unsafe\s*\(\s*)?(?:no_mangle\b|export_name\s*=)")

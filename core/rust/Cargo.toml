@@ -17,13 +17,20 @@ publish = false
 ark-backup-core = { path = "ark-backup-core" }
 ark-config = { path = "ark-config" }
 ark-ctrl = { path = "ark-ctrl" }
+ark-diagnostics = { path = "ark-diagnostics" }
+ark-geo = { path = "ark-geo" }
 ark-platform = { path = "ark-platform" }
+ark-probe = { path = "ark-probe" }
+ark-providers = { path = "ark-providers" }
 ark-proxylink = { path = "ark-proxylink" }
 ark-ruleset = { path = "ark-ruleset" }
 ark-ruletunnel = { path = "ark-ruletunnel" }
 ark-script = { path = "ark-script" }
+ark-subfetch = { path = "ark-subfetch" }
+ark-usage = { path = "ark-usage" }
 mahoro-api = { path = "../../third_party/mahoro/crates/mahoro-api", features = ["embed"] }
 mahoro-common = { path = "../../third_party/mahoro/crates/mahoro-common" }
+mahoro-crypto = { path = "../../third_party/mahoro/crates/mahoro-crypto" }
 mahoro-core = { path = "../../third_party/mahoro/crates/mahoro-core", default-features = false, features = ["tun-userspace", "embed"] }
 mahoro-dns = { path = "../../third_party/mahoro/crates/mahoro-dns", features = ["embed"] }
 mahoro-inbound = { path = "../../third_party/mahoro/crates/mahoro-inbound", features = ["embed"] }

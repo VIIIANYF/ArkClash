@@ -307,6 +307,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "ark-geo"
+version = "0.1.0"
+dependencies = [
+ "ark-backup-core",
+ "ark-ctrl",
+ "ark-ruletunnel",
+ "bytes",
+ "hex",
+ "http",
+ "http-body-util",
+ "mahoro-common",
+ "mahoro-core",
+ "parking_lot 0.12.5",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-stream",
+ "tokio-util",
+ "url",
+]
+
+[[package]]
 name = "ark-platform"
 version = "0.1.0"
 dependencies = [
