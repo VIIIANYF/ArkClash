@@ -6,11 +6,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 
-use arkstore_impl::archive::{pack, unpack};
-use arkstore_impl::dav::{DavSettings, dav, digest_md5, workspace_archive};
-use arkstore_impl::error::StoreError;
-use arkstore_impl::exchange::commit;
-use arkstore_impl::store::{
+use ark_backup_core::archive::{pack, unpack};
+use ark_backup_core::dav::{DavSettings, dav, digest_md5, workspace_archive};
+use ark_backup_core::error::StoreError;
+use ark_backup_core::exchange::commit;
+use ark_backup_core::store::{
     JsonObject, in_store, json_assign, json_str, plan, prepare_commit, read_object, seal, snapshot,
     write_object,
 };
@@ -511,10 +511,12 @@ fn c_abi_round_trip_and_workspace_validation() {
     // SAFETY: c_req 是有效 C 字符串，返回值通过 ArkStoreFree 释放。
     let raw_ptr = unsafe { ArkStoreRun(c_req.as_ptr()) };
     assert!(!raw_ptr.is_null());
+    // SAFETY: 非空返回值在下面释放前为有效的 C 字符串。
     let resp_str = unsafe { CStr::from_ptr(raw_ptr) }
         .to_str()
         .unwrap()
         .to_string();
+    // SAFETY: 内容已复制，只释放本次调用的返回值一次。
     unsafe { ArkStoreFree(raw_ptr) };
 
     let resp: Value = serde_json::from_str(&resp_str).unwrap();
@@ -535,14 +537,18 @@ fn c_abi_round_trip_and_workspace_validation() {
     assert!(pack_resp.get("error").is_none());
     assert!(home.path().join("backup-cabi-1/archive.zip").exists());
 
-    // 非法 JSON 与空指针安全返回错误
+    // SAFETY: ArkStoreRun 显式接受空指针并返回错误信封。
     let null_ptr = unsafe { ArkStoreRun(std::ptr::null()) };
+    assert!(!null_ptr.is_null());
+    // SAFETY: 错误信封的所有权和成功结果一致，读取期间未释放。
     let null_resp = unsafe { CStr::from_ptr(null_ptr) }
         .to_str()
         .unwrap()
         .to_string();
+    // SAFETY: 该结果只在此处释放一次。
     unsafe { ArkStoreFree(null_ptr) };
     assert_eq!(null_resp, r#"{"error":"backup_invalid"}"#);
+    // SAFETY: ArkStoreFree 明确接受空指针。
     unsafe { ArkStoreFree(std::ptr::null_mut()) };
 }
 

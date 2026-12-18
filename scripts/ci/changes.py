@@ -18,7 +18,6 @@ import sys
 DEPS_FILES = {
     "core/go.mod", "core/go.sum", ".go-version", ".gitmodules", "third_party/mahoro",
     "core/rust/Cargo.toml", "core/rust/Cargo.lock", "core/rust/arkstore/Cargo.toml",
-    "core/rust/ark-platform/Cargo.toml", "core/rust/ark-api/Cargo.toml",
 }
 SHARED_BUILD_FILES = {"Makefile", "scripts/env.sh", ".github/workflows/ci.yml"}
 ZERO_SHA = "0" * 40
@@ -87,6 +86,7 @@ CORE_FILES = {
     ".go-version",
     "scripts/tests/core.test.mjs",
     "scripts/ci/fetch-ohos-ndk.sh",
+    "scripts/ci/check-rust-core-arch.py",
 }
 
 
@@ -151,7 +151,7 @@ def decide(files: list[str]) -> dict[str, bool]:
     deps = False
 
     for path in cleaned:
-        if path in DEPS_FILES:
+        if path in DEPS_FILES or re.fullmatch(r"core/rust/ark-[^/]+/Cargo\.toml", path):
             deps = True
         if is_website(path):
             website = True

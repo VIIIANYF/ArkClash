@@ -57,7 +57,7 @@ runs:
           ~/.cargo/git/db
           core/rust/target/arkstore
           core/rust/target/aarch64-unknown-linux-ohos/arkstore
-        key: rust-arkstore-arm64-${{ runner.os }}-${{ hashFiles('core/rust/Cargo.lock', 'core/rust/Cargo.toml', 'core/rust/arkstore/Cargo.toml', 'core/rust/arkstore/src/**') }}
+        key: rust-arkstore-arm64-${{ runner.os }}-${{ hashFiles('core/rust/Cargo.lock', 'core/rust/Cargo.toml', 'core/rust/arkstore/Cargo.toml', 'core/rust/arkstore/src/**', 'core/rust/ark-backup-core/**') }}
         restore-keys: |
           rust-arkstore-arm64-${{ runner.os }}-${{ hashFiles('core/rust/Cargo.lock') }}-
           rust-arkstore-arm64-${{ runner.os }}-

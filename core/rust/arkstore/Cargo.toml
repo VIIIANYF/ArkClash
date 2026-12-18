@@ -3,6 +3,7 @@ name = "arkstore_impl"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 publish.workspace = true
 description = "ArkClash 独立备份存储与离线 WebDAV 原生库（libarkstore_impl.so）"
 
@@ -11,24 +12,18 @@ name = "arkstore_impl"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-base64 = "0.22"
-getrandom = "0.3"
-hex = "0.4"
-libc = "0.2"
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+ark-backup-core.workspace = true
 serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["raw_value"] }
-sha2 = "0.10"
-ureq = { version = "3", default-features = false, features = ["rustls-no-provider"] }
-url = "2"
-zip = { version = "2", default-features = false, features = ["deflate"] }
+serde_json = "1"
 
 [dev-dependencies]
 tempfile = "3"
 tiny_http = "0.12"
+zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [lints.clippy]
 all = { level = "warn", priority = -1 }
+undocumented_unsafe_blocks = "deny"
 
 [lints.rust]
 unused_lifetimes = "warn"

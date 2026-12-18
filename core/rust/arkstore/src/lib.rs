@@ -1,18 +1,12 @@
-pub mod archive;
-pub mod dav;
-pub mod error;
-pub mod exchange;
-pub mod store;
-
 use std::ffi::{CStr, CString, c_char};
 use std::panic::catch_unwind;
 use std::path::Path;
 
+use ark_backup_core::dav::{DavSettings, dav, workspace_archive};
+use ark_backup_core::error::{StoreError, StoreResult};
+use ark_backup_core::store::RestoreResult;
+use ark_backup_core::{archive, exchange, store};
 use serde::{Deserialize, Serialize};
-
-use crate::dav::{DavSettings, dav, workspace_archive};
-use crate::error::{StoreError, StoreResult};
-use crate::store::RestoreResult;
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]

@@ -163,7 +163,8 @@ test('changes.py 改服务图标时同时触发 ui 与 website', () => {
 
 test('changes.py 改 Go 或 Rust 内核依赖时只触发 core、build 与 deps', () => {
   for (const file of ['core/go.sum', 'core/rust/Cargo.lock', 'core/rust/Cargo.toml',
-    'core/rust/ark-api/Cargo.toml', '.gitmodules', 'third_party/mahoro']) {
+    'core/rust/ark-api/Cargo.toml', 'core/rust/ark-backup-core/Cargo.toml',
+    'core/rust/ark-script/Cargo.toml', '.gitmodules', 'third_party/mahoro']) {
     assert.deepEqual(runChanges([file]), {
       core: true,
       ui: false,

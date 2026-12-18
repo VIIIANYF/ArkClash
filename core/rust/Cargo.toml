@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["arkstore", "ark-platform", "ark-api"]
+members = ["arkstore", "ark-*"]
 # rust-anything 的差分桥各自有锁文件和构建配置，不参与应用构建。
 exclude = [
     "backup-dav-rs", "backup-store-rs", "config-rs", "diagnostics-rs", "engine-rs",
@@ -14,13 +14,22 @@ license = "GPL-3.0-only"
 publish = false
 
 [workspace.dependencies]
+ark-backup-core = { path = "ark-backup-core" }
+ark-config = { path = "ark-config" }
+ark-ctrl = { path = "ark-ctrl" }
 ark-platform = { path = "ark-platform" }
+ark-proxylink = { path = "ark-proxylink" }
+ark-ruleset = { path = "ark-ruleset" }
+ark-ruletunnel = { path = "ark-ruletunnel" }
+ark-script = { path = "ark-script" }
 mahoro-api = { path = "../../third_party/mahoro/crates/mahoro-api", features = ["embed"] }
 mahoro-common = { path = "../../third_party/mahoro/crates/mahoro-common" }
 mahoro-core = { path = "../../third_party/mahoro/crates/mahoro-core", default-features = false, features = ["tun-userspace", "embed"] }
 mahoro-dns = { path = "../../third_party/mahoro/crates/mahoro-dns", features = ["embed"] }
 mahoro-inbound = { path = "../../third_party/mahoro/crates/mahoro-inbound", features = ["embed"] }
 mahoro-net = { path = "../../third_party/mahoro/crates/mahoro-net", features = ["embed"] }
+mahoro-rules = { path = "../../third_party/mahoro/crates/mahoro-rules" }
+mahoro-tls = { path = "../../third_party/mahoro/crates/mahoro-tls" }
 mahoro-transport = { path = "../../third_party/mahoro/crates/mahoro-transport", default-features = false }
 
 [workspace.dependencies.mahoro-outbound]
