@@ -1,5 +1,6 @@
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
 import { contextMenuOptions } from '../../components/HeaderMenu';
+import { PressRipple, PressRippleState } from '../../components/PressRipple';
 import { TieredMenu, TieredOption, TieredRow } from '../../components/TieredMenu';
 import { formatBytes, formatDate } from '../../components/Format';
 import { hostOf } from '../../shared/profiles/Download';
@@ -13,6 +14,7 @@ export struct ProfileCard {
   @Local private appStyle: AppearanceState = appAppearance;
   @Param @Require item: ProfileItem;
   @Param selected: boolean = false;
+  @Param @Require motion: boolean;
   @Param applying: boolean = false;
   @Param running: boolean = false;
   @Param removable: boolean = true;
@@ -29,12 +31,18 @@ export struct ProfileCard {
   @Event onExtension: () => void = (): void => {};
   @Event onRuntimePreview: () => void = (): void => {};
   @Event onDetails: () => void = (): void => {};
+  private press: PressRippleState = new PressRippleState();
   private contextMenuOpen: boolean = false;
   private pendingRemove: boolean = false;
 
   aboutToRecycle(): void {
+    this.press.recycle();
     this.pendingRemove = false;
     this.contextMenuOpen = false;
+  }
+
+  aboutToReuse(): void {
+    this.press.reset();
   }
 
   private used(): number { return (this.item.state.usage?.upload ?? 0) + (this.item.state.usage?.download ?? 0); }
@@ -214,20 +222,32 @@ export struct ProfileCard {
       }
     }
     .width('100%')
+    .padding({ left: 16, right: 16, top: 10, bottom: 10 })
+    .constraintSize({ minHeight: 64 })
   }
 
   build() {
-    Button({ type: ButtonType.Normal, stateEffect: true }) {
-      this.CardContent()
+    Button({ type: ButtonType.Normal, stateEffect: false }) {
+      Stack({ alignContent: Alignment.TopStart }) {
+        PressRipple({ feedback: this.press, color: this.appStyle.palette.brandSoft })
+        this.CardContent()
+      }
+      .width('100%')
     }
     .width('100%')
-    .padding({ left: 16, right: 16, top: 10, bottom: 10 })
-    .constraintSize({ minHeight: 64 })
+    .padding(0)
     .backgroundColor(this.appStyle.palette.cardBackground)
     .borderRadius(24)
+    .clip(true)
+    .onSizeChange((_before: SizeOptions, after: SizeOptions): void => {
+      this.press.resize(Number(after.width), Number(after.height));
+    })
+    .onTouch((event: TouchEvent): void => {
+      this.press.touch(event, this.getUIContext(), this.motion);
+    })
     .accessibilitySelected(this.selected)
     .onClick((): void => { if (!this.contextMenuOpen) { this.onSelect(); } })
-    .bindContextMenu(this.MoreMenu(), ResponseType.LongPress, contextMenuOptions(undefined, {
+    .bindContextMenu(this.MoreMenu(), ResponseType.LongPress, contextMenuOptions(this.motion, {
       onWillAppear: (): void => { this.contextMenuOpen = true; },
       onDisappear: (): void => {
         if (this.pendingRemove) {
@@ -235,7 +255,10 @@ export struct ProfileCard {
           this.onRemove();
         }
       },
-      onDidDisappear: (): void => { this.contextMenuOpen = false; }
+      onDidDisappear: (): void => {
+        this.contextMenuOpen = false;
+        this.press.reset();
+      }
     }, 24, true))
   }
 }

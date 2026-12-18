@@ -385,6 +385,7 @@ export struct ProfilesPage {
         LazyForEach(this.rows, (item: ProfileItem) => {
           ListItem() {
             ProfileCard({ item: item, selected: this.store.selectedId() === item.id, currentTime: this.currentTime,
+              motion: !this.reduceMotion,
               applying: this.store.pending === item.id, running: this.store.coreReady && this.store.running === item.id,
               removable: this.store.canRemove(item.id), onSelect: (): void => { this.select(item); },
               onEdit: (): void => this.openEdit(item), onRemove: (): void => this.confirmRemove(item),
