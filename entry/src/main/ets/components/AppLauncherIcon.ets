@@ -342,8 +342,11 @@ export class AppLauncherIconState {
   @Trace bgMode: AppIconBgMode = 'original';
   /** 自选模式下记住的背景色 ID，切换模式再切回「自选」时自动恢复。 */
   @Trace customBgId: string = DEFAULT_CUSTOM_BG_ID;
-  @Trace switching: boolean = false;
   @Trace supported: boolean = true;
+  private switching: boolean = false;
+  private appliedId: string = '';
+  private appliedBgMode: AppIconBgMode = 'original';
+  private appliedCustomBgId: string = DEFAULT_CUSTOM_BG_ID;
   private context?: common.UIAbilityContext;
   private prefs?: preferences.Preferences;
   private refreshing?: Promise<void>;
@@ -434,6 +437,11 @@ export class AppLauncherIconState {
       } else if (savedMode !== undefined) {
         this.bgMode = savedMode;
       }
+      if (!this.switching) {
+        this.appliedId = this.currentId;
+        this.appliedBgMode = this.bgMode;
+        this.appliedCustomBgId = this.customBgId;
+      }
     } catch (error) {
       hilog.warn(DOMAIN, TAG, 'Could not read cached icon: %{public}d', errorCodeOf(error as Object));
     }
@@ -460,6 +468,7 @@ export class AppLauncherIconState {
       this.supported = false;
       return;
     }
+    const startGeneration = this.selectionGeneration;
     try {
       const list = await bundleManager.getAlternateIcons();
       this.supported = true;
@@ -472,22 +481,36 @@ export class AppLauncherIconState {
         }
       }
       this.iconIds = nextIds;
-      if (!this.switching) {
-        this.currentId = activeId;
+      if (!this.switching && this.selectionGeneration === startGeneration) {
+        let nextMode = this.bgMode;
+        let nextCustom = this.customBgId;
         const parsed = parseAlternateIconName(activeId);
-        if (this.bgMode === 'original' && parsed.bgId !== '') {
-          this.bgMode = 'custom';
-          this.customBgId = parsed.bgId;
-        } else if (this.bgMode === 'custom' && parsed.bgId === '') {
-          this.bgMode = 'original';
-        } else if (this.bgMode === 'custom' && parsed.bgId !== '') {
-          this.customBgId = parsed.bgId;
+        if (nextMode === 'original' && parsed.bgId !== '') {
+          nextMode = 'custom';
+          nextCustom = parsed.bgId;
+        } else if (nextMode === 'custom' && parsed.bgId === '') {
+          nextMode = 'original';
+        } else if (nextMode === 'custom' && parsed.bgId !== '') {
+          nextCustom = parsed.bgId;
         }
-        await this.persist();
+        const changed = activeId !== this.currentId || nextMode !== this.bgMode || nextCustom !== this.customBgId;
+        this.appliedId = activeId;
+        this.appliedBgMode = nextMode;
+        this.appliedCustomBgId = nextCustom;
+        if (changed) {
+          this.currentId = activeId;
+          this.bgMode = nextMode;
+          this.customBgId = nextCustom;
+          await this.persist();
+        }
         if (this.bgMode === 'theme' && this.latestTheme !== undefined) {
           const expected = composeAlternateIconName(this.styleId, matchThemeIconBg(this.latestTheme));
           if (expected !== activeId) {
-            await this.select(expected);
+            const synced = await this.select(expected);
+            if ((synced === 'ok' || synced === 'noop') && this.selectionGeneration === startGeneration) {
+              this.currentId = expected;
+              await this.persist();
+            }
             return;
           }
         }
@@ -511,29 +534,48 @@ export class AppLauncherIconState {
     const activeStyle = this.queuedTarget !== undefined ?
       parseAlternateIconName(this.queuedTarget).styleId : this.styleId;
     const targetName = composeAlternateIconName(activeStyle, matchThemeIconBg(theme));
-    if (targetName === this.currentId && this.inFlight === undefined) {
+    if (targetName === this.appliedId && this.inFlight === undefined) {
       return;
     }
-    await this.select(targetName);
+    const generation = this.selectionGeneration;
+    const result = await this.select(targetName);
+    if (result === 'ok' && this.selectionGeneration === generation) {
+      this.currentId = targetName;
+      await this.persist();
+    }
   }
 
-  /** 切换指定样式与背景模式（以及自选模式下的具体色板 ID），仅在系统调用成功后提交模式状态。 */
+  /** 切换指定样式与背景模式（以及自选模式下的具体色板 ID）；先同步更新界面状态，系统调用失败时再回滚。 */
   async applySelection(styleId: string, mode: AppIconBgMode, theme: AppIconThemeSnapshot,
     customBgId: string = this.customBgId): Promise<AppLauncherIconSwitchResult> {
     this.latestTheme = theme;
-    const generation = ++this.selectionGeneration;
     const safeCustom = appIconBgSpec(customBgId) !== undefined ? customBgId : DEFAULT_CUSTOM_BG_ID;
     const resolvedBg = mode === 'original' ? '' :
       (mode === 'theme' ? matchThemeIconBg(theme) : safeCustom);
     const targetName = composeAlternateIconName(styleId, resolvedBg);
-    const modeChanged = mode !== this.bgMode || (mode === 'custom' && safeCustom !== this.customBgId);
-    if (this.inFlight === undefined && targetName === this.currentId) {
-      if (!modeChanged) {
-        return 'noop';
-      }
-      this.bgMode = mode;
+    if (!isKnownAlternateIconName(targetName)) {
+      return 'failed';
+    }
+    if (!canIUse('SystemCapability.BundleManager.BundleFramework.Core')) {
+      this.supported = false;
+      return 'unsupported';
+    }
+    const uiChanged = targetName !== this.currentId || mode !== this.bgMode ||
+      (mode === 'custom' && safeCustom !== this.customBgId);
+    if (this.inFlight === undefined && targetName === this.appliedId && !uiChanged) {
+      return 'noop';
+    }
+    const generation = ++this.selectionGeneration;
+    // 在同一拍内合并更新预览与模式字段，避免背景页与抽屉分批重绘或回跳闪烁。
+    this.currentId = targetName;
+    this.bgMode = mode;
+    if (mode === 'custom') {
+      this.customBgId = safeCustom;
+    }
+    if (this.inFlight === undefined && targetName === this.appliedId) {
+      this.appliedBgMode = mode;
       if (mode === 'custom') {
-        this.customBgId = safeCustom;
+        this.appliedCustomBgId = safeCustom;
       }
       await this.persist();
       return 'ok';
@@ -543,13 +585,16 @@ export class AppLauncherIconState {
       return 'noop';
     }
     if (result === 'ok' || result === 'noop') {
-      this.bgMode = mode;
+      this.appliedBgMode = mode;
       if (mode === 'custom') {
-        this.customBgId = safeCustom;
+        this.appliedCustomBgId = safeCustom;
       }
       await this.persist();
       return 'ok';
     }
+    this.currentId = this.appliedId;
+    this.bgMode = this.appliedBgMode;
+    this.customBgId = this.appliedCustomBgId;
     return result;
   }
 
@@ -567,7 +612,7 @@ export class AppLauncherIconState {
         this.queuedWaiters.push(resolve);
       });
     }
-    if (targetId === this.currentId) {
+    if (targetId === this.appliedId) {
       return Promise.resolve('noop');
     }
     const run = this.applyLoop(targetId);
@@ -584,7 +629,7 @@ export class AppLauncherIconState {
       while (target !== undefined) {
         const currentTarget = target;
         const waiters = firstPass ? [] : this.queuedWaiters.splice(0, this.queuedWaiters.length);
-        const result = currentTarget === this.currentId ? 'noop' : await this.applyOnce(currentTarget);
+        const result = currentTarget === this.appliedId ? 'noop' : await this.applyOnce(currentTarget);
         if (firstPass) {
           firstResult = result;
           firstPass = false;
@@ -617,8 +662,7 @@ export class AppLauncherIconState {
     try {
       await bundleManager.setAlternateIcon(targetId);
       this.supported = true;
-      this.currentId = targetId;
-      await this.persist();
+      this.appliedId = targetId;
       this.syncPcWindowIcon(targetId).catch((): void => {});
       return 'ok';
     } catch (error) {
@@ -626,8 +670,7 @@ export class AppLauncherIconState {
       // 当前本就使用默认图标时再传空串会抛 17700309，视为已处于默认状态。
       if (targetId === '' && code === ERR_NO_ALTERNATE_ENABLED) {
         this.supported = true;
-        this.currentId = '';
-        await this.persist();
+        this.appliedId = '';
         this.syncPcWindowIcon('').catch((): void => {});
         return 'ok';
       }
@@ -654,9 +697,9 @@ export class AppLauncherIconState {
     try {
       const store = this.prefs ?? await preferences.getPreferences(context, { name: PREF_STORE });
       this.prefs = store;
-      await store.put(PREF_KEY_ACTIVE, this.currentId);
-      await store.put(PREF_KEY_MODE, this.bgMode);
-      await store.put(PREF_KEY_CUSTOM_BG, this.customBgId);
+      await store.put(PREF_KEY_ACTIVE, this.appliedId);
+      await store.put(PREF_KEY_MODE, this.appliedBgMode);
+      await store.put(PREF_KEY_CUSTOM_BG, this.appliedCustomBgId);
       await store.flush();
     } catch (error) {
       hilog.warn(DOMAIN, TAG, 'Could not persist active icon: %{public}d', errorCodeOf(error as Object));

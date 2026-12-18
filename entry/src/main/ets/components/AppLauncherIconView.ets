@@ -1,11 +1,9 @@
 import {
   AppLauncherIconSpec, appIconBgSpec, appIconShadowArgb, appLauncherIconSpec
 } from './AppLauncherIcon';
-import { SETTLE_SPRING } from './SheetParts';
 
 /**
- * 应用图标双层合成预览：原配背景保留毛毡/剪纸/珐琅专属纹理图，自选色板背景使用纯色底加透明前景，
- * 切换色板颜色时底色以弹簧动画平滑过渡。
+ * 应用图标双层合成预览：原配背景保留毛毡/剪纸/珐琅专属纹理图，自选色板背景使用纯色底加透明前景。
  */
 @ComponentV2
 export struct AppLauncherIconView {
@@ -37,27 +35,24 @@ export struct AppLauncherIconView {
   build() {
     Stack({ alignContent: Alignment.Center }) {
       Stack({ alignContent: Alignment.Center }) {
-        Row()
-          .width(this.iconSide)
-          .height(this.iconSide)
-          .backgroundColor(this.customBgHex() !== '' ? this.customBgHex() : Color.Transparent)
-          .animation(this.motion ? { curve: SETTLE_SPRING } : { duration: 0 })
-
         Image(this.spec().preview)
           .width(this.iconSide)
           .height(this.iconSide)
           .draggable(false)
           .syncLoad(true)
-          .opacity(this.customBgHex() === '' ? 1 : 0)
-          .animation(this.motion ? { duration: 180, curve: Curve.EaseOut } : { duration: 0 })
 
-        Image(this.spec().foreground)
-          .width(this.iconSide)
-          .height(this.iconSide)
-          .draggable(false)
-          .syncLoad(true)
-          .opacity(this.customBgHex() === '' ? 0 : 1)
-          .animation(this.motion ? { duration: 180, curve: Curve.EaseOut } : { duration: 0 })
+        if (this.customBgHex() !== '') {
+          Row()
+            .width(this.iconSide)
+            .height(this.iconSide)
+            .backgroundColor(this.customBgHex())
+
+          Image(this.spec().foreground)
+            .width(this.iconSide)
+            .height(this.iconSide)
+            .draggable(false)
+            .syncLoad(true)
+        }
       }
       .width(this.iconSide)
       .height(this.iconSide)
@@ -72,6 +67,5 @@ export struct AppLauncherIconView {
       color: this.resolvedShadow(),
       offsetY: this.shadowOffsetY
     } : { radius: 0, color: Color.Transparent })
-    .animation(this.motion ? { curve: SETTLE_SPRING } : { duration: 0 })
   }
 }

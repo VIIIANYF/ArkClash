@@ -4,8 +4,8 @@ import { AppearanceState, appAppearance } from '../../components/AppearanceState
 import {
   APP_ICON_BG_GROUPS, APP_LAUNCHER_ICONS, AppIconBgGroup, AppIconBgGroupOption, AppIconBgMode, AppIconBgSpec,
   AppIconThemeSnapshot, AppLauncherIconSpec, AppLauncherIconState, AppLauncherIconSwitchResult,
-  appIconBackgroundsInGroup, appIconBgSpec, appIconGlowHex, appLauncherIcon, appLauncherIconSpec,
-  composeAlternateIconName, matchThemeIconBg
+  appIconBackgroundsInGroup, appIconBgSpec, appIconGlowHex, appIconShadowArgb, appLauncherIcon,
+  matchThemeIconBg
 } from '../../components/AppLauncherIcon';
 import { AppLauncherIconView } from '../../components/AppLauncherIconView';
 import { CapsuleSeg, CapsuleSegOption } from '../../components/CapsuleSeg';
@@ -19,7 +19,8 @@ import { PAGE_GUTTER } from '../../components/Theme';
 
 const ICON_COLUMNS = 4;
 const SWATCH_SLOTS: number[] = [0, 1, 2, 3, 4, 5, 6, 7];
-const HERO_SPRING: ICurve = curves.springMotion(0.42, 0.78);
+const HERO_EXIT_MS = 90;
+const HERO_FADE_MS = 150;
 const TILE_STAGGER_MS = 26;
 
 const BG_MODE_OPTIONS: CapsuleSegOption[] = [
@@ -34,12 +35,6 @@ interface AppIconGridCell {
   key: string;
   spec: AppLauncherIconSpec | undefined;
   tileIndex: number;
-}
-
-interface PendingIconIntent {
-  styleId: string;
-  bgMode: AppIconBgMode;
-  customBgId: string;
 }
 
 function buildIconGridRows(icons: AppLauncherIconSpec[], columns: number): AppIconGridCell[][] {
@@ -62,32 +57,23 @@ function buildIconGridRows(icons: AppLauncherIconSpec[], columns: number): AppIc
 
 const ICON_ROWS: AppIconGridCell[][] = buildIconGridRows(APP_LAUNCHER_ICONS, ICON_COLUMNS);
 
+// 保持 72vp 槽位与投影静止，仅在原位做纯透明度交叉淡化，不做缩放或位移。
+const HERO_ICON_TRANSITION: TransitionEffect = TransitionEffect.asymmetric(
+  TransitionEffect.OPACITY.animation({ duration: HERO_FADE_MS, curve: Curve.EaseOut }),
+  TransitionEffect.OPACITY.animation({ duration: 70, delay: 80, curve: Curve.EaseIn })
+);
+
+const HERO_TEXT_TRANSITION: TransitionEffect = TransitionEffect.asymmetric(
+  TransitionEffect.OPACITY.animation({ duration: HERO_FADE_MS, curve: Curve.EaseOut }),
+  TransitionEffect.OPACITY.animation({ duration: HERO_EXIT_MS, curve: Curve.EaseIn })
+);
+
 function heroIconTransition(motion: boolean): TransitionEffect {
-  if (!motion) {
-    return TransitionEffect.IDENTITY;
-  }
-  return TransitionEffect.asymmetric(
-    TransitionEffect.OPACITY
-      .combine(TransitionEffect.scale({ x: 0.72, y: 0.72 }))
-      .combine(TransitionEffect.rotate({ angle: -7 }))
-      .animation({ curve: HERO_SPRING }),
-    TransitionEffect.OPACITY
-      .combine(TransitionEffect.scale({ x: 1.12, y: 1.12 }))
-      .combine(TransitionEffect.rotate({ angle: 6 }))
-      .animation({ duration: 140, curve: Curve.EaseIn })
-  );
+  return motion ? HERO_ICON_TRANSITION : TransitionEffect.IDENTITY;
 }
 
 function heroTextTransition(motion: boolean): TransitionEffect {
-  if (!motion) {
-    return TransitionEffect.IDENTITY;
-  }
-  return TransitionEffect.asymmetric(
-    TransitionEffect.OPACITY
-      .combine(TransitionEffect.translate({ y: 5 }))
-      .animation({ curve: SETTLE_SPRING, delay: 35 }),
-    TransitionEffect.OPACITY.animation({ duration: 75, curve: Curve.Sharp })
-  );
+  return motion ? HERO_TEXT_TRANSITION : TransitionEffect.IDENTITY;
 }
 
 function glowWash(hex: string, dark: boolean): string {
@@ -120,7 +106,6 @@ struct AppIconPreviewStage {
   @Param @Require displayStyleId: string;
   @Param @Require displayBgId: string;
   @Param @Require displayMode: AppIconBgMode;
-  @Param applying: boolean = false;
   @Param motion: boolean = true;
 
   private activeBg(): AppIconBgSpec | undefined {
@@ -155,29 +140,41 @@ struct AppIconPreviewStage {
             [Color.Transparent, 0.72]
           ]
         })
-        .animation(this.motion ? { curve: SETTLE_SPRING } : { duration: 0 })
 
       Row({ space: 16 }) {
+        // 单层投影挂在外框，避免切换交叉期间两枚图标投影叠加发重。
         Stack({ alignContent: Alignment.Center }) {
-          ForEach(APP_LAUNCHER_ICONS, (spec: AppLauncherIconSpec) => {
-            if (this.displayStyleId === spec.id) {
-              Column() {
-                AppLauncherIconView({
-                  styleId: spec.id,
-                  bgId: this.displayBgId,
-                  iconSide: 72,
-                  cornerRadius: 18.5,
-                  motion: this.motion,
-                  shadowRadius: 18,
-                  shadowOffsetY: 6
-                })
+          Stack({ alignContent: Alignment.Center }) {
+            ForEach(APP_LAUNCHER_ICONS, (spec: AppLauncherIconSpec) => {
+              if (this.displayStyleId === spec.id) {
+                Column() {
+                  AppLauncherIconView({
+                    styleId: spec.id,
+                    bgId: this.displayBgId,
+                    iconSide: 72,
+                    cornerRadius: 18.5,
+                    motion: false,
+                    elevated: false
+                  })
+                }
+                .zIndex(this.displayStyleId === spec.id ? 1 : 0)
+                .transition(heroIconTransition(this.motion))
               }
-              .transition(heroIconTransition(this.motion))
-            }
-          }, (spec: AppLauncherIconSpec): string => spec.id)
+            }, (spec: AppLauncherIconSpec): string => spec.id)
+          }
+          .width(72)
+          .height(72)
+          .borderRadius(18.5)
+          .clip(true)
         }
         .width(72)
         .height(72)
+        .borderRadius(18.5)
+        .shadow({
+          radius: 18,
+          color: appIconShadowArgb(this.displayStyleId, this.displayBgId),
+          offsetY: 6
+        })
         .flexShrink(0)
 
         Column({ space: 6 }) {
@@ -201,19 +198,12 @@ struct AppIconPreviewStage {
             .constraintSize({ minHeight: 25 })
 
             Row({ space: 5 }) {
-              if (this.applying) {
-                LoadingProgress()
-                  .width(12)
-                  .height(12)
-                  .color(this.appStyle.palette.brand)
-              } else {
-                SymbolIcon({
-                  symbol: $r('sys.symbol.checkmark'),
-                  iconSize: 11,
-                  iconColor: this.appStyle.palette.brand
-                })
-              }
-              Text(this.applying ? $r('app.string.theme_app_icon_applying') : $r('app.string.theme_app_icon_active'))
+              SymbolIcon({
+                symbol: $r('sys.symbol.checkmark'),
+                iconSize: 11,
+                iconColor: this.appStyle.palette.brand
+              })
+              Text($r('app.string.theme_app_icon_active'))
                 .fontFamily(this.appStyle.fontFamily)
                 .fontSize(11.5)
                 .fontWeight(600)
@@ -225,7 +215,6 @@ struct AppIconPreviewStage {
             .borderRadius(11)
             .flexShrink(0)
             .backgroundColor(this.appStyle.palette.brandSoft)
-            .animation(this.motion ? { curve: SETTLE_SPRING } : { duration: 0 })
           }
           .width('100%')
           .alignItems(VerticalAlign.Center)
@@ -236,7 +225,6 @@ struct AppIconPreviewStage {
               .height(8)
               .borderRadius(4)
               .backgroundColor(this.stageGlowHex())
-              .animation(this.motion ? { curve: SETTLE_SPRING } : { duration: 0 })
 
             Text(this.backgroundCaption())
               .fontFamily(this.appStyle.fontFamily)
@@ -251,14 +239,22 @@ struct AppIconPreviewStage {
               .fontSize(13)
               .fontColor($r('sys.color.font_tertiary'))
 
-            Text(appLauncherIconSpec(this.displayStyleId).description)
-              .fontFamily(this.appStyle.fontFamily)
-              .fontSize(13)
-              .lineHeight(18)
-              .fontColor($r('sys.color.font_tertiary'))
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-              .layoutWeight(1)
+            Stack({ alignContent: Alignment.Start }) {
+              ForEach(APP_LAUNCHER_ICONS, (spec: AppLauncherIconSpec) => {
+                if (this.displayStyleId === spec.id) {
+                  Text(spec.description)
+                    .fontFamily(this.appStyle.fontFamily)
+                    .fontSize(13)
+                    .lineHeight(18)
+                    .fontColor($r('sys.color.font_tertiary'))
+                    .maxLines(1)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
+                    .transition(heroTextTransition(this.motion))
+                }
+              }, (spec: AppLauncherIconSpec): string => `desc:${spec.id}`)
+            }
+            .layoutWeight(1)
+            .constraintSize({ minHeight: 18 })
           }
           .width('100%')
           .alignItems(VerticalAlign.Center)
@@ -511,7 +507,7 @@ struct AppIconBackgroundCard {
         }
       })
 
-      Column() {
+      Stack({ alignContent: Alignment.Center }) {
         if (this.bgMode === 'original') {
           Row({ space: 10 }) {
             SymbolIcon({
@@ -627,8 +623,7 @@ struct AppIconBackgroundCard {
         }
       }
       .width('100%')
-      .constraintSize({ minHeight: 80 })
-      .justifyContent(FlexAlign.Center)
+      .constraintSize({ minHeight: 84 })
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)
@@ -649,7 +644,6 @@ export struct AppIconSheet {
   @Event onClose: () => void = (): void => {};
   @Local private entered: boolean = false;
   @Local private activeGroup: AppIconBgGroup = 'classic';
-  @Local private pendingIntent: PendingIconIntent | undefined = undefined;
   private mounted: boolean = false;
   private pickGeneration: number = 0;
 
@@ -671,15 +665,15 @@ export struct AppIconSheet {
   }
 
   private shownStyleId(): string {
-    return this.pendingIntent !== undefined ? this.pendingIntent.styleId : this.launcherIcon.styleId;
+    return this.launcherIcon.styleId;
   }
 
   private shownBgMode(): AppIconBgMode {
-    return this.pendingIntent !== undefined ? this.pendingIntent.bgMode : this.launcherIcon.bgMode;
+    return this.launcherIcon.bgMode;
   }
 
   private shownCustomBgId(): string {
-    return this.pendingIntent !== undefined ? this.pendingIntent.customBgId : this.launcherIcon.customBgId;
+    return this.launcherIcon.customBgId;
   }
 
   private shownBgId(): string {
@@ -700,8 +694,9 @@ export struct AppIconSheet {
     if (initialBg !== undefined) {
       this.activeGroup = initialBg.group;
     }
+    const initialGeneration = this.pickGeneration;
     this.launcherIcon.refresh().then((): void => {
-      if (!this.mounted || this.pendingIntent !== undefined) {
+      if (!this.mounted || this.pickGeneration !== initialGeneration) {
         return;
       }
       const syncedBg = appIconBgSpec(this.launcherIcon.customBgId);
@@ -724,53 +719,19 @@ export struct AppIconSheet {
     } catch (_error) {}
   }
 
-  private summaryText(styleId: string, mode: AppIconBgMode, resolvedBgId: string): string {
-    const ui = this.getUIContext();
-    const styleName = uiResourceText(ui, appLauncherIconSpec(styleId).label);
-    if (mode === 'original') {
-      return styleName;
-    }
-    const bg = appIconBgSpec(resolvedBgId);
-    if (bg === undefined) {
-      return styleName;
-    }
-    if (mode === 'theme') {
-      return `${styleName} · ${uiResourceText(ui, $r('app.string.theme_app_icon_mode_theme'))}`;
-    }
-    return `${styleName} · ${uiResourceText(ui, bg.label)}`;
-  }
-
   private async commitIntent(nextStyleId: string, nextMode: AppIconBgMode, nextCustomBgId: string): Promise<void> {
     if (!this.launcherIcon.supported) {
       this.showToast($r('app.string.theme_app_icon_unsupported'));
       return;
     }
-    const theme = this.currentThemeSnapshot();
-    const resolvedBg = nextMode === 'original' ? '' :
-      (nextMode === 'theme' ? matchThemeIconBg(theme) : nextCustomBgId);
-    const targetName = composeAlternateIconName(nextStyleId, resolvedBg);
-    const shownName = composeAlternateIconName(this.shownStyleId(), this.shownBgId());
-    if (targetName === shownName && nextMode === this.shownBgMode() && nextCustomBgId === this.shownCustomBgId()) {
-      return;
-    }
     const generation = ++this.pickGeneration;
-    const applyLocal = (): void => {
-      this.pendingIntent = { styleId: nextStyleId, bgMode: nextMode, customBgId: nextCustomBgId };
-    };
-    if (this.motionEnabled() && nextMode !== this.shownBgMode()) {
-      this.getUIContext().animateTo({ curve: SETTLE_SPRING }, applyLocal);
-    } else {
-      applyLocal();
-    }
+    const theme = this.currentThemeSnapshot();
     const result: AppLauncherIconSwitchResult =
       await this.launcherIcon.applySelection(nextStyleId, nextMode, theme, nextCustomBgId);
     if (!this.mounted || generation !== this.pickGeneration) {
       return;
     }
-    this.pendingIntent = undefined;
-    if (result === 'ok') {
-      this.showToast($r('app.string.theme_app_icon_switched', this.summaryText(nextStyleId, nextMode, resolvedBg)));
-    } else if (result === 'theme_conflict') {
+    if (result === 'theme_conflict') {
       this.showToast($r('app.string.theme_app_icon_theme_conflict'));
     } else if (result === 'unsupported') {
       this.showToast($r('app.string.theme_app_icon_unsupported'));
@@ -785,7 +746,6 @@ export struct AppIconSheet {
         SheetTitleBar({
           heading: $r('app.string.theme_app_icon'),
           subheading: $r('app.string.theme_app_icon_subtitle'),
-          closable: !this.launcherIcon.switching,
           onClose: (): void => this.onClose()
         })
 
@@ -794,7 +754,6 @@ export struct AppIconSheet {
             displayStyleId: this.shownStyleId(),
             displayBgId: this.shownBgId(),
             displayMode: this.shownBgMode(),
-            applying: this.launcherIcon.switching,
             motion: this.motionEnabled()
           })
         }

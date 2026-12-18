@@ -379,6 +379,8 @@ export struct ThemePage {
         }, (seed: number): string => `${seed}`)
       }
       .width('100%')
+      // 8 枚 36vp 色块按最大 12vp 间距封顶（288 + 7×12 = 372vp），宽屏左对齐不拉散。
+      .constraintSize({ maxWidth: 372 })
       .justifyContent(FlexAlign.SpaceBetween)
     }
     .alignItems(HorizontalAlign.Start)
@@ -473,12 +475,7 @@ export struct ThemePage {
       height: SheetSize.FIT_CONTENT,
       showClose: false,
       systemMaterial: this.appStyle.sheetMaterial(),
-      backgroundColor: this.appStyle.palette.pageBackground,
-      onWillDismiss: (action: DismissSheetAction): void => {
-        if (!this.launcherIcon.switching) {
-          action.dismiss();
-        }
-      }
+      backgroundColor: this.appStyle.palette.pageBackground
     }))
     this.Rule()
     Row({ space: 12 }) {
@@ -572,9 +569,7 @@ export struct ThemePage {
     AppIconSheet({
       reduceMotion: this.reduceMotion,
       onClose: (): void => {
-        if (!this.launcherIcon.switching) {
-          this.appIconOpen = false;
-        }
+        this.appIconOpen = false;
       }
     })
   }
