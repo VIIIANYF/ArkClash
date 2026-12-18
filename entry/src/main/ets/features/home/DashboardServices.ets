@@ -1,4 +1,3 @@
-import { LengthMetrics } from '@kit.ArkUI';
 import { adaptiveSheet } from '../../components/WindowInsets';
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
 import { common } from '@kit.AbilityKit';
@@ -219,7 +218,6 @@ export struct DashboardServices {
         .scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring)
         .cachedCount(2, true)
-        .fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(16) })
         .contentEndOffset(24)
       } else {
         List({ space: 8 }) {
@@ -243,7 +241,6 @@ export struct DashboardServices {
         .clipContent(ContentClipMode.SAFE_AREA)
         .scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring)
-        .fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(16) })
         .contentEndOffset(24)
       }
     }

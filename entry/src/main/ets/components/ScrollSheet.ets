@@ -1,6 +1,8 @@
+import { LengthMetrics } from '@kit.ArkUI';
+import { HdsNavigation, HdsNavigationTitleMode, TitleBarContentOptions } from '@kit.UIDesignKit';
 import { AppearanceState, appAppearance } from './AppearanceState';
 import { SymbolIcon } from './SymbolIcon';
-import { HEADER_ACTION, HEADER_GAP, PAGE_GUTTER } from './Theme';
+import { HEADER_ACTION, HEADER_GAP, PAGE_GUTTER, immersiveTitleStyle } from './Theme';
 import { WindowInsets, windowInsets } from './WindowInsets';
 
 /** 窄屏多档位抽屉下系统已为 dragBar 预留 16vp，内层标题从 0vp 起以对齐原生 bindSheet 标题栏。 */
@@ -11,7 +13,19 @@ export const SHEET_HEADER_TOP_PLAIN = 16;
 export const SHEET_CONTENT_GAP = 12;
 
 const SINGLE_LINE_HEADER_HEIGHT = 40;
-const TWO_LINE_HEADER_HEIGHT = 44;
+/** 主标题 26vp 相对 40vp 圆形按钮居中时的顶偏：(40 - 26) / 2 = 7vp，单双行标题统一以此对齐。 */
+const TITLE_BASELINE_OFFSET = 7;
+const TWO_LINE_HEADER_HEIGHT = TITLE_BASELINE_OFFSET + 26 + 1 + 17;
+
+interface ScrollSheetHeaderState {
+  heading: ResourceStr;
+  subheading: ResourceStr;
+  showClose: boolean;
+  closable: boolean;
+  topPadding: number;
+  hasCustomTitle: boolean;
+  hasActions: boolean;
+}
 
 @Builder
 function emptySheetSlot() {}
@@ -26,10 +40,11 @@ struct SheetSlot {
 }
 
 /**
- * 可纵向滚动抽屉的统一外壳（与 TabPage / ScrollDestination 对齐）：
+ * 可纵向滚动抽屉的统一外壳（与 TabPage / ScrollDestination 共用 HDS 原生沉浸渐变模糊标题栏）：
  * - 标题栏顶距对齐系统 bindSheet 原生标题栏（有 dragBar 时 0vp，无 dragBar 时 16vp）；
+ * - 单双行主标题均按 40vp 按钮垂直居中基线（+7vp）对齐，避免有副标题时主标题偏高；
  * - 标题区与首项正文统一留白 12vp（通过 safeAreaPadding 下推，内容须配合 clipContent(ContentClipMode.SAFE_AREA)）；
- * - 向上滚动时正文从固定标题栏与操作按钮背后穿过，标题区呈现沉浸模糊；
+ * - 向上滚动时正文从固定标题栏与操作按钮背后穿过，标题区复用 immersiveTitleStyle 原生渐进模糊；
  * - 配合 adaptiveSheet({ showClose: false, ... }) 使用，不传系统 title。
  */
 @ComponentV2
@@ -48,100 +63,121 @@ export struct ScrollSheet {
   @Param actions?: () => void = undefined;
   @BuilderParam content: () => void = emptySheetSlot;
   @Event onClose: () => void = (): void => {};
-  @Local private measuredHeaderHeight: number = 0;
 
   private topPadding(): number {
     return this.dragBar && !this.insets.wide ? SHEET_HEADER_TOP_DRAG : SHEET_HEADER_TOP_PLAIN;
   }
 
-  private headerHeight(): number {
-    if (this.measuredHeaderHeight > 0) {
-      return this.measuredHeaderHeight;
-    }
+  private estimatedHeaderHeight(topPad: number): number {
     const base = this.subheading !== '' ? TWO_LINE_HEADER_HEIGHT : SINGLE_LINE_HEADER_HEIGHT;
-    return base + this.topPadding() + SHEET_CONTENT_GAP;
+    return base + topPad + SHEET_CONTENT_GAP;
+  }
+
+  private headerHeight(): number {
+    return this.estimatedHeaderHeight(this.topPadding());
+  }
+
+  private titleBarContent(): TitleBarContentOptions {
+    // 在 titleBar 的观察边界读取状态，确保 heading/subheading/topPadding 变化时 HDS 标题栏同步刷新。
+    const state: ScrollSheetHeaderState = {
+      heading: this.heading,
+      subheading: this.subheading,
+      showClose: this.showClose,
+      closable: this.closable,
+      topPadding: this.topPadding(),
+      hasCustomTitle: this.titleContent !== undefined,
+      hasActions: this.actions !== undefined
+    };
+    return {
+      stackBuilderContent: {
+        builder: (): void => this.Header(state),
+        updated: true
+      }
+    };
+  }
+
+  @Builder
+  Header($$: ScrollSheetHeaderState) {
+    Row({ space: HEADER_GAP }) {
+      if ($$.hasCustomTitle) {
+        Column() {
+          SheetSlot({ render: (): void => { this.titleContent?.(); } })
+        }
+        .layoutWeight(1)
+        .height(SINGLE_LINE_HEADER_HEIGHT)
+        .justifyContent(FlexAlign.Center)
+      } else {
+        Column({ space: 1 }) {
+          Text($$.heading)
+            .fontFamily(this.appStyle.fontFamily)
+            .fontSize(20)
+            .lineHeight(26)
+            .fontWeight(600)
+            .fontColor($r('sys.color.font_primary'))
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+          if ($$.subheading !== '') {
+            Text($$.subheading)
+              .fontFamily(this.appStyle.fontFamily)
+              .fontSize(12.5)
+              .lineHeight(17)
+              .fontColor($r('sys.color.font_secondary'))
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+          }
+        }
+        .alignItems(HorizontalAlign.Start)
+        .layoutWeight(1)
+        .padding({ top: TITLE_BASELINE_OFFSET })
+      }
+
+      if ($$.hasActions) {
+        SheetSlot({ render: (): void => { this.actions?.(); } })
+      }
+
+      if ($$.showClose) {
+        Button({ type: ButtonType.Circle, stateEffect: true }) {
+          Stack() {
+            SymbolIcon({ symbol: $r('sys.symbol.xmark'), iconSize: 20, iconColor: $r('sys.color.icon_primary') })
+          }
+          .width('100%')
+          .height('100%')
+          .backgroundColor($r('sys.color.comp_background_tertiary'))
+        }
+        .attributeModifier(HEADER_ACTION)
+        .backgroundColor(Color.Transparent)
+        .clip(true)
+        .systemMaterial(this.appStyle.headerMaterial())
+        .accessibilityText($r('app.string.action_close'))
+        .onClick((): void => { if ($$.closable) { this.onClose(); } })
+      }
+    }
+    .width('100%')
+    .height(this.estimatedHeaderHeight($$.topPadding))
+    .padding({ left: PAGE_GUTTER, right: PAGE_GUTTER, top: $$.topPadding, bottom: SHEET_CONTENT_GAP })
+    .alignItems(VerticalAlign.Top)
   }
 
   build() {
-    Stack({ alignContent: Alignment.Top }) {
-      Column() {
+    HdsNavigation() {
+      Stack() {
         this.content()
       }
       .width('100%')
       .height('100%')
       .safeAreaPadding({ top: this.headerHeight() })
-
-      Column()
-        .width('100%')
-        .height(this.headerHeight())
-        .backgroundColor(this.appStyle.glass === 'none' ? this.appStyle.palette.pageBackground : Color.Transparent)
-        .backdropBlur(this.appStyle.glass === 'none' ? 0 : 20)
-        .hitTestBehavior(HitTestMode.Transparent)
-
-      Row({ space: HEADER_GAP }) {
-        if (this.titleContent !== undefined) {
-          Column() {
-            SheetSlot({ render: (): void => { this.titleContent?.(); } })
-          }
-          .layoutWeight(1)
-          .height(SINGLE_LINE_HEADER_HEIGHT)
-          .justifyContent(FlexAlign.Center)
-        } else {
-          Column({ space: 1 }) {
-            Text(this.heading)
-              .fontFamily(this.appStyle.fontFamily)
-              .fontSize(20)
-              .lineHeight(26)
-              .fontWeight(600)
-              .fontColor($r('sys.color.font_primary'))
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-            if (this.subheading !== '') {
-              Text(this.subheading)
-                .fontFamily(this.appStyle.fontFamily)
-                .fontSize(12.5)
-                .lineHeight(17)
-                .fontColor($r('sys.color.font_secondary'))
-                .maxLines(1)
-                .textOverflow({ overflow: TextOverflow.Ellipsis })
-            }
-          }
-          .alignItems(HorizontalAlign.Start)
-          .layoutWeight(1)
-        }
-
-        if (this.actions !== undefined) {
-          SheetSlot({ render: (): void => { this.actions?.(); } })
-        }
-
-        if (this.showClose) {
-          Button({ type: ButtonType.Circle, stateEffect: true }) {
-            Stack() {
-              SymbolIcon({ symbol: $r('sys.symbol.xmark'), iconSize: 20, iconColor: $r('sys.color.icon_primary') })
-            }
-            .width('100%')
-            .height('100%')
-            .backgroundColor($r('sys.color.comp_background_tertiary'))
-          }
-          .attributeModifier(HEADER_ACTION)
-          .backgroundColor(Color.Transparent)
-          .clip(true)
-          .systemMaterial(this.appStyle.headerMaterial())
-          .accessibilityText($r('app.string.action_close'))
-          .onClick((): void => { if (this.closable) { this.onClose(); } })
-        }
-      }
-      .width('100%')
-      .constraintSize({ minHeight: SINGLE_LINE_HEADER_HEIGHT + this.topPadding() + SHEET_CONTENT_GAP })
-      .padding({ left: PAGE_GUTTER, right: PAGE_GUTTER, top: this.topPadding(), bottom: SHEET_CONTENT_GAP })
-      .alignItems(VerticalAlign.Center)
-      .onSizeChange((_prev: SizeOptions, next: SizeOptions): void => {
-        const height = Number(next.height ?? 0);
-        if (height > 0 && height !== this.measuredHeaderHeight) {
-          this.measuredHeaderHeight = height;
-        }
-      })
     }
+    .titleBar({
+      padding: { start: LengthMetrics.vp(0), end: LengthMetrics.vp(0) },
+      avoidLayoutSafeArea: false,
+      style: immersiveTitleStyle(this.appStyle.glass),
+      content: this.titleBarContent()
+    })
+    .titleMode(HdsNavigationTitleMode.MINI)
+    .hideBackButton(true)
+    .hideToolBar(true)
+    .mode(NavigationMode.Stack)
+    .backgroundColor(Color.Transparent)
     .width('100%')
     .height('100%')
   }
