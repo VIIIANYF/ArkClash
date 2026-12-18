@@ -38,18 +38,68 @@ fn configured(yaml: &[u8]) -> RunningConfig {
     }
 }
 
+fn temporary_home() -> tempfile::TempDir {
+    #[cfg(target_env = "ohos")]
+    {
+        ark_platform::install_network_hooks();
+        tempfile::tempdir_in(".").unwrap()
+    }
+    #[cfg(not(target_env = "ohos"))]
+    tempfile::tempdir().unwrap()
+}
+
+#[tokio::test]
+async fn tailscale_login_fails_closed_and_releases_its_state_directory() {
+    use mahoro_core::config::parse_and_validate_at;
+    use mahoro_outbound::tailscale_network::set_tailscale_network_provider;
+    use std::io::{Error, ErrorKind};
+
+    let home = temporary_home();
+    let config = parse_and_validate_at(
+        br#"
+find-process-mode: 'off'
+proxies:
+  - {name: overlay, type: tailscale, state-dir: session, control-url: 'http://127.0.0.1:1'}
+rules: ['MATCH,REJECT']
+"#,
+        home.path(),
+    )
+    .unwrap();
+    let tunnel =
+        Tunnel::from_validated_config_at(&config, None, ConnectionManager::new(), home.path())
+            .unwrap();
+    let node = tunnel.get_proxy("overlay").unwrap();
+    let ctx = tunnel.dial_context();
+    let state = home.path().join("session");
+    assert!(!state.exists());
+
+    let previous = set_tailscale_network_provider(Some(Arc::new(|| {
+        Err(Error::new(ErrorKind::NetworkDown, "private interface"))
+    })));
+    let result = node.tailscale_login(&ctx).await;
+    set_tailscale_network_provider(previous);
+    let error = result.unwrap_err();
+    assert_eq!(error.kind(), ErrorKind::NetworkDown);
+    assert!(!error.to_string().contains("private interface"));
+
+    #[cfg(target_env = "ohos")]
+    {
+        // 实验开关缺失也会返回 PermissionDenied，不能把它误判成平台拒绝。
+        let error = node.tailscale_login(&ctx).await.unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::PermissionDenied);
+        assert!(error.to_string().contains("network provider"));
+    }
+    #[cfg(unix)]
+    std::fs::File::open(state).unwrap().try_lock().unwrap();
+}
+
 #[tokio::test]
 async fn geo_updates_preserve_manual_choices_without_persisting_them_across_profiles() {
     use mahoro_core::Geodata;
     use mahoro_core::cache::CacheStore;
     use mahoro_core::config::parse_and_validate_at;
 
-    #[cfg(target_env = "ohos")]
-    ark_platform::install_network_hooks();
-    #[cfg(target_env = "ohos")]
-    let dir = tempfile::tempdir_in(".").unwrap();
-    #[cfg(not(target_env = "ohos"))]
-    let dir = tempfile::tempdir().unwrap();
+    let dir = temporary_home();
     let home = dir.path();
     // 单个 CN 列表，只有 192.0.2.1/32。
     let mut bytes = vec![
@@ -115,12 +165,7 @@ async fn provider_files_publish_valid_snapshots_and_survive_reload() {
     use std::time::Duration;
     use tokio_util::sync::CancellationToken;
 
-    #[cfg(target_env = "ohos")]
-    ark_platform::install_network_hooks();
-    #[cfg(target_env = "ohos")]
-    let dir = tempfile::tempdir_in(".").unwrap();
-    #[cfg(not(target_env = "ohos"))]
-    let dir = tempfile::tempdir().unwrap();
+    let dir = temporary_home();
     let home = dir.path();
     let config = parse_and_validate_at(
         br#"

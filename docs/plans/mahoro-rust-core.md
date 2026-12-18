@@ -288,6 +288,12 @@ flowchart LR
 - `Tunnel::geo_runtime()` 取得本代运行时；`prepare_update` 接受最多 64 MiB 的四类数据库，在后台暂存并校验。候选持有同目录同资源的更新锁，取消时直接丢弃，不跨配置锁等下一次准备。提交前重新从当前隧道取得运行时并调用 `install`；旧代候选或重命名失败不发布。已开始的查询继续持有旧读者，后续查询使用新 MMDB 或对应 DAT 的新匹配器缓存。
 - 宿主用 `CacheStore::open_without_selections` 保留其他磁盘缓存，或用 `CacheStore::in_memory` 完全不落盘。两种模式都不读写全局选择，配置中的 `profile.store-selected` 和热重载不能重新启用它。每份配置的节点选择由 ArkClash 恢复，恢复完成后才开放转发。
 
+#### PR-7 的 Tailscale 登录与物理网络
+
+- `ProxyAdapter::watch_tailscale_login` 订阅当前状态和后续授权通知；`tailscale_login` 最多等待 8 秒，返回 `Pending` 不取消注册。登录与拨号共用设备。仅在用户发起授权时交付 `Authorize` 链接，不记录链接或节点身份。官方控制端只允许 HTTPS 的 `tailscale.com` 及其子域；自定义控制端要求协议、主机和有效端口一致。
+- `DnsMode::Mapping` 下 TCP 和 UDP 使用原始目标 IP，不让旧域名将流量送到另一台同伴。其他模式保留按名称解析的行为。
+- `set_tailscale_network_provider` 为每台新设备提供独立的 `LinkMonitor` 和物理地址快照。OHOS 缺少工厂或监听启动失败时拒绝启动，快照为空或读取失败时不回退到系统网卡枚举。`TS_RS_EXPERIMENT` 仍须显式启用；Network Kit 监听实现与登录路由属于 Stage 2。
+
 ### Stage 2：ArkClash Rust 控制面自底向上构建（L5 → L0）
 
 **目标**：在 `core/rust/` 完整构建第 1.2 节的 16 个分层 crate，保持对外 C ABI、HTTP/WS 与文件契约 100% 兼容。建议按 4 个独立可验收里程碑提交：
