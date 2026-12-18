@@ -13,10 +13,15 @@ if ! command -v cargo >/dev/null; then
 fi
 manifest=core/rust/Cargo.toml
 args=(--manifest-path "$manifest" --locked)
+if [[ "$1" != arkstore ]]; then
+  ARKCLASH_QUICKJS="$(bash "$ROOT/scripts/core/prepare-quickjs.sh")"
+  export ARKCLASH_QUICKJS
+fi
 case "$1" in
   test) exec cargo test "${args[@]}" --workspace ;;
   lint)
     cargo fmt --manifest-path "$manifest" --check
+    cargo metadata "${args[@]}" --no-deps --format-version 1 | python3 scripts/ci/check-rust-core-arch.py
     exec cargo clippy "${args[@]}" --workspace --all-targets --no-deps -- -D warnings
     ;;
   arkstore|mahoro-check|mahoro-smoke) ;;

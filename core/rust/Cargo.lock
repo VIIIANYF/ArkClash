@@ -284,6 +284,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ark-script"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "libc",
+ "tokio",
+ "tokio-util",
+]
+
+[[package]]
 name = "arkstore_impl"
 version = "0.1.0"
 dependencies = [

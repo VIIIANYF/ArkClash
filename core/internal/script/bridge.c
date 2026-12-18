@@ -18,6 +18,9 @@ typedef struct {
     ScriptCancel *cancel;
     int64_t end;
     int stopped;
+#ifdef SCRIPT_STEP_LIMIT
+    unsigned steps;
+#endif
 } ScriptBudget;
 
 ScriptCancel *script_cancel_new(void) {
@@ -40,6 +43,10 @@ static int interrupt(JSRuntime *rt, void *opaque) {
     (void)rt;
     ScriptBudget *budget = opaque;
     if (atomic_load_explicit(&budget->cancel->canceled, memory_order_relaxed)) budget->stopped = CANCELED;
+#ifdef SCRIPT_STEP_LIMIT
+    // 每次引擎中断或 Promise 微任务消耗一步，与墙钟截止时间分别计限。
+    else if (++budget->steps > SCRIPT_STEP_LIMIT) budget->stopped = TIMEOUT;
+#endif
     else if (now_ms() >= budget->end) budget->stopped = TIMEOUT;
     return budget->stopped != 0;
 }
