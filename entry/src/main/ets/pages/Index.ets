@@ -1335,6 +1335,7 @@ struct Index {
         scrollSizeMode: ScrollSizeMode.CONTINUOUS,
         systemMaterial: this.appStyle.sheetMaterial(),
         showClose: false,
+        dragBar: false,
         onDisappear: (): void => { this.connectionsSheetShown = false; }
       }))
     }

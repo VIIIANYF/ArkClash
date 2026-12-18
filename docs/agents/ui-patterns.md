@@ -40,7 +40,7 @@
 
 ### 版式
 
-- **可纵向滚动抽屉（详情/列表类）统一复用 `components/ScrollSheet.ets`**：配合 `adaptiveSheet({ showClose: false, ... })` 使用，不传系统 `title`。有原生 `dragBar`（窄屏多档位 `detents`）时内层顶距为 `0vp`（系统已预留 `16vp`），无 `dragBar`（宽屏或单档）时为 `16vp`，与系统原生标题栏齐平；标题栏与首项正文统一间距 `SHEET_CONTENT_GAP`（`12vp`），由 `ScrollSheet` 通过 `safeAreaPadding` 下推，内部 `Scroll`/`List` 需加 `.clipContent(ContentClipMode.SAFE_AREA)` 且不再额外叠加顶部 `padding` / `contentStartOffset`。
+- **可纵向滚动抽屉（详情/列表类）统一复用 `components/ScrollSheet.ets`**：配合 `adaptiveSheet({ showClose: false, dragBar: false, ... })` 使用，不传系统 `title`；多档位窄屏抽屉由 `ScrollSheet` 在顶部 `8vp` 处叠绘 `36×4vp` 指示条，避免系统原生 `dragBar` 在 `16vp` 处裁切按钮与模糊层。标题栏顶距统一 `SHEET_HEADER_TOP`（`16vp`，与原生标题栏齐平），单双行主标题均按 40vp 按钮居中基线（`+7vp`）对齐；标题栏与首项正文统一间距 `SHEET_CONTENT_GAP`（`12vp`），由 `ScrollSheet` 通过 `safeAreaPadding` 下推，内部 `Scroll`/`List` 需加 `.clipContent(ContentClipMode.SAFE_AREA)` 且不再额外叠加顶部 `padding` / `contentStartOffset` / `fadingEdge`。
 - 静态单屏抽屉（`FIT_CONTENT` 表单、确认）：内容左右 `PAGE_GUTTER`（16），顶部 `16vp`（无 `dragBar`，确认类 `24vp`），底部 `24vp`；区块间距 `12vp`（确认类 `14vp`）。
 - 标题区（`SheetHeader`）：48 圆角 16 的图标块，底色 `palette.profileExpiryTonal`，图标 24、品牌色；标题 20fp / 行高 26 / 600；可选副标题 13 / 18、次要色、最多两行；右侧关闭按钮复用 `HEADER_ACTION` 与 `headerMaterial()`，图标 `sys.symbol.xmark` 20。标题区与第一个区块相距约 18（确认类 14）。
 - 删除类标题区图标块换成 `profile_expiry_error_tonal` 底、`status_error` 图标。

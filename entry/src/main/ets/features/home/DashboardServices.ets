@@ -370,7 +370,7 @@ export struct DashboardServices {
     .onClick((): void => { if (this.interactive) { this.details = true; } })
     .bindSheet($$this.details, this.Details, adaptiveSheet({
       detents: [SheetSize.MEDIUM, SheetSize.LARGE], scrollSizeMode: ScrollSizeMode.CONTINUOUS,
-      systemMaterial: this.appStyle.sheetMaterial(), showClose: false,
+      systemMaterial: this.appStyle.sheetMaterial(), showClose: false, dragBar: false,
       backgroundColor: this.appStyle.palette.pageBackground,
       onDisappear: (): void => { this.managing = false; }
     }))

@@ -180,7 +180,7 @@ export struct DashboardTab {
       .height('100%')
       .bindSheet($$this.nodeShown, this.Nodes, adaptiveSheet({
         detents: ['76%', SheetSize.LARGE], scrollSizeMode: ScrollSizeMode.CONTINUOUS,
-        systemMaterial: this.appStyle.sheetMaterial(), showClose: false,
+        systemMaterial: this.appStyle.sheetMaterial(), showClose: false, dragBar: false,
         // 抽屉里测过速或换过节点，收起后首屏和代理组卡重读。
         onDisappear: (): void => { this.latencyRevision++; }
       }))

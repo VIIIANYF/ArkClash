@@ -204,7 +204,7 @@ export struct DashboardExit {
     .accessibilityDescription($r('app.string.dash_exit_hint'))
     .bindSheet($$this.details, this.Details, adaptiveSheet({
       detents: [SheetSize.MEDIUM, SheetSize.LARGE], scrollSizeMode: ScrollSizeMode.CONTINUOUS,
-      systemMaterial: this.appStyle.sheetMaterial(), showClose: false
+      systemMaterial: this.appStyle.sheetMaterial(), showClose: false, dragBar: false
     }))
   }
 }
