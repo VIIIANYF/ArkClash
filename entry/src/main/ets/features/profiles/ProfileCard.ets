@@ -34,11 +34,11 @@ export struct ProfileCard {
   @Event onDetails: () => void = (): void => {};
   private press: PressRippleState = new PressRippleState();
   private contextMenuOpen: boolean = false;
-  private pendingRemove: boolean = false;
+  private pendingMenuAction: (() => void) | undefined = undefined;
 
   aboutToRecycle(): void {
     this.press.recycle();
-    this.pendingRemove = false;
+    this.pendingMenuAction = undefined;
     this.contextMenuOpen = false;
   }
 
@@ -125,26 +125,18 @@ export struct ProfileCard {
     return rows;
   }
 
-  private onMoreRow(key: string): void {
-    if (key === 'edit') {
-      this.onEdit();
-    } else if (key === 'update') {
-      this.onUpdate();
-    } else if (key === 'delete') {
-      // 危险动作：等菜单完全消失后再执行（onDisappear）。
-      this.pendingRemove = true;
-    }
-  }
-
-  private onDetailOption(option: string): void {
-    switch (option) {
-      case 'extension': this.onExtension(); break;
-      case 'runtime': this.onRuntimePreview(); break;
-      case 'details': this.onDetails(); break;
-      case 'copy': this.onCopy(); break;
-      case 'share': this.onShare(); break;
-      case 'export': this.onExport(); break;
-      default: break;
+  // 长按预览在菜单退出时仍浮在最上层，等它消失后再打开面板或跳转。
+  private queueMenuAction(key: string): void {
+    switch (key) {
+      case 'edit': this.pendingMenuAction = this.onEdit; break;
+      case 'update': this.pendingMenuAction = this.onUpdate; break;
+      case 'delete': this.pendingMenuAction = this.onRemove; break;
+      case 'extension': this.pendingMenuAction = this.onExtension; break;
+      case 'runtime': this.pendingMenuAction = this.onRuntimePreview; break;
+      case 'details': this.pendingMenuAction = this.onDetails; break;
+      case 'copy': this.pendingMenuAction = this.onCopy; break;
+      case 'share': this.pendingMenuAction = this.onShare; break;
+      case 'export': this.pendingMenuAction = this.onExport; break;
     }
   }
 
@@ -159,8 +151,8 @@ export struct ProfileCard {
       rows: this.moreRows(),
       anchorEnd: this.menuAnchorEnd(),
       motionEnabled: this.motion,
-      onRow: (key: string): void => this.onMoreRow(key),
-      onOption: (_row: string, option: string): void => this.onDetailOption(option),
+      onRow: (key: string): void => this.queueMenuAction(key),
+      onOption: (_row: string, option: string): void => this.queueMenuAction(option),
       onClose: (): void => { this.getUIContext().getContextMenuController().close(); }
     })
   }
@@ -256,15 +248,12 @@ export struct ProfileCard {
     .onClick((): void => { if (!this.contextMenuOpen) { this.onSelect(); } })
     .bindContextMenu(this.MoreMenu(), ResponseType.LongPress, contextMenuOptions(this.motion, {
       onWillAppear: (): void => { this.contextMenuOpen = true; },
-      onDisappear: (): void => {
-        if (this.pendingRemove) {
-          this.pendingRemove = false;
-          this.onRemove();
-        }
-      },
       onDidDisappear: (): void => {
         this.contextMenuOpen = false;
         this.press.reset();
+        const action = this.pendingMenuAction;
+        this.pendingMenuAction = undefined;
+        action?.();
       }
     }, 24, true))
   }
