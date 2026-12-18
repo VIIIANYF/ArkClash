@@ -80,9 +80,15 @@ UI 是"打开快、不耗电"这两个指标的主要承担者（见 AGENTS.md�
 
 - **面板永远不空**：面板与内容作为整块一起过渡，不允许出现「面板先出现、文字后出来」或消失时面板滞留。
 - **从锚点旁边长出且不盖住锚点**：标题栏 `⋯`、`+` 与行内 `⋯` 使用 `headerMenuOptions()`（`Placement.BottomRight`、`targetSpace: 8vp`）；菜单展开期间通过 `onWillAppear` / `aboutToDisappear` 让锚点保持按下底色（带 `systemMaterial` 的按钮需画在内层 `Stack`），收回与松开同步。标题栏 `⋯` 复用 `HeaderMoreButton`，带菜单的 `+` 复用 `HeaderMenuActionButton`，行内 `⋯` 复用 `InlineMoreButton`。
-- **退出不用弹簧**：出现使用非对称双轴弹簧 + 80ms 淡入（横向先到 `springMotion(0.26, 0.92)`，纵向略晚 `springMotion(0.42, 0.64)`）；退出必须使用固定时长曲线（淡出 130ms `Curve.EaseIn`、缩放到 0.62 用 140ms `Curve.FastOutSlowIn`），避免系统弹簧拖尾阻塞菜单消失后的下层点击。开启「减弱动态」时返回 `TransitionEffect.IDENTITY`。
-- **长按跟随菜单**：统一使用 `contextMenuOptions()`，保留 `MenuPreviewMode.IMAGE`、`previewAnimationOptions: { scale: [0.965, 1.015] }` 与触觉反馈，并复用统一过渡。
-- **二级菜单**：统一 `.subMenuExpandingMode(headerMenuSubMode())`（窄窗 `STACK_EXPAND`，宽窗 `>= 600vp` `SIDE_EXPAND` 以避免分栏下系统误算到左侧）。系统规定二级不继承自定义 `transition`，不自绘二级菜单。
+- **退出不用弹簧**：出现是 80ms 淡入加两个缩放：整块从 0.45 等比长出（`springMotion(0.30, 0.75)`），纵向再额外从 0.95 长到 1（`springMotion(0.42, 0.4)`），远边晚到并带约 3% 回弹。两个 `TransitionEffect.scale` 按乘积合成，面板和文字是同一个节点，横纵比差多少文字就被拉多少，所以主缩放必须等比，横纵差不超过 5%。退出必须使用固定时长曲线（淡出 130ms `Curve.EaseIn`、缩放到 0.62 用 140ms `Curve.FastOutSlowIn`），避免系统弹簧拖尾阻塞菜单消失后的下层点击。开启「减弱动态」时返回 `TransitionEffect.IDENTITY`。
+- **长按跟随菜单**：统一使用 `contextMenuOptions()`，保留 `MenuPreviewMode.IMAGE`、`previewAnimationOptions: { scale: [0.965, 1.015] }` 与触觉反馈。不设自定义 `transition`：它作用在「预览图 + 菜单」整个外层上，按外层顶边缩放会让卡片缩小后从屏幕上方飞下来；用系统默认动效，菜单从抬起的卡片边上长出。
+- **二级菜单**：带二级的菜单用 `components/TieredMenu.ets` 作为 `bindMenu` / `bindContextMenu` 的内容，按画布实现：窄于 840vp 堆叠（那一行原位展开，头部就是那一行，其余行淡到 40%，选完勾弹入、0.16s 后折回一级、菜单不关），840vp 起侧边（在父菜单旁整块长出，开着时点另一行滑过去）。系统二级不继承自定义 `transition`，堆叠时父菜单缩小压暗、`>= 600vp` 还会被算到面板左侧，都和设计不符，所以不用 `MenuItem` 的 `builder` 二级。用 `TieredMenu` 时：
+  - 宿主按钮传 `bareMenu: true`（长按菜单传 `contextMenuOptions(..., true)`），背板透明、不模糊，并设 `systemMaterial: uiMaterial.Material.empty`；API 26 菜单默认带系统材质，不关会在整块内容范围画白底和阴影。
+  - 自定义内容里点击不会自动关菜单，由页面持有 `MenuSwitch` 传给 `HeaderMoreButton` 和 `TieredMenu`；长按菜单用 `getContextMenuController().close()`。
+  - 内容里没有 `<Menu>` 时，系统在菜单内任意一次点按抬起后就关菜单（`MenuPattern::OnTouchEvent`，只沿第一个子节点往下找 `<Menu>`），所以 `TieredMenu` 第一个子节点是一个不占位的空 `Menu`，不要删。
+  - 展开途中改内容尺寸会让系统重新摆放整个菜单，所以根节点一开始就按二级能长到的范围留足（透明区域点了先收二级、再关菜单）。
+  - 挂菜单的按钮被重建时系统会直接删掉菜单。`TabPage` 的标题栏在任一参数变化时整块重建，`title` 不要每次传新的 `$r(...)`（V2 按引用比较），提成模块常量（见 `ProxiesPage`）。
+  - 菜单开着时折叠、展开或旋转，系统会关掉所有菜单。
 - **值下拉范围**：设置页不超过 8 项的单选行改用 `components/ValueDropdown.ets` 的 `ValueDropdownRow`（宽 188、`targetSpace: 6vp`、右缘对齐、展开时箭头旋转 180°、选中后圆勾提示并延后收起、`onDisappear` 后新值从下方 8vp 淡入翻起）；超过 8 项的继续使用底部 Sheet；编辑器表单内的 `Select` 保持系统组件。
 - **选完行为与危险项**：选中标记统一放右侧 20vp 主题色实心圆勾（`headerMenuCheckMark`）。删除、清空、关闭全部等危险项在点击时仅记录待执行动作，等菜单 `onDisappear` 后再弹出确认框或执行（`showAlertDialog` 可配合 `confirmDialogTransition`），两层不叠在一起。
 - **按压反馈**：列表行波纹 300ms 扩散、松手 250ms 淡出（`PressRipple`）；节点卡波纹颜色取选中底色（`brandSoft`），已选中项再按无反馈；记录卡缩放到 0.97 并配点光源（`PressLight`），松手用 `springMotion(0.4, 0.7)` 回弹；减弱动态时关闭波纹与缩放，列表行保留无动画按下底色。
