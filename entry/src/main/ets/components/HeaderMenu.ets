@@ -201,35 +201,39 @@ export struct HeaderMoreButton {
   }
 
   build() {
-    Button({ type: ButtonType.Circle }) {
-      // systemMaterial 会覆盖宿主 Button 自身的 backgroundColor，按下底色画在内层以保持可见。
-      Stack() {
-        if (this.busy) {
-          LoadingProgress().width(HEADER_ICON_SIZE).height(HEADER_ICON_SIZE)
-        } else {
-          AppGlyph({ name: 'more', iconSize: HEADER_ICON_SIZE })
+    // 菜单关闭时原生按钮会重置背景，材质留在外层，内层单独承载常态底色与按压反馈。
+    Stack() {
+      Button({ type: ButtonType.Circle }) {
+        Stack() {
+          if (this.busy) {
+            LoadingProgress().width(HEADER_ICON_SIZE).height(HEADER_ICON_SIZE)
+          } else {
+            AppGlyph({ name: 'more', iconSize: HEADER_ICON_SIZE })
+          }
         }
+        .width('100%')
+        .height('100%')
+        .backgroundColor(this.menuOpen ? $r('sys.color.interactive_pressed') : Color.Transparent)
       }
-      .width('100%')
-      .height('100%')
-      .backgroundColor(this.menuOpen ? $r('sys.color.interactive_pressed') : Color.Transparent)
+      .attributeModifier(HEADER_ACTION)
+      .backgroundColor($r('sys.color.comp_background_tertiary'))
+      .accessibilityText(uiResourceText(this.getUIContext(), this.label))
+      .id(this.inspectorId)
+      .enabled(this.available)
+      .onClick((): void => { this.menuSwitch.shown = true; })
+      .bindMenu(this.menuSwitch.shown, this.menu, headerMenuOptions(this.effectiveMotion(), {
+        bare: this.bareMenu,
+        onOpenChange: (open: boolean): void => { this.menuOpen = open; },
+        onDisappear: (): void => {
+          this.menuSwitch.shown = false;
+          this.onMenuDisappear();
+        }
+      }))
     }
-    .attributeModifier(HEADER_ACTION)
+    .borderRadius(20)
     .clip(true)
     .clickEffect(this.effectiveMotion() ? { level: ClickEffectLevel.LIGHT, scale: 0.92 } : undefined)
     .systemMaterial(this.appStyle.headerMaterial())
-    .accessibilityText(uiResourceText(this.getUIContext(), this.label))
-    .id(this.inspectorId)
-    .enabled(this.available)
-    .onClick((): void => { this.menuSwitch.shown = true; })
-    .bindMenu(this.menuSwitch.shown, this.menu, headerMenuOptions(this.effectiveMotion(), {
-      bare: this.bareMenu,
-      onOpenChange: (open: boolean): void => { this.menuOpen = open; },
-      onDisappear: (): void => {
-        this.menuSwitch.shown = false;
-        this.onMenuDisappear();
-      }
-    }))
   }
 }
 
@@ -264,28 +268,32 @@ export struct HeaderMenuActionButton {
   }
 
   build() {
-    Button({ type: ButtonType.Circle }) {
-      Stack() {
-        if (this.busy) {
-          LoadingProgress().width(this.busySize).height(this.busySize).color(this.appStyle.palette.brand)
-        } else {
-          SymbolIcon({ symbol: this.icon, iconSize: this.iconSize, iconColor: $r('sys.color.font_primary') })
+    Stack() {
+      Button({ type: ButtonType.Circle }) {
+        Stack() {
+          if (this.busy) {
+            LoadingProgress().width(this.busySize).height(this.busySize).color(this.appStyle.palette.brand)
+          } else {
+            SymbolIcon({ symbol: this.icon, iconSize: this.iconSize, iconColor: $r('sys.color.font_primary') })
+          }
         }
+        .width('100%')
+        .height('100%')
+        .backgroundColor(this.menuOpen ? $r('sys.color.interactive_pressed') : Color.Transparent)
       }
-      .width('100%')
-      .height('100%')
-      .backgroundColor(this.menuOpen ? $r('sys.color.interactive_pressed') : Color.Transparent)
+      .attributeModifier(HEADER_ACTION)
+      .backgroundColor($r('sys.color.comp_background_tertiary'))
+      .accessibilityText(uiResourceText(this.getUIContext(), this.label))
+      .enabled(this.available)
+      .bindMenu(this.menu, headerMenuOptions(this.effectiveMotion(), {
+        onOpenChange: (open: boolean): void => { this.menuOpen = open; },
+        onDisappear: (): void => { this.onMenuDisappear(); }
+      }))
     }
-    .attributeModifier(HEADER_ACTION)
+    .borderRadius(20)
     .clip(true)
     .clickEffect(this.effectiveMotion() ? { level: ClickEffectLevel.LIGHT, scale: 0.92 } : undefined)
     .systemMaterial(this.appStyle.headerMaterial())
-    .accessibilityText(uiResourceText(this.getUIContext(), this.label))
-    .enabled(this.available)
-    .bindMenu(this.menu, headerMenuOptions(this.effectiveMotion(), {
-      onOpenChange: (open: boolean): void => { this.menuOpen = open; },
-      onDisappear: (): void => { this.onMenuDisappear(); }
-    }))
   }
 }
 
