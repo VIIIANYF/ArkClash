@@ -1,3 +1,4 @@
+import { hilog } from '@kit.PerformanceAnalysisKit';
 import { RoutedProbeRequest } from './RoutedProbe';
 import { RoutedProbeError, RoutedProbeFailure } from './ProbeProtocol';
 import { EXIT_IP_QUALITY_SOURCES, ExitIpQuality, exitIpQualityUrl, parseExitIpQuality } from './ExitIpQuality';
@@ -6,7 +7,7 @@ const LOOKUP_URLS: string[] = ['https://ipwho.is/', 'https://api.ip.sb/geoip'];
 const TIMEOUT_MS = 5000;
 const REFRESH_MS = 60000;
 const QUALITY_MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000;
-const QUALITY_TIMEOUT_MS = 12000;
+const QUALITY_TIMEOUT_MS = 15000;
 const QUALITY_CACHE_LIMIT = 32;
 
 interface ExitIpConnection {
@@ -231,6 +232,7 @@ export class ExitIpProbe {
         }
         const request = new RoutedProbeRequest();
         this.request = request;
+        const startedAt = Date.now();
         try {
           const response = await request.run(this.filesDir,
             { url: exitIpQualityUrl(source, result.ip), method: 'GET', bodyMode: 'json' },
@@ -243,12 +245,18 @@ export class ExitIpProbe {
             throw new RoutedProbeError('routeChanged');
           }
           if (response.status !== 200) {
+            hilog.warn(0x0A11, 'ArkClashExit', 'quality source=%{public}s routed=%{public}s status=%{public}d ms=%{public}d',
+              source, String(result.routed), response.status, Date.now() - startedAt);
             continue;
           }
           const quality = parseExitIpQuality(response.body, result.ip, source);
           if (quality === undefined) {
+            hilog.warn(0x0A11, 'ArkClashExit', 'quality source=%{public}s routed=%{public}s parsed=none len=%{public}d ms=%{public}d',
+              source, String(result.routed), response.body.length, Date.now() - startedAt);
             continue;
           }
+          hilog.info(0x0A11, 'ArkClashExit', 'quality source=%{public}s routed=%{public}s type=%{public}s ms=%{public}d',
+            source, String(result.routed), quality.type, Date.now() - startedAt);
           this.quality = quality;
           if (this.qualityCache.size >= QUALITY_CACHE_LIMIT && !this.qualityCache.has(result.ip)) {
             for (const oldest of this.qualityCache.keys()) {
@@ -265,6 +273,9 @@ export class ExitIpProbe {
           if (e instanceof RoutedProbeError && e.reason === 'routeChanged') {
             throw e;
           }
+          const reason = e instanceof RoutedProbeError ? e.reason : 'error';
+          hilog.warn(0x0A11, 'ArkClashExit', 'quality source=%{public}s routed=%{public}s err=%{public}s ms=%{public}d',
+            source, String(result.routed), reason, Date.now() - startedAt);
         } finally {
           if (this.request === request) {
             this.request = undefined;

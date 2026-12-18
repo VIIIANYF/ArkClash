@@ -25,12 +25,22 @@ interface QualityPrivacy {
   is_abuser?: boolean;
 }
 
+interface QualityRisk {
+  is_mobile?: boolean;
+  is_vpn?: boolean;
+  is_tor?: boolean;
+  is_proxy?: boolean;
+  is_datacenter?: boolean;
+  is_abuser?: boolean;
+}
+
 interface QualityResponse {
   ip?: string;
   type?: string;
   company?: QualityOrganization;
   asn?: QualityOrganization;
   privacy?: QualityPrivacy;
+  risk?: QualityRisk;
   is_datacenter?: boolean;
   is_mobile?: boolean;
   is_proxy?: boolean;
@@ -39,10 +49,11 @@ interface QualityResponse {
   is_abuser?: boolean;
 }
 
-export const EXIT_IP_QUALITY_SOURCES: string[] = ['iplocate.io', 'ident.me', 'ipapi.is'];
+export const EXIT_IP_QUALITY_SOURCES: string[] = ['iplocate.io', 'ipquery.io', 'ident.me', 'ipapi.is'];
 
 export function exitIpQualityUrl(source: string, address: string): string {
   switch (source) {
+    case 'ipquery.io': return `https://api.ipquery.io/${encodeURIComponent(address)}`;
     // 按第一步查到的地址族选择 4/6.ident.me，避免双栈网络下返回不同 IP 被校验丢弃。
     case 'ident.me': return address.includes(':') ? 'https://6.ident.me/json' : 'https://4.ident.me/json';
     case 'ipapi.is': return `https://api.ipapi.is/?q=${encodeURIComponent(address)}`;
@@ -100,19 +111,25 @@ export function parseExitIpQuality(text: string, address: string, source: string
     return undefined;
   }
   const privacy = body.privacy;
+  const risk = body.risk;
   const declared = declaredType(body.type) ?? declaredType(body.company?.type) ?? declaredType(body.asn?.type);
-  const type: ExitIpType | undefined = body.is_datacenter === true || privacy?.is_hosting === true || declared === 'hosting' ?
-    'hosting' : body.is_mobile === true ? 'mobile' : declared;
+  const isHosting = body.is_datacenter === true || privacy?.is_hosting === true || risk?.is_datacenter === true ||
+    declared === 'hosting';
+  const isMobile = body.is_mobile === true || risk?.is_mobile === true;
+  const hasRiskFlags = risk !== undefined &&
+    (typeof risk.is_datacenter === 'boolean' || typeof risk.is_mobile === 'boolean');
+  const type: ExitIpType | undefined = isHosting ? 'hosting' : isMobile ? 'mobile' :
+    declared ?? (hasRiskFlags ? 'residential' : undefined);
   if (type === undefined) {
     return undefined;
   }
-  const isTor = body.is_tor === true || privacy?.is_tor === true;
-  const isAbuser = body.is_abuser === true || privacy?.is_abuser === true;
+  const isTor = body.is_tor === true || privacy?.is_tor === true || risk?.is_tor === true;
+  const isAbuser = body.is_abuser === true || privacy?.is_abuser === true || risk?.is_abuser === true;
   return {
     ip: address, type: type, level: isTor || isAbuser ? 'risky' : type === 'hosting' ? 'normal' : 'good',
     source: source, checkedAt: Date.now(),
-    isProxy: body.is_proxy === true || privacy?.is_proxy === true,
-    isVpn: body.is_vpn === true || privacy?.is_vpn === true,
+    isProxy: body.is_proxy === true || privacy?.is_proxy === true || risk?.is_proxy === true,
+    isVpn: body.is_vpn === true || privacy?.is_vpn === true || risk?.is_vpn === true,
     isTor: isTor, isAbuser: isAbuser
   };
 }

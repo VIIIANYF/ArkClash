@@ -160,7 +160,7 @@ function load(file) {
       } } }
     }; }
     if (name === '@kit.ArkUI') { return arkUiFixture; }
-    if (name === '@kit.PerformanceAnalysisKit') { return { hidebug: {
+    if (name === '@kit.PerformanceAnalysisKit') { return { hilog: { info: () => {}, warn: () => {}, error: () => {} }, hidebug: {
       getAppNativeMemInfoAsync: async () => ({ pss: 11n, rss: 17n })
     } }; }
     if (name.endsWith('/Runtime')) { return runtimeFixture; }
@@ -946,6 +946,7 @@ try {
   const { parseExitIpQuality, exitIpQualityUrl } = load(path.join(ets, 'client/ExitIpQuality.ets'));
   assert.equal(exitIpQualityUrl('ident.me', '198.51.100.2'), 'https://4.ident.me/json');
   assert.equal(exitIpQualityUrl('ident.me', '2001:db8::1'), 'https://6.ident.me/json');
+  assert.equal(exitIpQualityUrl('ipquery.io', '198.51.100.2'), 'https://api.ipquery.io/198.51.100.2');
   const ipQuality = (body, ip = '198.51.100.2') => parseExitIpQuality(JSON.stringify(body), ip, 'test');
   assert.equal(ipQuality({ ip: '198.51.100.3', type: 'isp' }), undefined);
   assert.equal(ipQuality({ ip: '198.51.100.2', is_proxy: false }), undefined);
@@ -956,6 +957,8 @@ try {
   assert.equal(ipQuality({ ip: '198.51.100.2', type: 'government' }).type, 'business');
   assert.equal(ipQuality({ ip: '198.51.100.2', type: 'Residential' }).type, 'residential');
   assert.equal(ipQuality({ ip: '198.51.100.2', type: 'mobile' }).type, 'mobile');
+  assert.equal(ipQuality({ ip: '198.51.100.2', risk: { is_datacenter: false, is_mobile: false } }).type, 'residential');
+  assert.equal(ipQuality({ ip: '198.51.100.2', risk: { is_datacenter: true, is_mobile: false } }).type, 'hosting');
   assert.equal(ipQuality({ ip: '198.51.100.2', type: 'isp', privacy: { is_abuser: true } }).level, 'risky');
   assert.equal(ipQuality({ ip: '2001:0db8:0:0:0:0:0:1', type: 'isp' }, '2001:db8::1').type, 'residential');
   assert.equal(ipQuality({ ip: '2001:db8::2', type: 'isp' }, '2001:db8::1'), undefined);
@@ -1039,7 +1042,7 @@ try {
   respond(obsoleteQualityRequest, { ip: '203.0.113.10', type: 'isp' }); await flush();
   assert.equal(exit.quality, undefined);
   respond(lastQualityRequest, { ip: '203.0.113.11' }); await flush();
-  assert.equal(requests.at(-1).url, 'https://4.ident.me/json');
+  assert.equal(requests.at(-1).url, 'https://api.ipquery.io/203.0.113.11');
   respond(requests.at(-1), { ip: '203.0.113.11', company: { type: 'business' } }); await flush();
   assert.equal(exit.quality.ip, '203.0.113.11'); assert.equal(exit.quality.type, 'business');
   const cancelledQuality = exit.refresh(); await flush();
