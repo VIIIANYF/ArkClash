@@ -1,8 +1,11 @@
+import { LengthMetrics } from '@kit.ArkUI';
 import { adaptiveSheet } from '../../components/WindowInsets';
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
 import { common } from '@kit.AbilityKit';
 import { connection, Connection } from '../../client/Connection';
 import { AppGlyph } from '../../components/AppGlyph';
+import { KeyedListSource } from '../../components/KeyedListSource';
+import { SHEET_CARD_RADIUS } from '../../components/SheetParts';
 import { DASHBOARD_CARD, HEADER_ACTION, HEADER_GAP,
   HEADER_ICON_SIZE, PAGE_GUTTER } from '../../components/Theme';
 import { uiResourceText } from '../../components/ResourceText';
@@ -15,6 +18,10 @@ import { serviceInfo, ServiceSlot } from './Services';
 
 // 延迟达到这个值（毫秒）就按偏慢显示。
 const SLOW_LATENCY_MS = 200;
+
+interface ServiceManageRowItem {
+  readonly key: string;
+}
 
 @ComponentV2
 export struct DashboardServices {
@@ -32,6 +39,11 @@ export struct DashboardServices {
   @Local managing: boolean = false;
   private context: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
   private manualGeneration: number = 0;
+  private manageRows: KeyedListSource<ServiceManageRowItem> = new KeyedListSource<ServiceManageRowItem>();
+
+  private syncManageRows(): void {
+    this.manageRows.replace(this.settings.services.map((slot: ServiceSlot): ServiceManageRowItem => ({ key: slot.id })));
+  }
 
   aboutToAppear(): void {
     this.sync();
@@ -90,9 +102,12 @@ export struct DashboardServices {
     }
     const moved = slots.splice(from, 1)[0];
     slots.splice(to, 0, moved);
+    // List 拖拽已完成视觉移位，只静默同步数据源，避免全量重载造成的跳动。
+    this.manageRows.moveQuietly(from, to);
     try {
       await this.settings.commit({ services: slots }, this.settings.revision);
     } catch (e) {
+      this.syncManageRows();
     }
   }
 
@@ -162,9 +177,15 @@ export struct DashboardServices {
       }
       .attributeModifier(HEADER_ACTION)
       .systemMaterial(this.appStyle.headerMaterial())
-      .enabled(!this.settings.saving && !this.settings.hasDraft)
+      .enabled(!this.settings.hasDraft)
       .accessibilityText(this.managing ? $r('app.string.dash_done') : $r('app.string.dash_service_manage'))
-      .onClick((): void => { this.managing = !this.managing; })
+      .onClick((): void => {
+        const next = !this.managing;
+        if (next) {
+          this.syncManageRows();
+        }
+        this.managing = next;
+      })
     }
     .width('100%')
     .padding({ left: PAGE_GUTTER, right: PAGE_GUTTER, top: 16, bottom: 8 })
@@ -174,20 +195,39 @@ export struct DashboardServices {
   Details() {
     Column({ space: 8 }) {
       this.SheetHeader()
-      List({ space: 0 }) {
-        if (this.managing) {
-          ForEach(this.settings.services, (slot: ServiceSlot): void => {
+      if (this.managing) {
+        List({ space: 8 }) {
+          LazyForEach(this.manageRows, (row: ServiceManageRowItem): void => {
             ListItem() {
               DashboardServiceRow({
-                slotId: slot.id,
+                slotId: row.key,
                 managing: true,
-                onToggle: (visible: boolean): void => { this.setVisible(slot.id, visible); },
-                onRun: (): void => { this.run([slot.id]); }
+                onToggle: (visible: boolean): void => { this.setVisible(row.key, visible); },
+                onRun: (): void => { this.run([row.key]); }
               })
             }
-          }, (slot: ServiceSlot): string => slot.id)
+            // 圆角、底色与裁切挂在 ListItem 自身，让原生 onMove 浮起投影沿圆角绘制，避免透明四角透出矩形底影。
+            .backgroundColor(this.appStyle.palette.cardBackground)
+            .borderRadius(SHEET_CARD_RADIUS)
+            .clip(true)
+          }, (row: ServiceManageRowItem): string => row.key)
             .onMove((from: number, to: number): void => { this.move(from, to); })
-        } else {
+        }
+        .width('100%')
+        .layoutWeight(1)
+        // ListItem 保持卡片自身宽，避免系统拖拽高亮溢出到左右留白；用 BOUNDARY 裁剪边界防止放大被 padding 裁切。
+        .padding({ left: PAGE_GUTTER, right: PAGE_GUTTER })
+        .clipContent(ContentClipMode.BOUNDARY)
+        .clip(false)
+        .scrollBar(BarState.Off)
+        .edgeEffect(EdgeEffect.Spring)
+        .cachedCount(2, true)
+        .fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(16) })
+        // 上下预留 16vp 缓冲，防止首尾项长按放大与投影在列表边界被硬切。
+        .contentStartOffset(16)
+        .contentEndOffset(20)
+      } else {
+        List({ space: 8 }) {
           ForEach(this.enabledSlots(), (slot: ServiceSlot): void => {
             ListItem() {
               DashboardServiceRow({
@@ -197,15 +237,21 @@ export struct DashboardServices {
                 onRun: (): void => { this.run([slot.id]); }
               })
             }
+            .backgroundColor(this.appStyle.palette.cardBackground)
+            .borderRadius(SHEET_CARD_RADIUS)
+            .clip(true)
           }, (slot: ServiceSlot): string => slot.id)
         }
+        .width('100%')
+        .padding({ left: PAGE_GUTTER, right: PAGE_GUTTER })
+        .layoutWeight(1)
+        .scrollBar(BarState.Off)
+        .edgeEffect(EdgeEffect.Spring)
+        .fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(16) })
+        .contentStartOffset(16)
+        .contentEndOffset(20)
+        .enabled(!this.settings.hasDraft)
       }
-      .width('100%')
-      .padding({ left: PAGE_GUTTER, right: PAGE_GUTTER })
-      .layoutWeight(1)
-      .scrollBar(BarState.Off)
-      .divider({ strokeWidth: 0.5, color: this.appStyle.palette.divider, startMargin: 64, endMargin: 16 })
-      .enabled(!this.settings.saving && !this.settings.hasDraft)
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)
@@ -338,6 +384,7 @@ export struct DashboardServices {
     .bindSheet($$this.details, this.Details, adaptiveSheet({
       detents: [SheetSize.MEDIUM, SheetSize.LARGE], scrollSizeMode: ScrollSizeMode.CONTINUOUS,
       systemMaterial: this.appStyle.sheetMaterial(), showClose: false,
+      backgroundColor: this.appStyle.palette.pageBackground,
       onDisappear: (): void => { this.managing = false; }
     }))
   }

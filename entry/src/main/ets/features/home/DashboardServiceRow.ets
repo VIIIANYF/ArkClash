@@ -7,7 +7,8 @@ import { dashboardLink, DashboardLink } from './DashboardLink';
 import { dashboardServiceState, DashboardServiceState } from './DashboardServiceState';
 import { dashboardSettings, DashboardSettings } from './DashboardSettings';
 import { ServiceSlot, serviceInfo } from './Services';
-import { AppGlyph } from '../../components/AppGlyph';
+import { SHEET_CARD_RADIUS } from '../../components/SheetParts';
+import { SymbolIcon } from '../../components/SymbolIcon';
 
 export function serviceAvailabilityLabel(status: ServiceAvailability): ResourceStr {
   switch (status) {
@@ -237,7 +238,12 @@ export struct DashboardServiceRow {
           .enabled(!(this.slot()?.visible ?? false) || this.canDisable())
           .accessibilityText(this.accessibleName())
           .onChange((visible: boolean): void => { this.onToggle(visible); })
-        AppGlyph({ name: 'sort', iconSize: 18, iconColor: $r('sys.color.font_tertiary') })
+        SymbolIcon({
+          symbol: $r('sys.symbol.line_3_horizontal'),
+          iconSize: 18,
+          iconColor: $r('sys.color.icon_tertiary')
+        })
+          .margin({ right: 4 })
       } else {
         Stack({ alignContent: Alignment.End }) {
           if (this.checking() && this.result() === undefined) {
@@ -275,7 +281,7 @@ export struct DashboardServiceRow {
       }
       .width('100%')
       .padding(0)
-      .borderRadius(16)
+      .borderRadius(SHEET_CARD_RADIUS)
       // 检测期间不用 enabled(false)：系统会把整行内容调淡，改为禁点按保持清晰显示。
       .stateEffect(this.canRun() && serviceInfo(this.slotId) !== undefined)
       .hitTestBehavior(this.canRun() && serviceInfo(this.slotId) !== undefined ? HitTestMode.Default : HitTestMode.None)

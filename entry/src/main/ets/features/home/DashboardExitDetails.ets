@@ -201,7 +201,7 @@ export struct DashboardExitDetails {
                 .lineHeight(20)
                 .layoutWeight(1)
               Toggle({ type: ToggleType.Switch, isOn: this.settings.hideIp })
-                .enabled(this.visible && !this.settings.saving && !this.settings.hasDraft)
+                .enabled(this.visible && !this.settings.hasDraft)
                 .onChange((hidden: boolean): void => { this.toggleHide(hidden); })
             }
             .width('100%')
