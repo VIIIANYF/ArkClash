@@ -30,6 +30,9 @@ class ProxyAfterLayout extends FrameCallback {
   onIdle(_timeLeftInNano: number): void { this.action(); }
 }
 
+// 标题要用同一个对象：每次重算 TabPage 参数时新建的 $r 会被当成标题变了，标题栏连同 ⋯ 菜单整块重建、菜单被删。
+const PROXIES_TITLE: Resource = $r('app.string.tab_proxies');
+
 @ComponentV2
 export struct ProxiesPage {
   @Local private appStyle: AppearanceState = appAppearance;
@@ -461,7 +464,7 @@ export struct ProxiesPage {
   build() {
     Column() {
       TabPage({
-        title: $r('app.string.tab_proxies'),
+        title: PROXIES_TITLE,
         scroller: this.scroller,
         secondaryScroller: this.browser.split && this.browser.groups.length > 0 ? this.rightScroller : undefined,
         topInset: this.topInset,
