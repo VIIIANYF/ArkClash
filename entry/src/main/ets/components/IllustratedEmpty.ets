@@ -1,40 +1,43 @@
+import { accessibility } from '@kit.AccessibilityKit';
 import { curves } from '@kit.ArkUI';
 import { AppearanceState, appAppearance } from './AppearanceState';
 import { headerMenuOptions } from './HeaderMenu';
+import { MascotPhase, MascotView } from './MascotView';
 import { ENTER_OFFSET, enterMotion, pressEffect } from './SheetParts';
 import { SymbolIcon } from './SymbolIcon';
 
-export type EmptyKind = 'empty' | 'noMatch' | 'failed';
+/** 整页加载的四个阶段（由 PageLoad 给出）：前 200ms 等待不画、张望、读了 3 秒犯困、读到内容。 */
+export type LoadKind = 'loadWait' | 'loading' | 'loadSlow' | 'loadReady';
+export type EmptyKind = 'empty' | 'noMatch' | 'failed' | LoadKind;
 
-// 插画里的三张卡从叠放处依次弹开；阻尼略低于区块入场，展开到位时带一点惯性，但不来回晃。
-const FAN_SPRING: ICurve = curves.springMotion(0.62, 0.8);
-const FAN_STAGGER_MS = 70;
-const ART_WIDTH = 232;
-const ART_HEIGHT = 156;
-const ACTION_HEIGHT = 44;
-
-interface ArtCardStyle {
-  width: number;
-  height: number;
-  lift: number;
-  scale: number;
-  opacity: number;
+export function isLoadKind(kind: EmptyKind): boolean {
+  return kind === 'loadWait' || kind === 'loading' || kind === 'loadSlow' || kind === 'loadReady';
 }
 
-const FRONT: ArtCardStyle = { width: ART_WIDTH, height: 60, lift: 0, scale: 1, opacity: 1 };
-const MIDDLE: ArtCardStyle = { width: 208, height: 52, lift: -30, scale: 0.95, opacity: 0.82 };
-const BACK: ArtCardStyle = { width: 184, height: 46, lift: -58, scale: 0.9, opacity: 0.56 };
-// 大而重的投影在插画下方形成一团灰影，只保留贴边的轻阴影。
-const FRONT_SHADOW: ShadowOptions = { radius: 6, offsetY: 2, color: '#0D000000' };
-const BACK_SHADOW: ShadowOptions = { radius: 12, offsetY: 3, color: '#0A000000' };
+// 图标块弹出：阻尼略低于区块入场，到位时带一点惯性，但不来回晃。
+const BADGE_SPRING: ICurve = curves.springMotion(0.62, 0.8);
+const ACTION_HEIGHT = 44;
+// 吉祥物舞台按设计稿 280×234；高度不够时按可用高度等比缩小。
+const STAGE_W = 280;
+const STAGE_H = 234;
+const STAGE_MIN_W = 160;
+const STAGE_SIDE = 32;
+const STAGE_BOTTOM = 64;
+const COPY_GAP = 16;
+// 文字区留足标题、说明和一行按钮的高度，加载和空状态之间切换时吉祥物不跟着跳。
+const COPY_MIN_HEIGHT = 136;
+// 文字依次浮现：比吉祥物晚 160ms，每行再错开 40ms。
+const REVEAL_CURVE: ICurve = curves.cubicBezierCurve(0.2, 0.9, 0.25, 1);
+const REVEAL_DELAY_MS = 160;
+const REVEAL_STEP_MS = 40;
 
 @Builder
 function noContent() {}
 
 /**
- * 列表页的占位：空列表时是一叠卡片插画、标题、一句说明和操作入口；
- * 搜索无结果和读取失败用同一套版式，插画换成单个图标块。
- * 最前那张卡的内容和操作按钮由页面提供，版式、尺寸和动效都在这里。
+ * 列表页的占位。整页加载、空列表和搜索无结果是同一只浣熊（MascotView）：加载时张望，读完为空就原地扒住文件夹、
+ * 文字和按钮随后浮现；读到内容时笑一下缩下去，由页面换成列表；搜索无结果时举着放大镜扫过两只眼睛。
+ * 读取失败沿用图标块版式。操作按钮由页面提供，版式、尺寸和动效都在这里。
  */
 @ComponentV2
 export struct IllustratedEmpty {
@@ -45,111 +48,203 @@ export struct IllustratedEmpty {
   @Param hint: ResourceStr = '';
   // 搜索无结果时通常不放操作；EmptyState 有「清除筛选」这类入口时设为 true。
   @Param actionsForNoMatch: boolean = false;
-  // 插画最前那张卡里的内容，34 的圆形图标块、两道骨架条和一枚语义色胶囊。
-  @BuilderParam front: () => void = noContent;
   // 操作按钮，用 EmptyAction；搜索无结果时不显示这一行。
   @BuilderParam actions: () => void = noContent;
   @Local private entered: boolean = false;
+  @Local private areaWidth: number = 0;
+  @Local private areaHeight: number = 0;
+  @Local private systemReduce: boolean = false;
+  private readonly reduceChanged = (enabled: boolean): void => {
+    this.systemReduce = enabled;
+  };
 
   aboutToAppear(): void {
-    this.entered = !this.motion;
+    this.systemReduce = accessibility.isAnimationReduceEnabledSync();
+    accessibility.onAnimationReduceStateChange(this.reduceChanged);
+    this.entered = !this.animated();
   }
 
-  private fan(order: number): AnimateParam {
-    return this.motion ? { curve: FAN_SPRING, delay: order * FAN_STAGGER_MS } : { duration: 0 };
+  aboutToDisappear(): void {
+    accessibility.offAnimationReduceStateChange(this.reduceChanged);
   }
 
-  /** 插画里的一张卡。后面两张只露出上沿，只画卡面，不画会被挡掉一半的内容。 */
-  @Builder
-  ArtCard(style: ArtCardStyle, order: number, front: boolean) {
-    Column() {
-      if (front) {
-        this.front()
-      }
+  /** 页面传入的 motion（前台、页面自己的开关）再叠加系统「减弱动态」。 */
+  private animated(): boolean {
+    return this.motion && !this.systemReduce;
+  }
+
+  private mascotShown(): boolean {
+    return this.kind !== 'failed';
+  }
+
+  private mascotPhase(): MascotPhase {
+    switch (this.kind) {
+      case 'loadSlow': return 'slow';
+      case 'loadReady': return 'ready';
+      case 'empty': return 'empty';
+      case 'noMatch': return 'noMatch';
+      default: return 'loading';
     }
-    .width(style.width)
-    .height(style.height)
-    .padding({ left: 13, right: 14 })
-    .borderRadius(front ? 18 : 15)
-    .backgroundColor(this.appStyle.palette.cardBackground)
-    .shadow(front ? FRONT_SHADOW : BACK_SHADOW)
-    .scale({ x: style.scale, y: style.scale })
-    .opacity(this.entered ? style.opacity : 0)
-    .translate({ y: this.entered ? style.lift : (front ? ENTER_OFFSET : style.lift * 0.2) })
-    .animation(this.fan(order))
   }
 
-  @Builder
-  CardStack() {
-    Stack({ alignContent: Alignment.Bottom }) {
-      this.ArtCard(BACK, 2, false)
-      this.ArtCard(MIDDLE, 1, false)
-      this.ArtCard(FRONT, 0, true)
+  /** 舞台宽度：默认 280；高度不够放下舞台和文字区时等比缩小。 */
+  private stageWidth(): number {
+    if (this.areaWidth <= 0 || this.areaHeight <= 0) {
+      return STAGE_W;
     }
-    .width(ART_WIDTH)
-    .height(ART_HEIGHT)
-    .accessibilityLevel('no')
+    const byHeight = (this.areaHeight - STAGE_BOTTOM - COPY_GAP - COPY_MIN_HEIGHT) * STAGE_W / STAGE_H;
+    const byWidth = this.areaWidth - STAGE_SIDE * 2;
+    return Math.max(STAGE_MIN_W, Math.floor(Math.min(STAGE_W, byHeight, byWidth)));
+  }
+
+  /** 文字和按钮只在不是加载阶段时出现，加载结束为空时依次浮现。 */
+  private revealed(): boolean {
+    return this.entered && !isLoadKind(this.kind);
+  }
+
+  private reveal(order: number): TransitionEffect {
+    if (!this.animated()) {
+      return TransitionEffect.IDENTITY;
+    }
+    return TransitionEffect.asymmetric(
+      TransitionEffect.OPACITY.combine(TransitionEffect.translate({ y: 8 }))
+        .animation({ duration: 450, curve: REVEAL_CURVE, delay: REVEAL_DELAY_MS + order * REVEAL_STEP_MS }),
+      TransitionEffect.OPACITY.animation({ duration: 120, curve: Curve.Sharp })
+    );
+  }
+
+  private badgeMotion(): AnimateParam {
+    return this.animated() ? { curve: BADGE_SPRING } : { duration: 0 };
   }
 
   @Builder
-  Badge(icon: Resource, error: boolean) {
+  Heading() {
+    Text(this.heading)
+      .fontFamily(this.appStyle.fontFamily)
+      .fontSize(20)
+      .lineHeight(26)
+      .fontWeight(600)
+      .fontColor($r('sys.color.font_primary'))
+      .textAlign(TextAlign.Center)
+  }
+
+  @Builder
+  Hint() {
+    Text(this.hint)
+      .fontFamily(this.appStyle.fontFamily)
+      .fontSize(14)
+      .lineHeight(21)
+      .fontColor($r('sys.color.font_secondary'))
+      .textAlign(TextAlign.Center)
+      .constraintSize({ maxWidth: 300 })
+  }
+
+  @Builder
+  MascotLayout() {
     Stack() {
-      SymbolIcon({ symbol: icon, iconSize: 30, iconColor: error ? $r('app.color.status_error') : this.appStyle.palette.brand })
+      MascotView({ phase: this.mascotPhase(), artWidth: this.stageWidth(), motion: this.animated() })
+    }
+    .width(this.stageWidth())
+    .height(this.stageWidth() * STAGE_H / STAGE_W)
+    // 前 200ms 什么都不画；之后淡入，读得快的页面不会闪一下吉祥物。
+    .opacity(this.entered && this.kind !== 'loadWait' ? 1 : 0)
+    .animation(this.animated() ? { duration: 200 } : { duration: 0 })
+    .accessibilityLevel(isLoadKind(this.kind) ? 'yes' : 'no')
+    .accessibilityText(this.kind === 'loadSlow' ? $r('app.string.page_loading_slow') : $r('app.string.page_loading'))
+
+    Stack({ alignContent: Alignment.Top }) {
+      Text($r('app.string.page_loading_slow'))
+        .fontFamily(this.appStyle.fontFamily)
+        .fontSize(13)
+        .lineHeight(18)
+        .fontColor($r('sys.color.font_tertiary'))
+        .textAlign(TextAlign.Center)
+        .margin({ top: 2 })
+        .opacity(this.kind === 'loadSlow' ? 1 : 0)
+        .animation(this.animated() ? { duration: 300 } : { duration: 0 })
+        .accessibilityLevel('no')
+      Column() {
+        if (this.revealed()) {
+          Column() {
+            this.Heading()
+          }
+          .transition(this.reveal(0))
+          if (this.hint !== '') {
+            Column() {
+              this.Hint()
+            }
+            .margin({ top: 6 })
+            .transition(this.reveal(1))
+          }
+          if (this.kind !== 'noMatch' || this.actionsForNoMatch) {
+            Row({ space: 12 }) {
+              this.actions()
+            }
+            .margin({ top: 24 })
+            .transition(this.reveal(2))
+          }
+        }
+      }
+      .width('100%')
+    }
+    .width('100%')
+    .constraintSize({ minHeight: COPY_MIN_HEIGHT })
+    .margin({ top: COPY_GAP })
+  }
+
+  /** 读取失败：警告图标块，只放「重试」。 */
+  @Builder
+  FailedLayout() {
+    Stack() {
+      SymbolIcon({ symbol: $r('sys.symbol.exclamationmark_triangle'), iconSize: 30, iconColor: $r('app.color.status_error') })
     }
     .width(72)
     .height(72)
     .borderRadius(24)
-    .backgroundColor(error ? $r('app.color.error_soft') : this.appStyle.palette.brandSoft)
+    .backgroundColor($r('app.color.error_soft'))
     .scale({ x: this.entered ? 1 : 0.86, y: this.entered ? 1 : 0.86 })
     .opacity(this.entered ? 1 : 0)
-    .animation(this.fan(0))
+    .animation(this.badgeMotion())
     .accessibilityLevel('no')
+    Column({ space: 8 }) {
+      this.Heading()
+      if (this.hint !== '') {
+        this.Hint()
+      }
+    }
+    .margin({ top: 24 })
+    .opacity(this.entered ? 1 : 0)
+    .translate({ y: this.entered ? 0 : ENTER_OFFSET })
+    .animation(enterMotion(this.animated(), 3))
+    Row({ space: 12 }) {
+      this.actions()
+    }
+    .margin({ top: 28 })
+    .opacity(this.entered ? 1 : 0)
+    .translate({ y: this.entered ? 0 : ENTER_OFFSET })
+    .animation(enterMotion(this.animated(), 4))
   }
 
   build() {
     Column() {
-      if (this.kind === 'empty') {
-        this.CardStack()
+      if (this.mascotShown()) {
+        this.MascotLayout()
       } else {
-        this.Badge(this.kind === 'failed' ? $r('sys.symbol.exclamationmark_triangle') :
-          $r('sys.symbol.magnifyingglass'), this.kind === 'failed')
-      }
-      Column({ space: 8 }) {
-        Text(this.heading)
-          .fontFamily(this.appStyle.fontFamily)
-          .fontSize(20)
-          .lineHeight(26)
-          .fontWeight(600)
-          .fontColor($r('sys.color.font_primary'))
-          .textAlign(TextAlign.Center)
-        if (this.hint !== '') {
-          Text(this.hint)
-            .fontFamily(this.appStyle.fontFamily)
-            .fontSize(14)
-            .lineHeight(21)
-            .fontColor($r('sys.color.font_secondary'))
-            .textAlign(TextAlign.Center)
-            .constraintSize({ maxWidth: 300 })
-        }
-      }
-      .margin({ top: this.kind === 'empty' ? 28 : 24 })
-      .opacity(this.entered ? 1 : 0)
-      .translate({ y: this.entered ? 0 : ENTER_OFFSET })
-      .animation(enterMotion(this.motion, 3))
-      if (this.kind !== 'noMatch' || this.actionsForNoMatch) {
-        Row({ space: 12 }) {
-          this.actions()
-        }
-        .margin({ top: 28 })
-        .opacity(this.entered ? 1 : 0)
-        .translate({ y: this.entered ? 0 : ENTER_OFFSET })
-        .animation(enterMotion(this.motion, 4))
+        this.FailedLayout()
       }
     }
     .width('100%')
     .height('100%')
     .justifyContent(FlexAlign.Center)
-    .padding({ left: 32, right: 32 })
+    .padding({ left: STAGE_SIDE, right: STAGE_SIDE, bottom: this.mascotShown() ? STAGE_BOTTOM : 0 })
+    .onSizeChange((_previous: SizeOptions, next: SizeOptions): void => {
+      const width = Number(next.width ?? 0);
+      const height = Number(next.height ?? 0);
+      if (width > 0 && height > 0 && (Math.abs(width - this.areaWidth) > 0.5 || Math.abs(height - this.areaHeight) > 0.5)) {
+        this.areaWidth = width;
+        this.areaHeight = height;
+      }
+    })
     .onAppear((): void => { this.entered = true; })
   }
 }

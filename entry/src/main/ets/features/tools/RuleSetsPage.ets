@@ -17,6 +17,7 @@ import { ScrollDestination } from '../../components/ScrollDestination';
 import { SourceCodeEditor, SourceCodeEditorController, SourceCodeLanguage } from '../../components/SourceCodeEditor';
 import { SourceCodeViewer } from '../../components/SourceCodeViewer';
 import { EmptyState } from '../../components/EmptyState';
+import { PageLoad } from '../../components/PageLoad';
 import { formatBytes, formatUpdatedAgo } from '../../components/Format';
 import { KeyedListSource } from '../../components/KeyedListSource';
 import { PrimaryButton, SecondaryButton, SheetTitleBar } from '../../components/SheetParts';
@@ -85,6 +86,7 @@ export struct RuleSetsPage {
   @Local private previewShown: boolean = false;
   @Local private sourceEditorShown: boolean = false;
   @Local private reduceMotion: boolean = false;
+  @Local private pageLoad: PageLoad = new PageLoad();
 
   private catalog: RuleSetCatalog = cachedRuleSetCatalog ?? { revision: 'default', items: [] };
   private shown: boolean = false;
@@ -100,11 +102,14 @@ export struct RuleSetsPage {
     accessibility.onAnimationReduceStateChange(this.reductionListener);
     if (cachedRuleSetCatalog !== undefined) {
       this.publish(cachedRuleSetCatalog);
+    } else {
+      this.pageLoad.begin();
     }
   }
 
   aboutToDisappear(): void {
     accessibility.offAnimationReduceStateChange(this.reductionListener);
+    this.pageLoad.dispose();
   }
 
   @Computed
@@ -115,6 +120,10 @@ export struct RuleSetsPage {
   @Computed
   get formatIndex(): number {
     return Math.max(0, RULE_SET_FORMATS.indexOf(this.format));
+  }
+
+  private motion(): boolean {
+    return !this.reduceMotion && this.foreground;
   }
 
   private context(): common.UIAbilityContext {
@@ -191,6 +200,7 @@ export struct RuleSetsPage {
     const silent = cachedRuleSetCatalog !== undefined;
     if (!silent) {
       this.loading = true;
+      this.pageLoad.begin();
     }
     try {
       this.publish(await readRuleSets(this.context().filesDir));
@@ -201,6 +211,7 @@ export struct RuleSetsPage {
       }
     } finally {
       this.loading = false;
+      this.pageLoad.end(!this.failed && this.visibleCount > 0, this.motion());
     }
   }
 
@@ -858,15 +869,17 @@ export struct RuleSetsPage {
       }
     }) {
       Stack() {
-        if (this.loading) {
-          LoadingProgress().width(30).height(30)
-        } else if (this.failed || this.visibleCount === 0) {
+        // 整页加载和空列表在同一个分支：读完为空时同一只浣熊原地换成空状态。
+        if (this.pageLoad.holding || (!this.failed && this.visibleCount === 0)) {
           EmptyState({
-            icon: $r('sys.symbol.list_bullet'),
-            title: this.failed ? $r('app.string.rule_set_failed') :
-              this.query.trim() !== '' ? $r('app.string.diagnostics_no_matches') : $r('app.string.rule_set_empty'),
-            actionLabel: this.failed ? $r('app.string.dns_override_retry') : '',
-            onAction: (): void => { this.load(); }
+            kind: this.pageLoad.holding ? this.pageLoad.kind : this.query.trim() !== '' ? 'noMatch' : 'empty',
+            motion: this.motion(),
+            title: this.query.trim() !== '' ? $r('app.string.diagnostics_no_matches') : $r('app.string.rule_set_empty')
+          })
+        } else if (this.failed) {
+          EmptyState({
+            kind: 'failed', motion: this.motion(), title: $r('app.string.rule_set_failed'),
+            actionLabel: $r('app.string.dns_override_retry'), onAction: (): void => { this.load(); }
           })
         } else {
           List({ space: 1 }) {

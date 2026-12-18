@@ -749,27 +749,6 @@ export struct AccessControlPage {
   }
 
   @Builder
-  EmptyFront() {
-    Row({ space: 10 }) {
-      Stack() {
-        SymbolIcon({ symbol: $r('sys.symbol.magnifyingglass'), iconSize: 17, iconColor: this.appStyle.palette.brand })
-      }
-      .width(34)
-      .height(34)
-      .borderRadius(17)
-      .backgroundColor(this.appStyle.palette.brandSoft)
-      Column({ space: 7 }) {
-        Row().width(96).height(8).borderRadius(4).backgroundColor(this.appStyle.palette.tileBackground)
-        Row().width(62).height(6).borderRadius(3).backgroundColor(this.appStyle.palette.tileBackground)
-      }
-      .layoutWeight(1)
-      .alignItems(HorizontalAlign.Start)
-    }
-    .width('100%')
-    .height('100%')
-  }
-
-  @Builder
   EmptyActions() {
     if (this.pickerSupported) {
       EmptyAction({
@@ -800,10 +779,10 @@ export struct AccessControlPage {
     } else if (item.kind === 'empty') {
       Column() {
         IllustratedEmpty({
-          kind: 'empty',
+          kind: 'noMatch',
+          actionsForNoMatch: true,
           motion: !this.reduceMotion,
           heading: $r('app.string.access_control_no_match', this.query),
-          front: (): void => this.EmptyFront(),
           actions: (): void => this.EmptyActions()
         })
       }

@@ -211,7 +211,8 @@ export struct ProfileIconPicker {
         Column() { LoadingProgress().width(28).height(28).color(this.appStyle.palette.brand) }
           .layoutWeight(1).width('100%').justifyContent(FlexAlign.Center)
       } else if (this.groups.length === 0) {
-        EmptyState({ icon: $r('sys.symbol.picture'), title: this.issue !== '' ? this.issue :
+        EmptyState({ kind: this.issue !== '' ? 'failed' : 'empty',
+          title: this.issue !== '' ? this.issue :
           $r('app.string.icon_set_no_groups') }).layoutWeight(1)
       } else {
         this.Choices()

@@ -5341,10 +5341,6 @@
       "value": "Runtime config"
     },
     {
-      "name": "profile_preview_loading",
-      "value": "Building runtime configuration…"
-    },
-    {
       "name": "profile_preview_host_unavailable",
       "value": "Proxy host is not ready. Start the core to build the runtime configuration."
     },
@@ -8759,6 +8755,14 @@
     {
       "name": "tools_search_item_app_icon",
       "value": "App Icon"
+    },
+    {
+      "name": "page_loading",
+      "value": "Loading"
+    },
+    {
+      "name": "page_loading_slow",
+      "value": "Still loading. The core is slow to respond"
     }
   ]
 }

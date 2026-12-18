@@ -5,6 +5,7 @@ import { HdsNavigationMenuItemOptions } from '@kit.UIDesignKit';
 import { qrScanSupported, readProfileQrPhoto, scanProfileQr } from '../../client/ProfileQrScanner';
 import { EmptyState } from '../../components/EmptyState';
 import { ListSource } from '../../components/ListSource';
+import { PageLoad } from '../../components/PageLoad';
 import {
   PrimaryButton, SecondaryButton, SETTLE_SPRING, SheetOptionCard, SheetOptionItem, SheetTitleBar
 } from '../../components/SheetParts';
@@ -32,6 +33,7 @@ type ProfileAddChoice = 'file' | 'link' | 'custom' | 'camera' | 'photo';
 
 @ComponentV2
 export struct ProfilesPage {
+  @Local private pageLoad: PageLoad = new PageLoad();
   @Local private appStyle: AppearanceState = appAppearance;
   @Local private insets: WindowInsets = windowInsets();
   @Param @Require store: ProfileStore;
@@ -89,7 +91,7 @@ export struct ProfilesPage {
     this.consumeApplyError();
   }
 
-  aboutToDisappear(): void { this.mounted = false; this.clockVisible(false); }
+  aboutToDisappear(): void { this.mounted = false; this.clockVisible(false); this.pageLoad.dispose(); }
 
   @Monitor('visible')
   onVisibilityChange(): void { this.clockVisible(this.clockInView); }
@@ -97,6 +99,18 @@ export struct ProfilesPage {
   aboutToAppear(): void {
     this.mounted = true;
     this.rows.replace(this.store.items);
+    if (!this.store.loaded) {
+      this.pageLoad.begin();
+    }
+  }
+
+  @Monitor('store.loaded')
+  onLoadedChanged(): void {
+    if (!this.store.loaded) {
+      this.pageLoad.begin();
+    } else {
+      this.pageLoad.end(this.store.loadError === '' && this.store.items.length > 0, !this.reduceMotion && this.visible);
+    }
   }
 
   @Monitor('store.items')
@@ -348,13 +362,20 @@ export struct ProfilesPage {
 
   @Builder
   ProfileList() {
-      if (!this.store.loaded) {
+      // 整页加载和空列表在同一个分支：读完没有配置时同一只浣熊原地扒住文件夹，「添加」随后浮现。
+      if (this.pageLoad.holding || (this.store.loaded && this.store.loadError === '' && this.store.items.length === 0)) {
         ListItem() {
-          Column() { LoadingProgress().width(32).height(32).color(this.appStyle.palette.brand) }
-            .width('100%')
-            .height('100%')
-            .justifyContent(FlexAlign.Center)
-            .padding({ top: this.topInset + TAB_HEADER_HEIGHT, bottom: this.emptyBottomInset() })
+          Column() {
+            EmptyState({ kind: this.pageLoad.holding ? this.pageLoad.kind : 'empty',
+              motion: !this.reduceMotion && this.visible,
+              title: $r('app.string.home_no_profile'),
+              hint: $r('app.string.home_no_profile_hint'), actionLabel: $r('app.string.action_add'),
+              actionIcon: $r('sys.symbol.plus'),
+              onAction: (): void => this.showAddMenu() })
+          }
+          .width('100%')
+          .height('100%')
+          .padding({ top: this.topInset + TAB_HEADER_HEIGHT, bottom: this.emptyBottomInset() })
         }
       } else if (this.store.loadError !== '') {
         ListItem() {
@@ -368,18 +389,6 @@ export struct ProfilesPage {
           .height('100%')
           .justifyContent(FlexAlign.Center)
           .padding({ left: 16, right: 16, top: this.topInset + TAB_HEADER_HEIGHT, bottom: this.emptyBottomInset() })
-        }
-      } else if (this.store.items.length === 0) {
-        ListItem() {
-          Column() {
-            EmptyState({ icon: $r('sys.symbol.doc_text'), title: $r('app.string.home_no_profile'),
-              hint: $r('app.string.home_no_profile_hint'), actionLabel: $r('app.string.action_add'),
-              actionIcon: $r('sys.symbol.plus'),
-              onAction: (): void => this.showAddMenu() })
-          }
-          .width('100%')
-          .height('100%')
-          .padding({ top: this.topInset + TAB_HEADER_HEIGHT, bottom: this.emptyBottomInset() })
         }
       } else {
         LazyForEach(this.rows, (item: ProfileItem) => {

@@ -13,6 +13,7 @@ import { HeaderSearch } from '../../components/HeaderSearch';
 import { menuIcon } from '../../components/MenuIcon';
 import { ScrollDestination } from '../../components/ScrollDestination';
 import { EmptyState } from '../../components/EmptyState';
+import { PageLoad } from '../../components/PageLoad';
 import { IconSetGrid, IconSetThumbnail } from '../../components/IconSetGrid';
 import { KeyedListSource } from '../../components/KeyedListSource';
 import { PrimaryButton, SecondaryButton, SHEET_CARD_RADIUS, SheetTitleBar } from '../../components/SheetParts';
@@ -41,6 +42,7 @@ export struct IconSetsPage {
   @Local private snapshot: IconSetSnapshot = cachedIconSets ?? emptyIconSets();
   @Local private loading: boolean = cachedIconSets === undefined;
   @Local private loadFailed: boolean = false;
+  @Local private pageLoad: PageLoad = new PageLoad();
   @Local private busy: boolean = false;
   @Local private sorting: boolean = false;
   @Local private searchShown: boolean = false;
@@ -63,7 +65,13 @@ export struct IconSetsPage {
   aboutToAppear(): void {
     if (cachedIconSets !== undefined) {
       this.publish(cachedIconSets);
+    } else {
+      this.pageLoad.begin();
     }
+  }
+
+  aboutToDisappear(): void {
+    this.pageLoad.dispose();
   }
 
   private context(): common.UIAbilityContext {
@@ -133,13 +141,19 @@ export struct IconSetsPage {
   private async load(): Promise<void> {
     if (this.busy) { return; }
     const silent = cachedIconSets !== undefined;
-    if (!silent) { this.loading = true; }
+    if (!silent) {
+      this.loading = true;
+      this.pageLoad.begin();
+    }
     try {
       this.publish(await readIconSets(this.context().filesDir));
       this.loadFailed = false;
     } catch (_error) {
       if (!silent) { this.loadFailed = true; }
-    } finally { this.loading = false; }
+    } finally {
+      this.loading = false;
+      this.pageLoad.end(!this.loadFailed && this.visibleCount > 0, this.foreground);
+    }
   }
 
   private toast(message: ResourceStr): void {
@@ -487,14 +501,14 @@ export struct IconSetsPage {
       }
     }) {
       Stack() {
-        if (this.loading) {
-          LoadingProgress().width(30).height(30).color(this.appStyle.palette.brand)
-        } else if (this.loadFailed || this.visibleCount === 0) {
-          EmptyState({ icon: $r('sys.symbol.picture'),
-            title: this.loadFailed ? $r('app.string.icon_set_error') :
-              this.query.trim() !== '' ? $r('app.string.diagnostics_no_matches') : $r('app.string.icon_sets_empty'),
-            actionLabel: this.loadFailed ? $r('app.string.action_retry') : '',
-            onAction: (): void => { this.load(); } })
+        // 整页加载和空列表在同一个分支：读完为空时同一只浣熊原地换成空状态。
+        if (this.pageLoad.holding || (!this.loadFailed && this.visibleCount === 0)) {
+          EmptyState({ kind: this.pageLoad.holding ? this.pageLoad.kind : this.query.trim() !== '' ? 'noMatch' : 'empty',
+            motion: this.foreground,
+            title: this.query.trim() !== '' ? $r('app.string.diagnostics_no_matches') : $r('app.string.icon_sets_empty') })
+        } else if (this.loadFailed) {
+          EmptyState({ kind: 'failed', motion: this.foreground, title: $r('app.string.icon_set_error'),
+            actionLabel: $r('app.string.action_retry'), onAction: (): void => { this.load(); } })
         } else {
           this.SetList()
         }
@@ -653,7 +667,7 @@ export struct IconSetPreviewPage {
           Column() { LoadingProgress().width(30).height(30).color(this.appStyle.palette.brand) }
             .layoutWeight(1).width('100%').justifyContent(FlexAlign.Center)
         } else if (this.set === undefined) {
-          EmptyState({ icon: $r('sys.symbol.picture'), title: $r('app.string.icon_set_error'),
+          EmptyState({ kind: 'failed', title: $r('app.string.icon_set_error'),
             actionLabel: $r('app.string.action_retry'), onAction: (): void => { this.load(); } }).layoutWeight(1)
         } else {
           IconSetGrid({ icons: this.set.icons, query: this.query }).layoutWeight(1)

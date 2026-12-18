@@ -7,6 +7,7 @@ import {
 } from '../../components/HeaderMenu';
 import { HeaderSearch } from '../../components/HeaderSearch';
 import { KeyedListSource } from '../../components/KeyedListSource';
+import { PageLoad } from '../../components/PageLoad';
 import { ScrollDestination } from '../../components/ScrollDestination';
 import { SETTLE_SPRING } from '../../components/SheetParts';
 import { HEADER_ACTION, HEADER_ICON_SIZE, HEADER_GAP, PAGE_GUTTER } from '../../components/Theme';
@@ -53,6 +54,7 @@ export struct ScriptsPage {
   @Local private snapshot: ConfigScriptsSnapshot = cachedConfigScripts ?? emptyConfigScripts();
   @Local private loading: boolean = cachedConfigScripts === undefined;
   @Local private loadFailed: boolean = false;
+  @Local private pageLoad: PageLoad = new PageLoad();
   @Local private busy: boolean = false;
   @Local private sorting: boolean = false;
   @Local private searchShown: boolean = false;
@@ -81,7 +83,13 @@ export struct ScriptsPage {
   aboutToAppear(): void {
     if (cachedConfigScripts !== undefined) {
       this.accept(cachedConfigScripts);
+    } else {
+      this.pageLoad.begin();
     }
+  }
+
+  aboutToDisappear(): void {
+    this.pageLoad.dispose();
   }
 
   private toast(message: ResourceStr): void {
@@ -151,12 +159,20 @@ export struct ScriptsPage {
     const read = ++this.readId;
     const silent = cachedConfigScripts !== undefined;
     this.loadFailed = false;
+    if (!silent) {
+      this.pageLoad.begin();
+    }
     try {
       const store = await readConfigScripts(this.context.filesDir);
       if (read === this.readId) { this.accept(store, true); }
     } catch (error) {
       if (read === this.readId && !silent) { this.loadFailed = true; }
-    } finally { this.loading = false; }
+    } finally {
+      if (read === this.readId) {
+        this.loading = false;
+        this.pageLoad.end(!this.loadFailed && this.count > 0, this.animated());
+      }
+    }
   }
 
   private retry(): void {
@@ -405,28 +421,22 @@ export struct ScriptsPage {
 
   @Builder
   Content() {
-    if (this.loading) {
+    // 整页加载和空列表在同一个分支：读完为空时同一只浣熊原地扒住文件夹，按钮随后浮现。
+    if (this.pageLoad.holding || (!this.loadFailed && this.count === 0)) {
       Column() {
-        LoadingProgress().width(32).height(32).color(this.appStyle.palette.brand)
+        ScriptsEmpty({ kind: this.pageLoad.holding ? this.pageLoad.kind : 'empty',
+          motion: !this.reduceMotion && this.foreground, available: !this.busy,
+          onCreate: (): void => this.createScript(), onImportUrl: (): void => this.openUrl(),
+          onImportFile: (): void => { this.importFile(); } })
       }
       .width('100%')
       .height('100%')
-      .justifyContent(FlexAlign.Center)
       .transition(this.reduceMotion ? TransitionEffect.IDENTITY : CONTENT_FADE)
     } else if (this.loadFailed) {
-      // 读取失败和空列表分成两支：重试后变成空列表时占位重新入场，插画从头展开。
+      // 读取失败单独一支：重试时换回加载分支，浣熊重新入场。
       Column() {
         ScriptsEmpty({ kind: 'failed', motion: !this.reduceMotion && this.foreground, available: !this.busy,
           onRetry: (): void => this.retry() })
-      }
-      .width('100%')
-      .height('100%')
-      .transition(this.reduceMotion ? TransitionEffect.IDENTITY : CONTENT_FADE)
-    } else if (this.count === 0) {
-      Column() {
-        ScriptsEmpty({ kind: 'empty', motion: !this.reduceMotion && this.foreground, available: !this.busy,
-          onCreate: (): void => this.createScript(), onImportUrl: (): void => this.openUrl(),
-          onImportFile: (): void => { this.importFile(); } })
       }
       .width('100%')
       .height('100%')

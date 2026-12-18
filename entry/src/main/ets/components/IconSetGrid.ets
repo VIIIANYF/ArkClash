@@ -118,7 +118,7 @@ export struct IconSetGrid {
   build() {
     Column() {
       if (this.count === 0) {
-        EmptyState({ icon: $r('sys.symbol.picture'),
+        EmptyState({ kind: this.query.trim() === '' ? 'empty' : 'noMatch',
           title: this.query.trim() === '' ? $r('app.string.icon_sets_empty') :
             $r('app.string.diagnostics_no_matches') }).layoutWeight(1)
       } else {

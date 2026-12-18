@@ -1,55 +1,17 @@
-import { AppearanceState, appAppearance } from '../../components/AppearanceState';
 import { EmptyAction, EmptyKind, IllustratedEmpty } from '../../components/IllustratedEmpty';
-import { SymbolIcon } from '../../components/SymbolIcon';
 
 /**
- * 附加规则页的占位：空列表时是一叠规则卡插画、一句说明和「添加规则」「快捷操作」两个入口；
- * 搜索无结果和读取失败用同一套版式，换成单个图标块。
+ * 附加规则页的占位：整页加载和空列表是同一只浣熊，空时一句说明和「添加规则」「快捷操作」两个入口；
+ * 搜索无结果和读取失败换成单个图标块。
  */
 @ComponentV2
 export struct AddedRulesEmpty {
-  @Local private appStyle: AppearanceState = appAppearance;
   @Param kind: EmptyKind = 'empty';
   @Param motion: boolean = true;
   @Param available: boolean = true;
   @Event onAdd: () => void = (): void => {};
   @Event onPresets: () => void = (): void => {};
   @Event onRetry: () => void = (): void => {};
-
-  @Builder
-  Bar(width: number, height: number, color: ResourceColor) {
-    Row().width(width).height(height).borderRadius(height / 2).backgroundColor(color)
-  }
-
-  /** 插画最前面的规则卡：分流图标、两道文字骨架和绿色的直连胶囊。 */
-  @Builder
-  FrontContent() {
-    Row({ space: 12 }) {
-      Stack() {
-        SymbolIcon({ symbol: $r('sys.symbol.arrow_triangle_divide'), iconSize: 18, iconColor: this.appStyle.palette.brand })
-      }
-      .width(34)
-      .height(34)
-      .borderRadius(17)
-      .backgroundColor(this.appStyle.palette.brandSoft)
-      Column({ space: 6 }) {
-        this.Bar(86, 8, this.appStyle.palette.track)
-        this.Bar(52, 6, this.appStyle.palette.divider)
-      }
-      .layoutWeight(1)
-      .alignItems(HorizontalAlign.Start)
-      Row() {
-        Circle({ width: 6, height: 6 }).fill($r('app.color.status_connected'))
-      }
-      .width(40)
-      .height(20)
-      .borderRadius(10)
-      .justifyContent(FlexAlign.Center)
-      .backgroundColor($r('app.color.success_soft'))
-    }
-    .width('100%')
-    .height('100%')
-  }
 
   @Builder
   Actions() {
@@ -74,7 +36,6 @@ export struct AddedRulesEmpty {
     IllustratedEmpty({
       kind: this.kind, motion: this.motion, heading: this.title(),
       hint: this.kind === 'empty' ? $r('app.string.added_rules_empty_hint') : '',
-      front: (): void => { this.FrontContent(); },
       actions: (): void => { this.Actions(); }
     })
       .width('100%')

@@ -192,7 +192,7 @@ export struct ProfileRuleOptions {
         TextInput({ text: this.query, placeholder: $r('app.string.diagnostics_search') }).height(40)
           .onChange((text: string): void => { this.query = text; this.searchTargets(); })
         if (this.choicesCount === 0) {
-          EmptyState({ icon: $r('sys.symbol.magnifyingglass'), title: $r('app.string.diagnostics_no_matches') })
+          EmptyState({ kind: 'noMatch', title: $r('app.string.diagnostics_no_matches') })
             .layoutWeight(1)
         } else {
           List() {
@@ -211,7 +211,7 @@ export struct ProfileRuleOptions {
       TextInput({ text: this.query, placeholder: $r('app.string.added_rules_search_hint') }).height(40)
         .onChange((text: string): void => { this.query = text; this.searchGlobals(); })
       if (this.globalsCount === 0) {
-        EmptyState({ icon: $r('sys.symbol.list_bullet'),
+        EmptyState({ kind: this.query.trim() === '' ? 'empty' : 'noMatch',
           title: this.query.trim() === '' ? $r('app.string.added_rules_empty') :
             $r('app.string.diagnostics_no_matches') }).layoutWeight(1)
       } else {

@@ -18,6 +18,7 @@ import { HeaderMoreButton, MenuSwitch } from '../../components/HeaderMenu';
 import { TieredMenu, TieredOption, TieredRow } from '../../components/TieredMenu';
 import { HeaderSearch } from '../../components/HeaderSearch';
 import { EmptyState } from '../../components/EmptyState';
+import { EmptyKind } from '../../components/IllustratedEmpty';
 import { KeyedListSource } from '../../components/KeyedListSource';
 import { uiResourceText } from '../../components/ResourceText';
 import { ScrollControls } from '../../components/ScrollControls';
@@ -171,6 +172,18 @@ export struct LogsPage {
 
   private currentHistory(): LogHistory {
     return this.logView === 'events' ? this.eventHistory : this.history;
+  }
+
+  private emptyKind(): EmptyKind {
+    if (this.logView === 'events') {
+      return this.recordCount > 0 ? 'noMatch' : 'empty';
+    }
+    if (!this.conn.coreReady || !this.settings.saved.captureLogs || this.settings.saved.logLevel === 'silent') {
+      return 'empty';
+    }
+    if (this.streamState === 'failed' || this.streamState === 'retrying') { return 'failed'; }
+    if (this.streamState === 'connecting') { return 'loading'; }
+    return this.recordCount > 0 ? 'noMatch' : 'empty';
   }
 
   private emptyTitle(): ResourceStr {
@@ -997,7 +1010,8 @@ export struct LogsPage {
           if (this.shownCount === 0 && (this.logView === 'core' || this.eventsLoaded)) {
             Scroll() {
               EmptyState({
-                icon: $r('sys.symbol.doc_text'),
+                kind: this.emptyKind(),
+                motion: !this.reduceMotion,
                 title: this.emptyTitle(),
                 hint: this.emptyHint(),
                 actionLabel: this.emptyAction(),

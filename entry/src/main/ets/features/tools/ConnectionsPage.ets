@@ -611,7 +611,6 @@ export struct ConnectionsPage {
           if (this.store.visibleRecords === 0) {
             Scroll() {
               EmptyState({
-                icon: $r('sys.symbol.connection'),
                 kind: this.emptyKind,
                 title: this.emptyTitle,
                 hint: this.emptyHint,

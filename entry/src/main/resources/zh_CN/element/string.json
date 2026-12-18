@@ -5321,10 +5321,6 @@
       "value": "运行时配置"
     },
     {
-      "name": "profile_preview_loading",
-      "value": "正在构建运行时配置…"
-    },
-    {
       "name": "profile_preview_host_unavailable",
       "value": "代理宿主未就绪，请先启动核心再生成运行时配置。"
     },
@@ -8739,6 +8735,14 @@
     {
       "name": "tools_search_item_app_icon",
       "value": "应用图标"
+    },
+    {
+      "name": "page_loading",
+      "value": "正在读取"
+    },
+    {
+      "name": "page_loading_slow",
+      "value": "仍在读取，内核响应较慢"
     }
   ]
 }

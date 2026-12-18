@@ -773,10 +773,6 @@ export struct ResourcesPage {
         (this.providers.loaded && (this.providers.error !== '' || this.scopedProviderItems().length === 0)));
   }
 
-  private scopedProviderIcon(): Resource {
-    return this.scope === 'proxy' ? $r('sys.symbol.connection') : $r('sys.symbol.list_bullet');
-  }
-
   @Builder
   private RuntimeProvidersSection() {
     if (!this.providers.ready) {
@@ -894,7 +890,6 @@ export struct ResourcesPage {
       Column() {
         if (this.scopedProviderPlaceholder()) {
           EmptyState({
-            icon: this.scopedProviderIcon(),
             kind: this.providers.ready && this.providers.error !== '' ? 'failed' : 'empty',
             title: !this.providers.ready ? $r('app.string.provider_not_ready_title') :
               this.providers.error !== '' ? providerErrorText(this.providers.error) : this.scopedEmptyTitle(),

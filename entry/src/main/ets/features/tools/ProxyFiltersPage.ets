@@ -9,6 +9,7 @@ import { DestinationTitle } from '../../components/DestinationTitle';
 import { HeaderSearch } from '../../components/HeaderSearch';
 import { ScrollDestination } from '../../components/ScrollDestination';
 import { EmptyState } from '../../components/EmptyState';
+import { PageLoad } from '../../components/PageLoad';
 import { KeyedListSource } from '../../components/KeyedListSource';
 import { PrimaryButton, SecondaryButton, SHEET_CARD_RADIUS, SheetTitleBar } from '../../components/SheetParts';
 import { HEADER_ACTION, HEADER_GAP, HEADER_ICON_SIZE, PAGE_GUTTER } from '../../components/Theme';
@@ -54,6 +55,7 @@ export struct ProxyFiltersPage {
   @Local private issue: ResourceStr = '';
   @Local private actionPreset?: ProxyFilterPreset;
   @Local private actionSheetShown: boolean = false;
+  @Local private pageLoad: PageLoad = new PageLoad();
 
   private snapshot: ProxyFilterSnapshot = cachedProxyFilters ?? { revision: '', presets: [] };
   private shown: boolean = false;
@@ -62,7 +64,13 @@ export struct ProxyFiltersPage {
   aboutToAppear(): void {
     if (cachedProxyFilters !== undefined) {
       this.publish(cachedProxyFilters);
+    } else {
+      this.pageLoad.begin();
     }
+  }
+
+  aboutToDisappear(): void {
+    this.pageLoad.dispose();
   }
 
   private context(): common.UIAbilityContext {
@@ -73,6 +81,7 @@ export struct ProxyFiltersPage {
     const silent = cachedProxyFilters !== undefined;
     if (!silent) {
       this.loading = true;
+      this.pageLoad.begin();
     }
     try {
       this.publish(await readProxyFilters(this.context().filesDir));
@@ -83,6 +92,7 @@ export struct ProxyFiltersPage {
       }
     } finally {
       this.loading = false;
+      this.pageLoad.end(!this.loadFailed && this.visibleIds.length > 0, this.foreground);
     }
   }
 
@@ -340,15 +350,15 @@ export struct ProxyFiltersPage {
   @Builder
   Content() {
     ScrollControls({ controls: (): void => this.FilterControls() }) {
-      if (this.loading) {
-        Column() { LoadingProgress().width(32).height(32).color(this.appStyle.palette.brand) }
-          .layoutWeight(1).width('100%').justifyContent(FlexAlign.Center)
-      } else if (this.loadFailed || this.visibleIds.length === 0) {
-        EmptyState({ icon: $r('sys.symbol.line_3_horizontal'),
-          title: this.loadFailed ? $r('app.string.proxy_filter_error') :
-            this.query.trim() !== '' ? $r('app.string.diagnostics_no_matches') : $r('app.string.proxy_filter_empty'),
-          actionLabel: this.loadFailed ? $r('app.string.dns_override_retry') : '',
-          onAction: (): void => { this.load(); } }).layoutWeight(1)
+      // 整页加载和空列表在同一个分支：读完为空时同一只浣熊原地换成空状态。
+      if (this.pageLoad.holding || (!this.loadFailed && this.visibleIds.length === 0)) {
+        EmptyState({ kind: this.pageLoad.holding ? this.pageLoad.kind : this.query.trim() !== '' ? 'noMatch' : 'empty',
+          motion: this.foreground,
+          title: this.query.trim() !== '' ? $r('app.string.diagnostics_no_matches') : $r('app.string.proxy_filter_empty')
+        }).layoutWeight(1)
+      } else if (this.loadFailed) {
+        EmptyState({ kind: 'failed', motion: this.foreground, title: $r('app.string.proxy_filter_error'),
+          actionLabel: $r('app.string.dns_override_retry'), onAction: (): void => { this.load(); } }).layoutWeight(1)
       } else {
         this.FilterList()
       }

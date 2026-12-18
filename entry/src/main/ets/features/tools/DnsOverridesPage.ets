@@ -655,7 +655,7 @@ export struct DnsOverridesPage {
         .nestedScroll(SHEET_NESTED_SCROLL)
       } else {
         EmptyState({
-          icon: $r('sys.symbol.magnifyingglass'),
+          kind: 'noMatch',
           title: $r('app.string.diagnostics_no_matches')
         })
         .layoutWeight(1)
@@ -1043,7 +1043,7 @@ export struct DnsOverridesPage {
       LoadingProgress().width(36).height(36).color(this.appStyle.palette.brand)
     } else if (this.loadFailed) {
       EmptyState({
-        icon: $r('sys.symbol.connection'), title: $r('app.string.dns_override_load_failed'),
+        kind: 'failed', title: $r('app.string.dns_override_load_failed'),
         actionLabel: $r('app.string.dns_override_retry'), onAction: (): void => { this.load(); }
       })
     } else {

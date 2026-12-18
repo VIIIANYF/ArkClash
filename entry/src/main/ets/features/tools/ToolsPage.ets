@@ -14,8 +14,9 @@ import { measureRowRect, rowCornerRadii } from '../../components/RowExpandTransi
 import { TabPage } from '../../components/TabPage';
 import { DestinationSearchState } from '../../components/ScrollDestination';
 import {
-  CARD_RADIUS, PAGE_GUTTER, TAB_HEADER_HEIGHT, TAB_TITLE_LINE_HEIGHT, TAB_TITLE_SIZE
+  CARD_RADIUS, FLOATING_BAR_INSET, PAGE_GUTTER, TAB_HEADER_HEIGHT, TAB_TITLE_LINE_HEIGHT, TAB_TITLE_SIZE
 } from '../../components/Theme';
+import { WindowInsets, windowInsets } from '../../components/WindowInsets';
 import { SettingsSection } from './SettingsSection';
 import {
   ToolGroup, ToolRowOrigin, ToolsEntry, toolEntryValue, toolEntryValueDot, toolGroupEntries, toolRowId
@@ -61,6 +62,7 @@ struct ToolEntryRow {
 @ComponentV2
 export struct ToolsPage {
   @Local private appStyle: AppearanceState = appAppearance;
+  @Local private insets: WindowInsets = windowInsets();
   @Local private conn: Connection = connection;
   @Local private stats: DiagnosticStats = diagnosticStats;
   @Local private usage: TrafficUsage = trafficUsage;
@@ -252,6 +254,15 @@ export struct ToolsPage {
     .onClick((): void => this.openFromSearch(item.route))
   }
 
+  /**
+   * 搜索无结果的占位高度：和代理页一样占满标题栏与底栏之间的区域，浣熊大小、位置两页一致。
+   * 这里是滚动容器，百分比高度撑不开，按窗口高度减去状态栏、标题栏和底部留白计算。
+   */
+  private emptyHeight(): number {
+    const bottom = this.appStyle.floating ? FLOATING_BAR_INSET : 16;
+    return Math.max(0, this.insets.heightVp - this.topInset - TAB_HEADER_HEIGHT - bottom);
+  }
+
   @Builder
   SearchResults(hits: ToolSearchItem[]) {
     if (hits.length === 0) {
@@ -264,7 +275,7 @@ export struct ToolsPage {
         })
       }
       .width('100%')
-      .height(420)
+      .height(this.emptyHeight())
     } else {
       Column() {
         ForEach(hits, (item: ToolSearchItem, index: number): void => {

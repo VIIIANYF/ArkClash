@@ -415,7 +415,7 @@ export struct DnsPage {
             .width('100%').height('100%')
           if (this.store.visibleRecords === 0) {
             Scroll() {
-              EmptyState({ icon: $r('sys.symbol.connection'), kind: this.emptyKind, title: this.emptyTitle, hint: this.emptyHint,
+              EmptyState({ kind: this.emptyKind, title: this.emptyTitle, hint: this.emptyHint,
                 actionLabel: this.emptyAction, onAction: (): void => { this.store.retry(); } })
             }
             .width('100%').height('100%')

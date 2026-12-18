@@ -4,6 +4,8 @@ import { connection } from '../../client/Connection';
 import { fetchProfilePreview, isPreviewHostUnavailable, ProfilePreviewGuard, RuntimeProfilePreview }
   from '../../client/ProfilePreview';
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
+import { IllustratedEmpty } from '../../components/IllustratedEmpty';
+import { PageLoad } from '../../components/PageLoad';
 import { SheetTitleBar } from '../../components/SheetParts';
 import { SourceCodeViewer } from '../../components/SourceCodeViewer';
 import { SymbolIcon } from '../../components/SymbolIcon';
@@ -22,6 +24,7 @@ export struct ProfileRuntimePreviewSheet {
   @Local private failureText: ResourceStr = '';
   @Local private preview: RuntimeProfilePreview | undefined = undefined;
   @Local private reduceMotion: boolean = false;
+  @Local private pageLoad: PageLoad = new PageLoad();
   private mounted: boolean = false;
   private guard: ProfilePreviewGuard = new ProfilePreviewGuard();
   private context = this.getUIContext().getHostContext() as common.UIAbilityContext;
@@ -40,6 +43,7 @@ export struct ProfileRuntimePreviewSheet {
     this.mounted = false;
     accessibility.offAnimationReduceStateChange(this.reductionListener);
     this.guard.cancel();
+    this.pageLoad.dispose();
   }
 
   @Monitor('profileId')
@@ -53,6 +57,7 @@ export struct ProfileRuntimePreviewSheet {
     const target = this.profileId;
     const token = this.guard.begin(target);
     this.loading = true;
+    this.pageLoad.begin();
     this.hostUnavailable = false;
     this.failureText = '';
     try {
@@ -70,6 +75,7 @@ export struct ProfileRuntimePreviewSheet {
     } finally {
       if (this.mounted && this.guard.accepts(token, target)) {
         this.loading = false;
+        this.pageLoad.end(this.preview !== undefined, !this.reduceMotion);
       }
     }
   }
@@ -78,6 +84,7 @@ export struct ProfileRuntimePreviewSheet {
     if (this.startingCore || this.loading) { return; }
     const target = this.profileId;
     this.startingCore = true;
+    this.pageLoad.begin();
     try {
       await connection.ensureReady(this.context);
     } catch (_error) {
@@ -128,12 +135,11 @@ export struct ProfileRuntimePreviewSheet {
     Column() {
       this.Header()
       Column() {
-        if (this.loading || this.startingCore) {
-          Column({ space: 12 }) {
-            LoadingProgress().width(32).height(32).color(this.appStyle.palette.brand)
-            Text($r('app.string.profile_preview_loading')).fontFamily(this.appStyle.fontFamily)
-              .fontSize(14).fontColor($r('sys.color.font_secondary'))
-          }.width('100%').layoutWeight(1).justifyContent(FlexAlign.Center)
+        // 运行时配置是一整块文本，不知道长什么样，用整页加载（浣熊张望）而不是骨架。
+        if (this.pageLoad.holding) {
+          Column() {
+            IllustratedEmpty({ kind: this.pageLoad.kind, motion: !this.reduceMotion, heading: '' })
+          }.width('100%').layoutWeight(1)
         } else if (this.hostUnavailable) {
           Column({ space: 16 }) {
             Text($r('app.string.profile_preview_host_unavailable')).fontFamily(this.appStyle.fontFamily)
