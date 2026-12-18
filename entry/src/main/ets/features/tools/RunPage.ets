@@ -9,6 +9,7 @@ import { cloneGeneralSettings, GeneralSettingsState, generalSettingsState } from
 import { TrustedWifiState, trustedWifiState, normalizeWifiSsid } from '../../client/TrustedWifi';
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
 import { AppLauncherIconState, appLauncherIcon } from '../../components/AppLauncherIcon';
+import { AppLauncherIconView } from '../../components/AppLauncherIconView';
 import { CapsuleSeg, CapsuleSegOption } from '../../components/CapsuleSeg';
 import { DestinationTitle } from '../../components/DestinationTitle';
 import { InlineExpand } from '../../components/InlineExpand';
@@ -508,10 +509,14 @@ export struct RunPage {
       Column() {
         if (this.keep.mode === 'audio') {
           Row({ space: 12 }) {
-            Image(this.launcherIcon.currentPreview)
-              .width(38)
-              .height(38)
-              .borderRadius(10)
+            AppLauncherIconView({
+              styleId: this.launcherIcon.styleId,
+              bgId: this.launcherIcon.bgId,
+              iconSide: 38,
+              cornerRadius: 10,
+              motion: !this.reduceMotion,
+              elevated: false
+            })
             Column({ space: 2 }) {
               Text($r('app.string.keep_notification_title'))
                 .fontFamily(this.appStyle.fontFamily)
@@ -538,10 +543,14 @@ export struct RunPage {
           .backgroundColor(this.appStyle.palette.cardBackground)
         } else if (this.keep.mode === 'location') {
           Row({ space: 12 }) {
-            Image(this.launcherIcon.currentPreview)
-              .width(38)
-              .height(38)
-              .borderRadius(10)
+            AppLauncherIconView({
+              styleId: this.launcherIcon.styleId,
+              bgId: this.launcherIcon.bgId,
+              iconSide: 38,
+              cornerRadius: 10,
+              motion: !this.reduceMotion,
+              elevated: false
+            })
             Column({ space: 2 }) {
               Text($r('app.string.keep_notification_title'))
                 .fontFamily(this.appStyle.fontFamily)
@@ -569,10 +578,14 @@ export struct RunPage {
           .backgroundColor(this.appStyle.palette.cardBackground)
         } else if (this.keep.mode === 'pip') {
           Row({ space: 12 }) {
-            Image(this.launcherIcon.currentPreview)
-              .width(38)
-              .height(38)
-              .borderRadius(10)
+            AppLauncherIconView({
+              styleId: this.launcherIcon.styleId,
+              bgId: this.launcherIcon.bgId,
+              iconSide: 38,
+              cornerRadius: 10,
+              motion: !this.reduceMotion,
+              elevated: false
+            })
             Column({ space: 2 }) {
               Text($r('app.string.keep_notification_title'))
                 .fontFamily(this.appStyle.fontFamily)
@@ -615,10 +628,14 @@ export struct RunPage {
           .backgroundColor(this.appStyle.palette.cardBackground)
         } else if (this.keep.channel === 'taskKeeping') {
           Row({ space: 12 }) {
-            Image(this.launcherIcon.currentPreview)
-              .width(38)
-              .height(38)
-              .borderRadius(10)
+            AppLauncherIconView({
+              styleId: this.launcherIcon.styleId,
+              bgId: this.launcherIcon.bgId,
+              iconSide: 38,
+              cornerRadius: 10,
+              motion: !this.reduceMotion,
+              elevated: false
+            })
             Column({ space: 2 }) {
               Text($r('app.string.app_title'))
                 .fontFamily(this.appStyle.fontFamily)
@@ -643,10 +660,14 @@ export struct RunPage {
           .backgroundColor(this.appStyle.palette.cardBackground)
         } else {
           Row({ space: 12 }) {
-            Image(this.launcherIcon.currentPreview)
-              .width(38)
-              .height(38)
-              .borderRadius(10)
+            AppLauncherIconView({
+              styleId: this.launcherIcon.styleId,
+              bgId: this.launcherIcon.bgId,
+              iconSide: 38,
+              cornerRadius: 10,
+              motion: !this.reduceMotion,
+              elevated: false
+            })
             Column({ space: 2 }) {
               Text($r('app.string.keep_notification_title'))
                 .fontFamily(this.appStyle.fontFamily)

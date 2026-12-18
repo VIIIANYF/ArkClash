@@ -8486,7 +8486,131 @@
     },
     {
       "name": "theme_app_icon_subtitle",
-      "value": "更改桌面与应用内显示的图标"
+      "value": "自由搭配图标样式与背景颜色"
+    },
+    {
+      "name": "theme_app_icon_style_section",
+      "value": "图标样式"
+    },
+    {
+      "name": "theme_app_icon_bg_section",
+      "value": "背景颜色"
+    },
+    {
+      "name": "theme_app_icon_bg_original",
+      "value": "原配"
+    },
+    {
+      "name": "theme_app_icon_bg_original_full",
+      "value": "原配背景"
+    },
+    {
+      "name": "theme_app_icon_group_classic",
+      "value": "经典"
+    },
+    {
+      "name": "theme_app_icon_group_mist",
+      "value": "柔雾"
+    },
+    {
+      "name": "theme_app_icon_group_night",
+      "value": "夜色"
+    },
+    {
+      "name": "theme_app_icon_bg_classic_01",
+      "value": "经典蓝"
+    },
+    {
+      "name": "theme_app_icon_bg_classic_02",
+      "value": "湖水青"
+    },
+    {
+      "name": "theme_app_icon_bg_classic_03",
+      "value": "松石绿"
+    },
+    {
+      "name": "theme_app_icon_bg_classic_04",
+      "value": "鸢尾紫"
+    },
+    {
+      "name": "theme_app_icon_bg_classic_05",
+      "value": "玫瑰粉"
+    },
+    {
+      "name": "theme_app_icon_bg_classic_06",
+      "value": "珊瑚红"
+    },
+    {
+      "name": "theme_app_icon_bg_classic_07",
+      "value": "琥珀黄"
+    },
+    {
+      "name": "theme_app_icon_bg_classic_08",
+      "value": "石墨黑"
+    },
+    {
+      "name": "theme_app_icon_bg_mist_01",
+      "value": "晴空蓝"
+    },
+    {
+      "name": "theme_app_icon_bg_mist_02",
+      "value": "薄荷青"
+    },
+    {
+      "name": "theme_app_icon_bg_mist_03",
+      "value": "鼠尾草"
+    },
+    {
+      "name": "theme_app_icon_bg_mist_04",
+      "value": "丁香紫"
+    },
+    {
+      "name": "theme_app_icon_bg_mist_05",
+      "value": "樱花粉"
+    },
+    {
+      "name": "theme_app_icon_bg_mist_06",
+      "value": "蜜桃橙"
+    },
+    {
+      "name": "theme_app_icon_bg_mist_07",
+      "value": "奶油黄"
+    },
+    {
+      "name": "theme_app_icon_bg_mist_08",
+      "value": "雾霾蓝"
+    },
+    {
+      "name": "theme_app_icon_bg_night_01",
+      "value": "深海蓝"
+    },
+    {
+      "name": "theme_app_icon_bg_night_02",
+      "value": "深潭青"
+    },
+    {
+      "name": "theme_app_icon_bg_night_03",
+      "value": "墨松绿"
+    },
+    {
+      "name": "theme_app_icon_bg_night_04",
+      "value": "星云紫"
+    },
+    {
+      "name": "theme_app_icon_bg_night_05",
+      "value": "桑葚紫"
+    },
+    {
+      "name": "theme_app_icon_bg_night_06",
+      "value": "酒酿红"
+    },
+    {
+      "name": "theme_app_icon_bg_night_07",
+      "value": "栗棕色"
+    },
+    {
+      "name": "theme_app_icon_bg_night_08",
+      "value": "午夜黑"
     },
     {
       "name": "theme_app_icon_active",
@@ -8562,7 +8686,7 @@
     },
     {
       "name": "theme_app_icon_goofy",
-      "value": "搞怪"
+      "value": "鬼脸版"
     },
     {
       "name": "theme_app_icon_goofy_desc",

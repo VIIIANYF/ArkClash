@@ -17,16 +17,34 @@ interface PipKeepCardParams {
   traffic: string;
   // 底色与图标经参数传入：BuilderNode 里的全局 @Builder 不追踪状态变化，只随 update() 刷新。
   background: number;
-  icon: Resource;
+  preview: Resource;
+  foreground: Resource;
+  bgHex: string;
 }
 
 @Builder
 function buildPipKeepCard(params: PipKeepCardParams) {
   Row({ space: 12 }) {
-    Image(params.icon)
+    if (params.bgHex === '') {
+      Image(params.preview)
+        .width(42)
+        .height(42)
+        .borderRadius(11)
+    } else {
+      Stack({ alignContent: Alignment.Center }) {
+        Row()
+          .width(42)
+          .height(42)
+          .backgroundColor(params.bgHex)
+        Image(params.foreground)
+          .width(42)
+          .height(42)
+      }
       .width(42)
       .height(42)
       .borderRadius(11)
+      .clip(true)
+    }
     Column({ space: 3 }) {
       Row({ space: 6 }) {
         Circle({ width: 7, height: 7 })
@@ -94,7 +112,9 @@ class PipKeepNodeController extends NodeController {
     return {
       traffic: this.traffic,
       background: appAppearance.palette.cardBackground,
-      icon: appLauncherIcon.currentPreview
+      preview: appLauncherIcon.currentPreview,
+      foreground: appLauncherIcon.currentForeground,
+      bgHex: appLauncherIcon.currentBgHex
     };
   }
 

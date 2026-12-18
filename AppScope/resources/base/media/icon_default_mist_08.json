@@ -1,0 +1,6 @@
+{
+  "layered-image": {
+    "background": "$media:bg_mist_08",
+    "foreground": "$media:foreground"
+  }
+}

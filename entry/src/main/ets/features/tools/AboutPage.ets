@@ -8,6 +8,7 @@ import {
 import { Connection, connection } from '../../client/Connection';
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
 import { AppLauncherIconState, appLauncherIcon } from '../../components/AppLauncherIcon';
+import { AppLauncherIconView } from '../../components/AppLauncherIconView';
 import { CapsuleSeg, CapsuleSegOption } from '../../components/CapsuleSeg';
 import { DestinationTitle } from '../../components/DestinationTitle';
 import { ListRow } from '../../components/ListRow';
@@ -198,12 +199,18 @@ export struct AboutPage {
   @Builder
   HeroSection() {
     Column() {
-      Image(this.launcherIcon.currentPreview)
-        .width(88)
-        .height(88)
-        .borderRadius(24)
-        .shadow({ radius: 20, color: this.launcherIcon.currentSpec.shadowArgb, offsetY: 8 })
-        .onClick((): void => { this.handleHeroTap(); })
+      Column() {
+        AppLauncherIconView({
+          styleId: this.launcherIcon.styleId,
+          bgId: this.launcherIcon.bgId,
+          iconSide: 88,
+          cornerRadius: 24,
+          motion: !this.reduceMotion,
+          shadowRadius: 20,
+          shadowOffsetY: 8
+        })
+      }
+      .onClick((): void => { this.handleHeroTap(); })
       Text($r('app.string.app_title'))
         .fontFamily(this.appStyle.fontFamily)
         .fontSize(26)

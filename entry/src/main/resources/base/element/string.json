@@ -8506,7 +8506,131 @@
     },
     {
       "name": "theme_app_icon_subtitle",
-      "value": "Choose the icon shown on the home screen and in the app"
+      "value": "Mix and match icon styles and background colors"
+    },
+    {
+      "name": "theme_app_icon_style_section",
+      "value": "Icon style"
+    },
+    {
+      "name": "theme_app_icon_bg_section",
+      "value": "Background color"
+    },
+    {
+      "name": "theme_app_icon_bg_original",
+      "value": "Original"
+    },
+    {
+      "name": "theme_app_icon_bg_original_full",
+      "value": "Original background"
+    },
+    {
+      "name": "theme_app_icon_group_classic",
+      "value": "Classic"
+    },
+    {
+      "name": "theme_app_icon_group_mist",
+      "value": "Mist"
+    },
+    {
+      "name": "theme_app_icon_group_night",
+      "value": "Night"
+    },
+    {
+      "name": "theme_app_icon_bg_classic_01",
+      "value": "Classic Blue"
+    },
+    {
+      "name": "theme_app_icon_bg_classic_02",
+      "value": "Lagoon Teal"
+    },
+    {
+      "name": "theme_app_icon_bg_classic_03",
+      "value": "Turquoise"
+    },
+    {
+      "name": "theme_app_icon_bg_classic_04",
+      "value": "Iris Purple"
+    },
+    {
+      "name": "theme_app_icon_bg_classic_05",
+      "value": "Rose Pink"
+    },
+    {
+      "name": "theme_app_icon_bg_classic_06",
+      "value": "Coral Red"
+    },
+    {
+      "name": "theme_app_icon_bg_classic_07",
+      "value": "Amber"
+    },
+    {
+      "name": "theme_app_icon_bg_classic_08",
+      "value": "Graphite"
+    },
+    {
+      "name": "theme_app_icon_bg_mist_01",
+      "value": "Sky Blue"
+    },
+    {
+      "name": "theme_app_icon_bg_mist_02",
+      "value": "Mint Teal"
+    },
+    {
+      "name": "theme_app_icon_bg_mist_03",
+      "value": "Sage Green"
+    },
+    {
+      "name": "theme_app_icon_bg_mist_04",
+      "value": "Lilac"
+    },
+    {
+      "name": "theme_app_icon_bg_mist_05",
+      "value": "Sakura Pink"
+    },
+    {
+      "name": "theme_app_icon_bg_mist_06",
+      "value": "Peach"
+    },
+    {
+      "name": "theme_app_icon_bg_mist_07",
+      "value": "Cream Yellow"
+    },
+    {
+      "name": "theme_app_icon_bg_mist_08",
+      "value": "Dusty Blue"
+    },
+    {
+      "name": "theme_app_icon_bg_night_01",
+      "value": "Deep Sea"
+    },
+    {
+      "name": "theme_app_icon_bg_night_02",
+      "value": "Abyss Teal"
+    },
+    {
+      "name": "theme_app_icon_bg_night_03",
+      "value": "Pine Dark"
+    },
+    {
+      "name": "theme_app_icon_bg_night_04",
+      "value": "Nebula Purple"
+    },
+    {
+      "name": "theme_app_icon_bg_night_05",
+      "value": "Mulberry"
+    },
+    {
+      "name": "theme_app_icon_bg_night_06",
+      "value": "Wine Red"
+    },
+    {
+      "name": "theme_app_icon_bg_night_07",
+      "value": "Chestnut"
+    },
+    {
+      "name": "theme_app_icon_bg_night_08",
+      "value": "Midnight"
     },
     {
       "name": "theme_app_icon_active",

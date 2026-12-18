@@ -1,0 +1,6 @@
+{
+  "layered-image": {
+    "background": "$media:bg_classic_08",
+    "foreground": "$media:icon_enamel_fg"
+  }
+}

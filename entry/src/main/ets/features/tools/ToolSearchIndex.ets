@@ -84,8 +84,8 @@ export function buildToolSearchIndex(): ToolSearchItem[] {
     {
       id: 'theme_app_icon', title: $r('app.string.tools_search_item_app_icon'), section: $r('app.string.tools_theme'),
       route: ToolRoute.Theme, icon: $r('sys.symbol.paintpalette'),
-      keywords: ['应用图标', '桌面图标', '换图标', '默认', '羊毛毡', '立体剪纸', '金边珐琅', '极简扁平', '像素风', '搞怪',
-        'app icon', 'launcher icon', 'alternate icon', 'felt', 'paper', 'enamel', 'flat', 'pixel', 'goofy']
+      keywords: ['应用图标', '桌面图标', '换图标', '背景颜色', '图标背景', '色板', '默认', '羊毛毡', '立体剪纸', '金边珐琅', '极简扁平', '像素风', '鬼脸版', '搞怪',
+        'app icon', 'launcher icon', 'alternate icon', 'background color', 'palette', 'felt', 'paper', 'enamel', 'flat', 'pixel', 'goofy']
     },
     {
       id: 'added_rules', title: $r('app.string.added_rules_title'), section: $r('app.string.tools_group_rules'),

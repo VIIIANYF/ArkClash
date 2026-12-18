@@ -1,9 +1,13 @@
 import { curves } from '@kit.ArkUI';
 import { AppearanceState, appAppearance } from '../../components/AppearanceState';
 import {
-  APP_LAUNCHER_ICONS, AppLauncherIconSpec, AppLauncherIconState, AppLauncherIconSwitchResult,
-  appLauncherIcon, appLauncherIconSpec
+  APP_ICON_BG_GROUPS, APP_LAUNCHER_ICONS, AppIconBgGroup, AppIconBgSpec, AppIconSelection,
+  AppLauncherIconSpec, AppLauncherIconState, AppLauncherIconSwitchResult, appIconBackgroundsInGroup,
+  appIconBgSpec, appIconGlowHex, appLauncherIcon, appLauncherIconSpec, composeAlternateIconName,
+  parseAlternateIconName
 } from '../../components/AppLauncherIcon';
+import { AppLauncherIconView } from '../../components/AppLauncherIconView';
+import { CapsuleSeg, CapsuleSegOption } from '../../components/CapsuleSeg';
 import { uiResourceText } from '../../components/ResourceText';
 import {
   ENTER_OFFSET, NoteCard, SETTLE_SPRING, SHEET_CARD_RADIUS, SheetTitleBar, enterMotion, pressEffect,
@@ -12,9 +16,16 @@ import {
 import { SymbolIcon } from '../../components/SymbolIcon';
 import { PAGE_GUTTER } from '../../components/Theme';
 
-const ICON_COLUMNS = 3;
+const ICON_COLUMNS = 4;
+const SWATCH_SLOTS: number[] = [0, 1, 2, 3, 4, 5, 6, 7];
 const HERO_SPRING: ICurve = curves.springMotion(0.42, 0.78);
-const TILE_STAGGER_MS = 32;
+const TILE_STAGGER_MS = 26;
+
+const BG_GROUP_OPTIONS: CapsuleSegOption[] = [
+  { key: 'classic', label: $r('app.string.theme_app_icon_group_classic') },
+  { key: 'mist', label: $r('app.string.theme_app_icon_group_mist') },
+  { key: 'night', label: $r('app.string.theme_app_icon_group_night') }
+];
 
 interface AppIconGridCell {
   key: string;
@@ -30,7 +41,7 @@ function buildIconGridRows(icons: AppLauncherIconSpec[], columns: number): AppIc
       const idx = start + col;
       if (idx < icons.length) {
         const item = icons[idx];
-        row.push({ key: item.id || 'default', spec: item, tileIndex: idx });
+        row.push({ key: item.id, spec: item, tileIndex: idx });
       } else {
         row.push({ key: `spacer:${start}:${col}`, spec: undefined, tileIndex: idx });
       }
@@ -54,7 +65,7 @@ function heroIconTransition(motion: boolean): TransitionEffect {
     TransitionEffect.OPACITY
       .combine(TransitionEffect.scale({ x: 1.12, y: 1.12 }))
       .combine(TransitionEffect.rotate({ angle: 6 }))
-      .animation({ duration: 150, curve: Curve.EaseIn })
+      .animation({ duration: 140, curve: Curve.EaseIn })
   );
 }
 
@@ -64,68 +75,86 @@ function heroTextTransition(motion: boolean): TransitionEffect {
   }
   return TransitionEffect.asymmetric(
     TransitionEffect.OPACITY
-      .combine(TransitionEffect.translate({ y: 6 }))
-      .animation({ curve: SETTLE_SPRING, delay: 40 }),
-    TransitionEffect.OPACITY.animation({ duration: 80, curve: Curve.Sharp })
+      .combine(TransitionEffect.translate({ y: 5 }))
+      .animation({ curve: SETTLE_SPRING, delay: 35 }),
+    TransitionEffect.OPACITY.animation({ duration: 75, curve: Curve.Sharp })
   );
 }
 
 function glowWash(hex: string, dark: boolean): string {
-  const alpha = dark ? '2B' : '1F';
+  const alpha = dark ? '2D' : '20';
   return `#${alpha}${hex.slice(1)}`;
 }
 
-/** 顶部沉浸预览舞台：展示当前选中图标与材质说明，切换时以徽章弹入和柔和色晕过渡。 */
+// 亮底色块（如奶油黄、薄荷青、琥珀黄）上用深色对勾以保证足够对比度。
+function swatchCheckColor(hex: string): string {
+  const value = parseInt(hex.slice(1), 16);
+  const r = (value >> 16) & 255;
+  const g = (value >> 8) & 255;
+  const b = value & 255;
+  const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+  return luma > 168 ? '#FF181C24' : '#FFFFFFFF';
+}
+
+/** 顶部沉浸预览舞台：展示当前「样式 + 背景色」组合，切样式时徽章弹入，切颜色时底色与柔光平滑流转。 */
 @ComponentV2
 struct AppIconPreviewStage {
   @Local private appStyle: AppearanceState = appAppearance;
-  @Param @Require displayId: string;
+  @Param @Require displayStyleId: string;
+  @Param @Require displayBgId: string;
   @Param applying: boolean = false;
   @Param motion: boolean = true;
 
-  private activeSpec(): AppLauncherIconSpec {
-    return appLauncherIconSpec(this.displayId);
+  private activeBg(): AppIconBgSpec | undefined {
+    return appIconBgSpec(this.displayBgId);
+  }
+
+  private stageGlowHex(): string {
+    return appIconGlowHex(this.displayStyleId, this.displayBgId);
   }
 
   build() {
     Stack({ alignContent: Alignment.Start }) {
-      // 柔和的图标同色氛围渐变层，随选中图标平滑换色。
       Row()
         .width('100%')
         .height('100%')
         .linearGradient({
           angle: 115,
           colors: [
-            [glowWash(this.activeSpec().glowHex, this.appStyle.isDark), 0],
+            [glowWash(this.stageGlowHex(), this.appStyle.isDark), 0],
             [Color.Transparent, 0.72]
           ]
         })
         .animation(this.motion ? { curve: SETTLE_SPRING } : { duration: 0 })
 
-      Row({ space: 18 }) {
+      Row({ space: 16 }) {
         Stack({ alignContent: Alignment.Center }) {
           ForEach(APP_LAUNCHER_ICONS, (spec: AppLauncherIconSpec) => {
-            if (this.displayId === spec.id) {
-              Image(spec.preview)
-                .width(74)
-                .height(74)
-                .borderRadius(19)
-                .draggable(false)
-                .syncLoad(true)
-                .shadow({ radius: 18, color: spec.shadowArgb, offsetY: 6 })
-                .transition(heroIconTransition(this.motion))
+            if (this.displayStyleId === spec.id) {
+              Column() {
+                AppLauncherIconView({
+                  styleId: spec.id,
+                  bgId: this.displayBgId,
+                  iconSide: 72,
+                  cornerRadius: 18.5,
+                  motion: this.motion,
+                  shadowRadius: 18,
+                  shadowOffsetY: 6
+                })
+              }
+              .transition(heroIconTransition(this.motion))
             }
-          }, (spec: AppLauncherIconSpec): string => spec.id || 'default')
+          }, (spec: AppLauncherIconSpec): string => spec.id)
         }
-        .width(74)
-        .height(74)
+        .width(72)
+        .height(72)
         .flexShrink(0)
 
         Column({ space: 6 }) {
-          Row({ space: 10 }) {
+          Row({ space: 8 }) {
             Stack({ alignContent: Alignment.Start }) {
               ForEach(APP_LAUNCHER_ICONS, (spec: AppLauncherIconSpec) => {
-                if (this.displayId === spec.id) {
+                if (this.displayStyleId === spec.id) {
                   Text(spec.label)
                     .fontFamily(this.appStyle.fontFamily)
                     .fontSize(19)
@@ -136,7 +165,7 @@ struct AppIconPreviewStage {
                     .textOverflow({ overflow: TextOverflow.Ellipsis })
                     .transition(heroTextTransition(this.motion))
                 }
-              }, (spec: AppLauncherIconSpec): string => `label:${spec.id || 'default'}`)
+              }, (spec: AppLauncherIconSpec): string => `label:${spec.id}`)
             }
             .layoutWeight(1)
             .constraintSize({ minHeight: 25 })
@@ -171,72 +200,91 @@ struct AppIconPreviewStage {
           .width('100%')
           .alignItems(VerticalAlign.Center)
 
-          Stack({ alignContent: Alignment.Start }) {
-            ForEach(APP_LAUNCHER_ICONS, (spec: AppLauncherIconSpec) => {
-              if (this.displayId === spec.id) {
-                Text(spec.description)
-                  .fontFamily(this.appStyle.fontFamily)
-                  .fontSize(13.5)
-                  .lineHeight(19)
-                  .fontColor($r('sys.color.font_secondary'))
-                  .maxLines(1)
-                  .textOverflow({ overflow: TextOverflow.Ellipsis })
-                  .transition(heroTextTransition(this.motion))
-              }
-            }, (spec: AppLauncherIconSpec): string => `desc:${spec.id || 'default'}`)
+          Row({ space: 7 }) {
+            Row()
+              .width(8)
+              .height(8)
+              .borderRadius(4)
+              .backgroundColor(this.stageGlowHex())
+              .animation(this.motion ? { curve: SETTLE_SPRING } : { duration: 0 })
+
+            Text(this.activeBg() !== undefined ?
+              this.activeBg()!.label : $r('app.string.theme_app_icon_bg_original_full'))
+              .fontFamily(this.appStyle.fontFamily)
+              .fontSize(13)
+              .lineHeight(18)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('sys.color.font_secondary'))
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+
+            Text('·')
+              .fontSize(13)
+              .fontColor($r('sys.color.font_tertiary'))
+
+            Text(appLauncherIconSpec(this.displayStyleId).description)
+              .fontFamily(this.appStyle.fontFamily)
+              .fontSize(13)
+              .lineHeight(18)
+              .fontColor($r('sys.color.font_tertiary'))
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .layoutWeight(1)
           }
           .width('100%')
-          .constraintSize({ minHeight: 19 })
+          .alignItems(VerticalAlign.Center)
         }
         .layoutWeight(1)
         .alignItems(HorizontalAlign.Start)
       }
       .width('100%')
-      .padding({ left: 20, right: 18, top: 18, bottom: 18 })
+      .padding({ left: 18, right: 16, top: 16, bottom: 16 })
       .alignItems(VerticalAlign.Center)
     }
     .width('100%')
-    .height(110)
+    .height(104)
     .borderRadius(SHEET_CARD_RADIUS)
     .backgroundColor(this.appStyle.palette.cardBackground)
     .clip(true)
   }
 }
 
-/** 单个图标瓷砖：边框宽度恒定防抖动，选中时微抬放大、描品牌边并弹出圆勾。 */
+/** 紧凑样式瓷砖（4 列网格）：背景实时跟随当前选中的色板颜色联动变色。 */
 @ComponentV2
-struct AppIconTile {
+struct AppIconStyleTile {
   @Local private appStyle: AppearanceState = appAppearance;
   @Param @Require spec: AppLauncherIconSpec;
+  @Param previewBgId: string = '';
   @Param active: boolean = false;
-  @Param applying: boolean = false;
-  @Param interactive: boolean = true;
   @Param dimmed: boolean = false;
   @Param motion: boolean = true;
   @Param entered: boolean = true;
   @Param tileIndex: number = 0;
-  @Event onPick: (id: string) => void = (_id: string): void => {};
+  @Event onPick: (styleId: string) => void = (_styleId: string): void => {};
 
   build() {
     Column() {
       Stack({ alignContent: Alignment.TopEnd }) {
-        Column({ space: 10 }) {
-          Image(this.spec.preview)
-            .width(56)
-            .height(56)
-            .borderRadius(14.5)
-            .draggable(false)
-            .syncLoad(true)
-            .scale(this.active ? { x: 1.05, y: 1.05 } : { x: 1, y: 1 })
-            .shadow(this.active ?
-              { radius: 12, color: this.spec.shadowArgb, offsetY: 4 } :
-              { radius: 6, color: '#1A000000', offsetY: 2 })
-            .animation(this.motion ? { curve: SETTLE_SPRING } : { duration: 0 })
+        Column({ space: 7 }) {
+          Column() {
+            AppLauncherIconView({
+              styleId: this.spec.id,
+              bgId: this.previewBgId,
+              iconSide: 46,
+              cornerRadius: 12,
+              motion: this.motion,
+              shadowRadius: this.active ? 10 : 5,
+              shadowOffsetY: this.active ? 3 : 2,
+              shadowColorOverride: this.active ? '' : '#1A000000'
+            })
+          }
+          .scale(this.active ? { x: 1.05, y: 1.05 } : { x: 1, y: 1 })
+          .animation(this.motion ? { curve: SETTLE_SPRING } : { duration: 0 })
 
           Text(this.spec.label)
             .fontFamily(this.appStyle.fontFamily)
-            .fontSize(13)
-            .lineHeight(18)
+            .fontSize(12)
+            .lineHeight(16)
             .fontWeight(this.active ? 600 : FontWeight.Medium)
             .fontColor(this.active ? this.appStyle.palette.brand : $r('sys.color.font_primary'))
             .maxLines(1)
@@ -244,54 +292,42 @@ struct AppIconTile {
             .animation(this.motion ? { curve: SETTLE_SPRING } : { duration: 0 })
         }
         .width('100%')
-        .padding({ left: 8, right: 8, top: 15, bottom: 13 })
+        .padding({ left: 4, right: 4, top: 12, bottom: 10 })
         .alignItems(HorizontalAlign.Center)
 
-        // 右上角固定 18×18 状态位：选中显示品牌圆勾，切换中原地转为进度环。
         Stack({ alignContent: Alignment.Center }) {
-          if (this.applying) {
-            LoadingProgress()
-              .width(16)
-              .height(16)
-              .color(this.appStyle.palette.brand)
-          } else {
-            Stack({ alignContent: Alignment.Center }) {
-              SymbolIcon({
-                symbol: $r('sys.symbol.checkmark'),
-                iconSize: 10,
-                iconColor: this.appStyle.palette.onBrand
-              })
-            }
-            .width(18)
-            .height(18)
-            .borderRadius(9)
-            .backgroundColor(this.appStyle.palette.brand)
-            .opacity(this.active ? 1 : 0)
-            .scale(this.active ? { x: 1, y: 1 } : { x: 0.45, y: 0.45 })
-            .animation(this.motion ? { curve: SETTLE_SPRING } : { duration: 0 })
-          }
+          SymbolIcon({
+            symbol: $r('sys.symbol.checkmark'),
+            iconSize: 9,
+            iconColor: this.appStyle.palette.onBrand
+          })
         }
-        .width(18)
-        .height(18)
-        .margin({ top: 8, right: 8 })
+        .width(16)
+        .height(16)
+        .borderRadius(8)
+        .backgroundColor(this.appStyle.palette.brand)
+        .margin({ top: 6, right: 6 })
+        .opacity(this.active ? 1 : 0)
+        .scale(this.active ? { x: 1, y: 1 } : { x: 0.45, y: 0.45 })
+        .animation(this.motion ? { curve: SETTLE_SPRING } : { duration: 0 })
       }
       .width('100%')
-      .borderRadius(18)
+      .borderRadius(16)
       .backgroundColor(this.active ? this.appStyle.palette.selectionTonal : this.appStyle.palette.cardBackground)
       .border({
         width: 1.5,
         color: this.active ? this.appStyle.palette.brand : Color.Transparent,
-        radius: 18
+        radius: 16
       })
       .animation(this.motion ? { curve: SETTLE_SPRING } : { duration: 0 })
-      .clickEffect(pressEffect(this.motion && this.interactive))
+      .clickEffect(pressEffect(this.motion && !this.dimmed))
       .opacity(this.dimmed ? 0.6 : 1)
-      .id(`app-icon-tile-${this.spec.id || 'default'}`)
+      .id(`app-icon-tile-${this.spec.id}`)
       .accessibilityGroup(true)
       .accessibilityText(this.spec.label)
       .accessibilitySelected(this.active)
       .onClick((): void => {
-        if (this.interactive) {
+        if (!this.dimmed) {
           this.onPick(this.spec.id);
         }
       })
@@ -299,13 +335,191 @@ struct AppIconTile {
     .layoutWeight(1)
     .opacity(this.entered ? 1 : 0)
     .translate({ y: this.entered ? 0 : ENTER_OFFSET })
-    .animation(this.motion ? { curve: curves.springMotion(0.5, 0.9), delay: 60 + this.tileIndex * TILE_STAGGER_MS } :
+    .animation(this.motion ? { curve: curves.springMotion(0.5, 0.9), delay: 50 + this.tileIndex * TILE_STAGGER_MS } :
       { duration: 0 })
   }
 }
 
+/** 单个背景色块：用圆角容器画圆使切换色系时 8 枚同色相圆点原地平滑变色。 */
+@ComponentV2
+struct AppIconBgSwatch {
+  @Param @Require spec: AppIconBgSpec;
+  @Param active: boolean = false;
+  @Param dimmed: boolean = false;
+  @Param motion: boolean = true;
+  @Event onPick: (bgId: string) => void = (_bgId: string): void => {};
+
+  build() {
+    Stack({ alignContent: Alignment.Center }) {
+      Row()
+        .width(36)
+        .height(36)
+        .borderRadius(18)
+        .border({
+          width: 2,
+          color: this.active ? this.spec.hex : Color.Transparent,
+          radius: 18
+        })
+        .animation(this.motion ? { curve: SETTLE_SPRING } : { duration: 0 })
+
+      Stack({ alignContent: Alignment.Center }) {
+        Row()
+          .width(28)
+          .height(28)
+          .borderRadius(14)
+          .backgroundColor(this.spec.hex)
+          .border({ width: 0.5, color: '#1F000000', radius: 14 })
+          .animation(this.motion ? { curve: SETTLE_SPRING } : { duration: 0 })
+
+        Column() {
+          SymbolIcon({
+            symbol: $r('sys.symbol.checkmark'),
+            iconSize: 13,
+            iconColor: swatchCheckColor(this.spec.hex)
+          })
+        }
+        .opacity(this.active ? 1 : 0)
+        .scale(this.active ? { x: 1, y: 1 } : { x: 0.45, y: 0.45 })
+        .animation(this.motion ? { curve: SETTLE_SPRING } : { duration: 0 })
+      }
+      .width(28)
+      .height(28)
+      .scale(this.active ? { x: 0.94, y: 0.94 } : { x: 1, y: 1 })
+      .animation(this.motion ? { curve: SETTLE_SPRING } : { duration: 0 })
+    }
+    .width(36)
+    .height(36)
+    .clickEffect(pressEffect(this.motion && !this.dimmed))
+    .opacity(this.dimmed ? 0.6 : 1)
+    .id(`app-icon-bg-${this.spec.id}`)
+    .accessibilityGroup(true)
+    .accessibilityText(this.spec.label)
+    .accessibilitySelected(this.active)
+    .onClick((): void => {
+      if (!this.dimmed) {
+        this.onPick(this.spec.id);
+      }
+    })
+  }
+}
+
+/** 背景颜色色板卡片：支持一键「原配」与「经典 / 柔雾 / 夜色」3 组共 24 色。 */
+@ComponentV2
+struct AppIconPaletteCard {
+  @Local private appStyle: AppearanceState = appAppearance;
+  @Param @Require activeGroup: AppIconBgGroup;
+  @Param @Require selectedBgId: string;
+  @Param dimmed: boolean = false;
+  @Param motion: boolean = true;
+  @Event onGroupChange: (group: AppIconBgGroup) => void = (_group: AppIconBgGroup): void => {};
+  @Event onPickBg: (bgId: string) => void = (_bgId: string): void => {};
+
+  private groupIndex(): number {
+    const idx = APP_ICON_BG_GROUPS.findIndex((item): boolean => item.id === this.activeGroup);
+    return idx >= 0 ? idx : 0;
+  }
+
+  private groupSwatches(): AppIconBgSpec[] {
+    return appIconBackgroundsInGroup(this.activeGroup);
+  }
+
+  private swatchAt(slot: number): AppIconBgSpec {
+    const list = this.groupSwatches();
+    return list[slot] ?? list[0];
+  }
+
+  private selectedBg(): AppIconBgSpec | undefined {
+    return appIconBgSpec(this.selectedBgId);
+  }
+
+  build() {
+    Column({ space: 12 }) {
+      Row({ space: 8 }) {
+        Text($r('app.string.theme_app_icon_bg_section'))
+          .fontFamily(this.appStyle.fontFamily)
+          .fontSize(15)
+          .fontWeight(600)
+          .fontColor($r('sys.color.font_primary'))
+        Text(this.selectedBg() !== undefined ? this.selectedBg()!.label : $r('app.string.theme_app_icon_bg_original'))
+          .fontFamily(this.appStyle.fontFamily)
+          .fontSize(13)
+          .fontColor($r('sys.color.font_secondary'))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .layoutWeight(1)
+
+        Row({ space: 4 }) {
+          if (this.selectedBgId === '') {
+            SymbolIcon({
+              symbol: $r('sys.symbol.checkmark'),
+              iconSize: 11,
+              iconColor: this.appStyle.palette.brand
+            })
+          }
+          Text($r('app.string.theme_app_icon_bg_original'))
+            .fontFamily(this.appStyle.fontFamily)
+            .fontSize(12.5)
+            .fontWeight(this.selectedBgId === '' ? 600 : FontWeight.Medium)
+            .fontColor(this.selectedBgId === '' ? this.appStyle.palette.brand : $r('sys.color.font_secondary'))
+        }
+        .height(28)
+        .padding({ left: 10, right: 10 })
+        .borderRadius(14)
+        .backgroundColor(this.selectedBgId === '' ?
+          this.appStyle.palette.brandSoft : this.appStyle.palette.tileBackground)
+        .border({
+          width: 1,
+          color: this.selectedBgId === '' ? this.appStyle.palette.brand : Color.Transparent,
+          radius: 14
+        })
+        .animation(this.motion ? { curve: SETTLE_SPRING } : { duration: 0 })
+        .clickEffect(pressEffect(this.motion && !this.dimmed))
+        .id('app-icon-bg-original')
+        .accessibilitySelected(this.selectedBgId === '')
+        .onClick((): void => {
+          if (!this.dimmed) {
+            this.onPickBg('');
+          }
+        })
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Center)
+
+      CapsuleSeg({
+        options: BG_GROUP_OPTIONS,
+        selectedIndex: this.groupIndex(),
+        reduceMotion: !this.motion,
+        onSelect: (index: number): void => {
+          const nextGroup = APP_ICON_BG_GROUPS[index]?.id ?? 'classic';
+          this.onGroupChange(nextGroup);
+        }
+      })
+
+      Row() {
+        ForEach(SWATCH_SLOTS, (slot: number) => {
+          AppIconBgSwatch({
+            spec: this.swatchAt(slot),
+            active: this.selectedBgId === this.swatchAt(slot).id,
+            dimmed: this.dimmed,
+            motion: this.motion,
+            onPick: (bgId: string): void => this.onPickBg(bgId)
+          })
+        }, (slot: number): string => `swatch-slot:${slot}`)
+      }
+      .width('100%')
+      .justifyContent(FlexAlign.SpaceBetween)
+      .padding({ top: 2, bottom: 2 })
+    }
+    .width('100%')
+    .alignItems(HorizontalAlign.Start)
+    .padding({ left: 16, right: 16, top: 14, bottom: 14 })
+    .borderRadius(SHEET_CARD_RADIUS)
+    .backgroundColor(this.appStyle.palette.cardBackground)
+  }
+}
+
 /**
- * 应用图标切换抽屉：顶部沉浸预览舞台 + 3×2 分层图标网格，支持包括默认图标在内的即时切换。
+ * 应用图标切换抽屉：顶部沉浸预览舞台 + 7 款样式 4 列网格 + 经典/柔雾/夜色 24 色背景板。
  */
 @ComponentV2
 export struct AppIconSheet {
@@ -314,21 +528,39 @@ export struct AppIconSheet {
   @Param reduceMotion: boolean = false;
   @Event onClose: () => void = (): void => {};
   @Local private entered: boolean = false;
-  @Local private pendingDisplayId: string | undefined = undefined;
+  @Local private activeGroup: AppIconBgGroup = 'classic';
+  @Local private pendingSelection: AppIconSelection | undefined = undefined;
   private mounted: boolean = false;
+  private pickGeneration: number = 0;
 
   private motionEnabled(): boolean {
     return !this.reduceMotion;
   }
 
-  private shownIconId(): string {
-    return this.pendingDisplayId !== undefined ? this.pendingDisplayId : this.launcherIcon.currentId;
+  private shownStyleId(): string {
+    return this.pendingSelection !== undefined ? this.pendingSelection.styleId : this.launcherIcon.styleId;
+  }
+
+  private shownBgId(): string {
+    return this.pendingSelection !== undefined ? this.pendingSelection.bgId : this.launcherIcon.bgId;
   }
 
   aboutToAppear(): void {
     this.mounted = true;
     this.entered = !this.motionEnabled();
-    this.launcherIcon.refresh().catch((): void => {});
+    const initialBg = appIconBgSpec(this.launcherIcon.bgId);
+    if (initialBg !== undefined) {
+      this.activeGroup = initialBg.group;
+    }
+    this.launcherIcon.refresh().then((): void => {
+      if (!this.mounted || this.pendingSelection !== undefined) {
+        return;
+      }
+      const syncedBg = appIconBgSpec(this.launcherIcon.bgId);
+      if (syncedBg !== undefined) {
+        this.activeGroup = syncedBg.group;
+      }
+    }).catch((): void => {});
   }
 
   aboutToDisappear(): void {
@@ -344,24 +576,35 @@ export struct AppIconSheet {
     } catch (_error) {}
   }
 
-  private async pickIcon(targetId: string): Promise<void> {
+  private summaryText(styleId: string, bgId: string): string {
+    const ui = this.getUIContext();
+    const styleName = uiResourceText(ui, appLauncherIconSpec(styleId).label);
+    const bg = appIconBgSpec(bgId);
+    if (bg === undefined) {
+      return styleName;
+    }
+    return `${styleName} · ${uiResourceText(ui, bg.label)}`;
+  }
+
+  private async pickCombination(nextStyleId: string, nextBgId: string): Promise<void> {
     if (!this.launcherIcon.supported) {
       this.showToast($r('app.string.theme_app_icon_unsupported'));
       return;
     }
-    if (this.launcherIcon.switchingId !== '' || targetId === this.launcherIcon.currentId) {
+    const targetName = composeAlternateIconName(nextStyleId, nextBgId);
+    const currentShown = composeAlternateIconName(this.shownStyleId(), this.shownBgId());
+    if (targetName === currentShown) {
       return;
     }
-    // 点选后立刻触发舞台预览弹性过渡，系统调用失败时再平滑回弹到原图标。
-    this.pendingDisplayId = targetId;
-    const result: AppLauncherIconSwitchResult = await this.launcherIcon.select(targetId);
-    if (!this.mounted) {
+    const generation = ++this.pickGeneration;
+    this.pendingSelection = parseAlternateIconName(targetName);
+    const result: AppLauncherIconSwitchResult = await this.launcherIcon.selectCombination(nextStyleId, nextBgId);
+    if (!this.mounted || generation !== this.pickGeneration) {
       return;
     }
-    this.pendingDisplayId = undefined;
+    this.pendingSelection = undefined;
     if (result === 'ok') {
-      const name = uiResourceText(this.getUIContext(), appLauncherIconSpec(targetId).label);
-      this.showToast($r('app.string.theme_app_icon_switched', name));
+      this.showToast($r('app.string.theme_app_icon_switched', this.summaryText(nextStyleId, nextBgId)));
     } else if (result === 'theme_conflict') {
       this.showToast($r('app.string.theme_app_icon_theme_conflict'));
     } else if (result === 'unsupported') {
@@ -377,14 +620,15 @@ export struct AppIconSheet {
         SheetTitleBar({
           heading: $r('app.string.theme_app_icon'),
           subheading: $r('app.string.theme_app_icon_subtitle'),
-          closable: this.launcherIcon.switchingId === '',
+          closable: !this.launcherIcon.switching,
           onClose: (): void => this.onClose()
         })
 
         Column() {
           AppIconPreviewStage({
-            displayId: this.shownIconId(),
-            applying: this.launcherIcon.switchingId !== '',
+            displayStyleId: this.shownStyleId(),
+            displayBgId: this.shownBgId(),
+            applying: this.launcherIcon.switching,
             motion: this.motionEnabled()
           })
         }
@@ -393,22 +637,21 @@ export struct AppIconSheet {
         .translate({ y: this.entered ? 0 : ENTER_OFFSET })
         .animation(enterMotion(this.motionEnabled(), 0))
 
-        Column({ space: 10 }) {
+        Column({ space: 8 }) {
           ForEach(ICON_ROWS, (rowCells: AppIconGridCell[], rowIndex: number) => {
-            Row({ space: 10 }) {
+            Row({ space: 8 }) {
               ForEach(rowCells, (cell: AppIconGridCell) => {
                 if (cell.spec !== undefined) {
-                  AppIconTile({
+                  AppIconStyleTile({
                     spec: cell.spec,
-                    active: this.shownIconId() === cell.spec.id,
-                    applying: this.launcherIcon.switchingId !== '' && this.launcherIcon.switchingId === cell.spec.id,
-                    interactive: this.launcherIcon.supported && this.launcherIcon.switchingId === '',
+                    previewBgId: this.shownBgId(),
+                    active: this.shownStyleId() === cell.spec.id,
                     dimmed: !this.launcherIcon.supported,
                     motion: this.motionEnabled(),
                     entered: this.entered,
                     tileIndex: cell.tileIndex,
-                    onPick: (id: string): void => {
-                      this.pickIcon(id).catch((): void => {});
+                    onPick: (styleId: string): void => {
+                      this.pickCombination(styleId, this.shownBgId()).catch((): void => {});
                     }
                   })
                 } else {
@@ -420,6 +663,25 @@ export struct AppIconSheet {
           }, (_row: AppIconGridCell[], rowIndex: number): string => `row:${rowIndex}`)
         }
         .width('100%')
+
+        Column() {
+          AppIconPaletteCard({
+            activeGroup: this.activeGroup,
+            selectedBgId: this.shownBgId(),
+            dimmed: !this.launcherIcon.supported,
+            motion: this.motionEnabled(),
+            onGroupChange: (group: AppIconBgGroup): void => {
+              this.activeGroup = group;
+            },
+            onPickBg: (bgId: string): void => {
+              this.pickCombination(this.shownStyleId(), bgId).catch((): void => {});
+            }
+          })
+        }
+        .width('100%')
+        .opacity(this.entered ? 1 : 0)
+        .translate({ y: this.entered ? 0 : ENTER_OFFSET })
+        .animation(enterMotion(this.motionEnabled(), 3))
 
         if (!this.launcherIcon.supported) {
           Column() {

@@ -31,6 +31,678 @@
       {
         "name": "goofy",
         "icon": "$media:icon_goofy"
+      },
+      {
+        "name": "default_classic_01",
+        "icon": "$media:icon_default_classic_01"
+      },
+      {
+        "name": "default_classic_02",
+        "icon": "$media:icon_default_classic_02"
+      },
+      {
+        "name": "default_classic_03",
+        "icon": "$media:icon_default_classic_03"
+      },
+      {
+        "name": "default_classic_04",
+        "icon": "$media:icon_default_classic_04"
+      },
+      {
+        "name": "default_classic_05",
+        "icon": "$media:icon_default_classic_05"
+      },
+      {
+        "name": "default_classic_06",
+        "icon": "$media:icon_default_classic_06"
+      },
+      {
+        "name": "default_classic_07",
+        "icon": "$media:icon_default_classic_07"
+      },
+      {
+        "name": "default_classic_08",
+        "icon": "$media:icon_default_classic_08"
+      },
+      {
+        "name": "default_mist_01",
+        "icon": "$media:icon_default_mist_01"
+      },
+      {
+        "name": "default_mist_02",
+        "icon": "$media:icon_default_mist_02"
+      },
+      {
+        "name": "default_mist_03",
+        "icon": "$media:icon_default_mist_03"
+      },
+      {
+        "name": "default_mist_04",
+        "icon": "$media:icon_default_mist_04"
+      },
+      {
+        "name": "default_mist_05",
+        "icon": "$media:icon_default_mist_05"
+      },
+      {
+        "name": "default_mist_06",
+        "icon": "$media:icon_default_mist_06"
+      },
+      {
+        "name": "default_mist_07",
+        "icon": "$media:icon_default_mist_07"
+      },
+      {
+        "name": "default_mist_08",
+        "icon": "$media:icon_default_mist_08"
+      },
+      {
+        "name": "default_night_01",
+        "icon": "$media:icon_default_night_01"
+      },
+      {
+        "name": "default_night_02",
+        "icon": "$media:icon_default_night_02"
+      },
+      {
+        "name": "default_night_03",
+        "icon": "$media:icon_default_night_03"
+      },
+      {
+        "name": "default_night_04",
+        "icon": "$media:icon_default_night_04"
+      },
+      {
+        "name": "default_night_05",
+        "icon": "$media:icon_default_night_05"
+      },
+      {
+        "name": "default_night_06",
+        "icon": "$media:icon_default_night_06"
+      },
+      {
+        "name": "default_night_07",
+        "icon": "$media:icon_default_night_07"
+      },
+      {
+        "name": "default_night_08",
+        "icon": "$media:icon_default_night_08"
+      },
+      {
+        "name": "felt_classic_01",
+        "icon": "$media:icon_felt_classic_01"
+      },
+      {
+        "name": "felt_classic_02",
+        "icon": "$media:icon_felt_classic_02"
+      },
+      {
+        "name": "felt_classic_03",
+        "icon": "$media:icon_felt_classic_03"
+      },
+      {
+        "name": "felt_classic_04",
+        "icon": "$media:icon_felt_classic_04"
+      },
+      {
+        "name": "felt_classic_05",
+        "icon": "$media:icon_felt_classic_05"
+      },
+      {
+        "name": "felt_classic_06",
+        "icon": "$media:icon_felt_classic_06"
+      },
+      {
+        "name": "felt_classic_07",
+        "icon": "$media:icon_felt_classic_07"
+      },
+      {
+        "name": "felt_classic_08",
+        "icon": "$media:icon_felt_classic_08"
+      },
+      {
+        "name": "felt_mist_01",
+        "icon": "$media:icon_felt_mist_01"
+      },
+      {
+        "name": "felt_mist_02",
+        "icon": "$media:icon_felt_mist_02"
+      },
+      {
+        "name": "felt_mist_03",
+        "icon": "$media:icon_felt_mist_03"
+      },
+      {
+        "name": "felt_mist_04",
+        "icon": "$media:icon_felt_mist_04"
+      },
+      {
+        "name": "felt_mist_05",
+        "icon": "$media:icon_felt_mist_05"
+      },
+      {
+        "name": "felt_mist_06",
+        "icon": "$media:icon_felt_mist_06"
+      },
+      {
+        "name": "felt_mist_07",
+        "icon": "$media:icon_felt_mist_07"
+      },
+      {
+        "name": "felt_mist_08",
+        "icon": "$media:icon_felt_mist_08"
+      },
+      {
+        "name": "felt_night_01",
+        "icon": "$media:icon_felt_night_01"
+      },
+      {
+        "name": "felt_night_02",
+        "icon": "$media:icon_felt_night_02"
+      },
+      {
+        "name": "felt_night_03",
+        "icon": "$media:icon_felt_night_03"
+      },
+      {
+        "name": "felt_night_04",
+        "icon": "$media:icon_felt_night_04"
+      },
+      {
+        "name": "felt_night_05",
+        "icon": "$media:icon_felt_night_05"
+      },
+      {
+        "name": "felt_night_06",
+        "icon": "$media:icon_felt_night_06"
+      },
+      {
+        "name": "felt_night_07",
+        "icon": "$media:icon_felt_night_07"
+      },
+      {
+        "name": "felt_night_08",
+        "icon": "$media:icon_felt_night_08"
+      },
+      {
+        "name": "paper_classic_01",
+        "icon": "$media:icon_paper_classic_01"
+      },
+      {
+        "name": "paper_classic_02",
+        "icon": "$media:icon_paper_classic_02"
+      },
+      {
+        "name": "paper_classic_03",
+        "icon": "$media:icon_paper_classic_03"
+      },
+      {
+        "name": "paper_classic_04",
+        "icon": "$media:icon_paper_classic_04"
+      },
+      {
+        "name": "paper_classic_05",
+        "icon": "$media:icon_paper_classic_05"
+      },
+      {
+        "name": "paper_classic_06",
+        "icon": "$media:icon_paper_classic_06"
+      },
+      {
+        "name": "paper_classic_07",
+        "icon": "$media:icon_paper_classic_07"
+      },
+      {
+        "name": "paper_classic_08",
+        "icon": "$media:icon_paper_classic_08"
+      },
+      {
+        "name": "paper_mist_01",
+        "icon": "$media:icon_paper_mist_01"
+      },
+      {
+        "name": "paper_mist_02",
+        "icon": "$media:icon_paper_mist_02"
+      },
+      {
+        "name": "paper_mist_03",
+        "icon": "$media:icon_paper_mist_03"
+      },
+      {
+        "name": "paper_mist_04",
+        "icon": "$media:icon_paper_mist_04"
+      },
+      {
+        "name": "paper_mist_05",
+        "icon": "$media:icon_paper_mist_05"
+      },
+      {
+        "name": "paper_mist_06",
+        "icon": "$media:icon_paper_mist_06"
+      },
+      {
+        "name": "paper_mist_07",
+        "icon": "$media:icon_paper_mist_07"
+      },
+      {
+        "name": "paper_mist_08",
+        "icon": "$media:icon_paper_mist_08"
+      },
+      {
+        "name": "paper_night_01",
+        "icon": "$media:icon_paper_night_01"
+      },
+      {
+        "name": "paper_night_02",
+        "icon": "$media:icon_paper_night_02"
+      },
+      {
+        "name": "paper_night_03",
+        "icon": "$media:icon_paper_night_03"
+      },
+      {
+        "name": "paper_night_04",
+        "icon": "$media:icon_paper_night_04"
+      },
+      {
+        "name": "paper_night_05",
+        "icon": "$media:icon_paper_night_05"
+      },
+      {
+        "name": "paper_night_06",
+        "icon": "$media:icon_paper_night_06"
+      },
+      {
+        "name": "paper_night_07",
+        "icon": "$media:icon_paper_night_07"
+      },
+      {
+        "name": "paper_night_08",
+        "icon": "$media:icon_paper_night_08"
+      },
+      {
+        "name": "enamel_classic_01",
+        "icon": "$media:icon_enamel_classic_01"
+      },
+      {
+        "name": "enamel_classic_02",
+        "icon": "$media:icon_enamel_classic_02"
+      },
+      {
+        "name": "enamel_classic_03",
+        "icon": "$media:icon_enamel_classic_03"
+      },
+      {
+        "name": "enamel_classic_04",
+        "icon": "$media:icon_enamel_classic_04"
+      },
+      {
+        "name": "enamel_classic_05",
+        "icon": "$media:icon_enamel_classic_05"
+      },
+      {
+        "name": "enamel_classic_06",
+        "icon": "$media:icon_enamel_classic_06"
+      },
+      {
+        "name": "enamel_classic_07",
+        "icon": "$media:icon_enamel_classic_07"
+      },
+      {
+        "name": "enamel_classic_08",
+        "icon": "$media:icon_enamel_classic_08"
+      },
+      {
+        "name": "enamel_mist_01",
+        "icon": "$media:icon_enamel_mist_01"
+      },
+      {
+        "name": "enamel_mist_02",
+        "icon": "$media:icon_enamel_mist_02"
+      },
+      {
+        "name": "enamel_mist_03",
+        "icon": "$media:icon_enamel_mist_03"
+      },
+      {
+        "name": "enamel_mist_04",
+        "icon": "$media:icon_enamel_mist_04"
+      },
+      {
+        "name": "enamel_mist_05",
+        "icon": "$media:icon_enamel_mist_05"
+      },
+      {
+        "name": "enamel_mist_06",
+        "icon": "$media:icon_enamel_mist_06"
+      },
+      {
+        "name": "enamel_mist_07",
+        "icon": "$media:icon_enamel_mist_07"
+      },
+      {
+        "name": "enamel_mist_08",
+        "icon": "$media:icon_enamel_mist_08"
+      },
+      {
+        "name": "enamel_night_01",
+        "icon": "$media:icon_enamel_night_01"
+      },
+      {
+        "name": "enamel_night_02",
+        "icon": "$media:icon_enamel_night_02"
+      },
+      {
+        "name": "enamel_night_03",
+        "icon": "$media:icon_enamel_night_03"
+      },
+      {
+        "name": "enamel_night_04",
+        "icon": "$media:icon_enamel_night_04"
+      },
+      {
+        "name": "enamel_night_05",
+        "icon": "$media:icon_enamel_night_05"
+      },
+      {
+        "name": "enamel_night_06",
+        "icon": "$media:icon_enamel_night_06"
+      },
+      {
+        "name": "enamel_night_07",
+        "icon": "$media:icon_enamel_night_07"
+      },
+      {
+        "name": "enamel_night_08",
+        "icon": "$media:icon_enamel_night_08"
+      },
+      {
+        "name": "flat_classic_01",
+        "icon": "$media:icon_flat_classic_01"
+      },
+      {
+        "name": "flat_classic_02",
+        "icon": "$media:icon_flat_classic_02"
+      },
+      {
+        "name": "flat_classic_03",
+        "icon": "$media:icon_flat_classic_03"
+      },
+      {
+        "name": "flat_classic_04",
+        "icon": "$media:icon_flat_classic_04"
+      },
+      {
+        "name": "flat_classic_05",
+        "icon": "$media:icon_flat_classic_05"
+      },
+      {
+        "name": "flat_classic_06",
+        "icon": "$media:icon_flat_classic_06"
+      },
+      {
+        "name": "flat_classic_07",
+        "icon": "$media:icon_flat_classic_07"
+      },
+      {
+        "name": "flat_classic_08",
+        "icon": "$media:icon_flat_classic_08"
+      },
+      {
+        "name": "flat_mist_01",
+        "icon": "$media:icon_flat_mist_01"
+      },
+      {
+        "name": "flat_mist_02",
+        "icon": "$media:icon_flat_mist_02"
+      },
+      {
+        "name": "flat_mist_03",
+        "icon": "$media:icon_flat_mist_03"
+      },
+      {
+        "name": "flat_mist_04",
+        "icon": "$media:icon_flat_mist_04"
+      },
+      {
+        "name": "flat_mist_05",
+        "icon": "$media:icon_flat_mist_05"
+      },
+      {
+        "name": "flat_mist_06",
+        "icon": "$media:icon_flat_mist_06"
+      },
+      {
+        "name": "flat_mist_07",
+        "icon": "$media:icon_flat_mist_07"
+      },
+      {
+        "name": "flat_mist_08",
+        "icon": "$media:icon_flat_mist_08"
+      },
+      {
+        "name": "flat_night_01",
+        "icon": "$media:icon_flat_night_01"
+      },
+      {
+        "name": "flat_night_02",
+        "icon": "$media:icon_flat_night_02"
+      },
+      {
+        "name": "flat_night_03",
+        "icon": "$media:icon_flat_night_03"
+      },
+      {
+        "name": "flat_night_04",
+        "icon": "$media:icon_flat_night_04"
+      },
+      {
+        "name": "flat_night_05",
+        "icon": "$media:icon_flat_night_05"
+      },
+      {
+        "name": "flat_night_06",
+        "icon": "$media:icon_flat_night_06"
+      },
+      {
+        "name": "flat_night_07",
+        "icon": "$media:icon_flat_night_07"
+      },
+      {
+        "name": "flat_night_08",
+        "icon": "$media:icon_flat_night_08"
+      },
+      {
+        "name": "pixel_classic_01",
+        "icon": "$media:icon_pixel_classic_01"
+      },
+      {
+        "name": "pixel_classic_02",
+        "icon": "$media:icon_pixel_classic_02"
+      },
+      {
+        "name": "pixel_classic_03",
+        "icon": "$media:icon_pixel_classic_03"
+      },
+      {
+        "name": "pixel_classic_04",
+        "icon": "$media:icon_pixel_classic_04"
+      },
+      {
+        "name": "pixel_classic_05",
+        "icon": "$media:icon_pixel_classic_05"
+      },
+      {
+        "name": "pixel_classic_06",
+        "icon": "$media:icon_pixel_classic_06"
+      },
+      {
+        "name": "pixel_classic_07",
+        "icon": "$media:icon_pixel_classic_07"
+      },
+      {
+        "name": "pixel_classic_08",
+        "icon": "$media:icon_pixel_classic_08"
+      },
+      {
+        "name": "pixel_mist_01",
+        "icon": "$media:icon_pixel_mist_01"
+      },
+      {
+        "name": "pixel_mist_02",
+        "icon": "$media:icon_pixel_mist_02"
+      },
+      {
+        "name": "pixel_mist_03",
+        "icon": "$media:icon_pixel_mist_03"
+      },
+      {
+        "name": "pixel_mist_04",
+        "icon": "$media:icon_pixel_mist_04"
+      },
+      {
+        "name": "pixel_mist_05",
+        "icon": "$media:icon_pixel_mist_05"
+      },
+      {
+        "name": "pixel_mist_06",
+        "icon": "$media:icon_pixel_mist_06"
+      },
+      {
+        "name": "pixel_mist_07",
+        "icon": "$media:icon_pixel_mist_07"
+      },
+      {
+        "name": "pixel_mist_08",
+        "icon": "$media:icon_pixel_mist_08"
+      },
+      {
+        "name": "pixel_night_01",
+        "icon": "$media:icon_pixel_night_01"
+      },
+      {
+        "name": "pixel_night_02",
+        "icon": "$media:icon_pixel_night_02"
+      },
+      {
+        "name": "pixel_night_03",
+        "icon": "$media:icon_pixel_night_03"
+      },
+      {
+        "name": "pixel_night_04",
+        "icon": "$media:icon_pixel_night_04"
+      },
+      {
+        "name": "pixel_night_05",
+        "icon": "$media:icon_pixel_night_05"
+      },
+      {
+        "name": "pixel_night_06",
+        "icon": "$media:icon_pixel_night_06"
+      },
+      {
+        "name": "pixel_night_07",
+        "icon": "$media:icon_pixel_night_07"
+      },
+      {
+        "name": "pixel_night_08",
+        "icon": "$media:icon_pixel_night_08"
+      },
+      {
+        "name": "goofy_classic_01",
+        "icon": "$media:icon_goofy_classic_01"
+      },
+      {
+        "name": "goofy_classic_02",
+        "icon": "$media:icon_goofy_classic_02"
+      },
+      {
+        "name": "goofy_classic_03",
+        "icon": "$media:icon_goofy_classic_03"
+      },
+      {
+        "name": "goofy_classic_04",
+        "icon": "$media:icon_goofy_classic_04"
+      },
+      {
+        "name": "goofy_classic_05",
+        "icon": "$media:icon_goofy_classic_05"
+      },
+      {
+        "name": "goofy_classic_06",
+        "icon": "$media:icon_goofy_classic_06"
+      },
+      {
+        "name": "goofy_classic_07",
+        "icon": "$media:icon_goofy_classic_07"
+      },
+      {
+        "name": "goofy_classic_08",
+        "icon": "$media:icon_goofy_classic_08"
+      },
+      {
+        "name": "goofy_mist_01",
+        "icon": "$media:icon_goofy_mist_01"
+      },
+      {
+        "name": "goofy_mist_02",
+        "icon": "$media:icon_goofy_mist_02"
+      },
+      {
+        "name": "goofy_mist_03",
+        "icon": "$media:icon_goofy_mist_03"
+      },
+      {
+        "name": "goofy_mist_04",
+        "icon": "$media:icon_goofy_mist_04"
+      },
+      {
+        "name": "goofy_mist_05",
+        "icon": "$media:icon_goofy_mist_05"
+      },
+      {
+        "name": "goofy_mist_06",
+        "icon": "$media:icon_goofy_mist_06"
+      },
+      {
+        "name": "goofy_mist_07",
+        "icon": "$media:icon_goofy_mist_07"
+      },
+      {
+        "name": "goofy_mist_08",
+        "icon": "$media:icon_goofy_mist_08"
+      },
+      {
+        "name": "goofy_night_01",
+        "icon": "$media:icon_goofy_night_01"
+      },
+      {
+        "name": "goofy_night_02",
+        "icon": "$media:icon_goofy_night_02"
+      },
+      {
+        "name": "goofy_night_03",
+        "icon": "$media:icon_goofy_night_03"
+      },
+      {
+        "name": "goofy_night_04",
+        "icon": "$media:icon_goofy_night_04"
+      },
+      {
+        "name": "goofy_night_05",
+        "icon": "$media:icon_goofy_night_05"
+      },
+      {
+        "name": "goofy_night_06",
+        "icon": "$media:icon_goofy_night_06"
+      },
+      {
+        "name": "goofy_night_07",
+        "icon": "$media:icon_goofy_night_07"
+      },
+      {
+        "name": "goofy_night_08",
+        "icon": "$media:icon_goofy_night_08"
       }
     ],
     "configuration": "$profile:configuration",

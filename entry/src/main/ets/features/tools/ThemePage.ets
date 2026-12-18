@@ -5,6 +5,7 @@ import {
 } from '../../components/AppearanceState';
 import { AppIcon } from '../../components/AppIcon';
 import { AppLauncherIconState, appLauncherIcon } from '../../components/AppLauncherIcon';
+import { AppLauncherIconView } from '../../components/AppLauncherIconView';
 import { CapsuleSeg, CapsuleSegOption } from '../../components/CapsuleSeg';
 import { DestinationTitle } from '../../components/DestinationTitle';
 import { ScrollDestination } from '../../components/ScrollDestination';
@@ -361,6 +362,15 @@ export struct ThemePage {
     return (found ?? ICON_SETS[0]).label;
   }
 
+  private launcherIconSummary(): ResourceStr {
+    const bg = this.launcherIcon.currentBg;
+    if (bg === undefined) {
+      return this.launcherIcon.currentSpec.label;
+    }
+    const ui = this.getUIContext();
+    return `${uiResourceText(ui, this.launcherIcon.currentSpec.label)} · ${uiResourceText(ui, bg.label)}`;
+  }
+
   @Builder
   InterfaceRows() {
     Row({ space: 10 }) {
@@ -369,17 +379,22 @@ export struct ThemePage {
         .fontSize(16)
         .fontColor($r('sys.color.font_primary'))
         .layoutWeight(1)
-      Image(this.launcherIcon.currentPreview)
-        .width(26)
-        .height(26)
-        .borderRadius(7)
-        .draggable(false)
-        .syncLoad(true)
-        .shadow({ radius: 6, color: this.launcherIcon.currentSpec.shadowArgb, offsetY: 2 })
-      Text(this.launcherIcon.currentSpec.label)
+      AppLauncherIconView({
+        styleId: this.launcherIcon.styleId,
+        bgId: this.launcherIcon.bgId,
+        iconSide: 26,
+        cornerRadius: 7,
+        motion: !this.reduceMotion,
+        shadowRadius: 6,
+        shadowOffsetY: 2
+      })
+      Text(this.launcherIconSummary())
         .fontFamily(this.appStyle.fontFamily)
         .fontSize(14)
         .fontColor($r('sys.color.font_secondary'))
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .constraintSize({ maxWidth: 160 })
       AppIcon({ name: 'forward', iconSize: 18, iconColor: $r('sys.color.icon_secondary') })
     }
     .width('100%')
@@ -394,7 +409,7 @@ export struct ThemePage {
       systemMaterial: this.appStyle.sheetMaterial(),
       backgroundColor: this.appStyle.palette.pageBackground,
       onWillDismiss: (action: DismissSheetAction): void => {
-        if (this.launcherIcon.switchingId === '') {
+        if (!this.launcherIcon.switching) {
           action.dismiss();
         }
       }
@@ -491,7 +506,7 @@ export struct ThemePage {
     AppIconSheet({
       reduceMotion: this.reduceMotion,
       onClose: (): void => {
-        if (this.launcherIcon.switchingId === '') {
+        if (!this.launcherIcon.switching) {
           this.appIconOpen = false;
         }
       }
