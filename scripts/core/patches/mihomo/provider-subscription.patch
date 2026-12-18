@@ -99,7 +99,7 @@
  
 -		intValue, err := parseValue(value)
 -		if err != nil {
--			log.Warnln("[Provider] get subscription-userinfo: %e", err)
+-			log.Warnln("[Provider] get subscription-userinfo: %s", err)
 +		var dest *int64
 +		switch strings.ToLower(strings.TrimSpace(name)) {
 +		case "upload":

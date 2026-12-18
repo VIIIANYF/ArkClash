@@ -580,13 +580,14 @@ func (e *Engine) applyLiveDNSLocked(c *config.DNS, generalIPv6 bool, target inbo
 		fakePool6 = nil
 	}
 	m := dns.NewEnhancer(dns.EnhancerConfig{
-		IPv6:          ipv6,
-		EnhancedMode:  c.EnhancedMode,
-		FakeIPPool:    c.FakeIPPool,
-		FakeIPPool6:   fakePool6,
-		FakeIPSkipper: c.FakeIPSkipper,
-		FakeIPTTL:     c.FakeIPTTL,
-		UseHosts:      c.UseHosts,
+		IPv6:                 ipv6,
+		EnhancedMode:         c.EnhancedMode,
+		FakeIPPool:           c.FakeIPPool,
+		FakeIPPool6:          fakePool6,
+		FakeIPSkipper:        c.FakeIPSkipper,
+		FakeIPTTL:            c.FakeIPTTL,
+		FakeIPDisableMapping: c.FakeIPDisableMapping,
+		UseHosts:             c.UseHosts,
 	})
 
 	if old := resolver.DefaultHostMapper; old != nil {

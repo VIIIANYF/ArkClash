@@ -55,6 +55,11 @@
     "url": "https://github.com/metacubex/http"
   },
   {
+    "name": "github.com/metacubex/quic-go",
+    "license": "MIT",
+    "url": "https://github.com/metacubex/quic-go"
+  },
+  {
     "name": "github.com/metacubex/sing-tun",
     "license": "GPL-3.0-or-later",
     "url": "https://github.com/metacubex/sing-tun"
@@ -65,6 +70,11 @@
     "url": "https://github.com/metacubex/tailscale"
   },
   {
+    "name": "github.com/metacubex/tls",
+    "license": "BSD-3-Clause",
+    "url": "https://github.com/metacubex/tls"
+  },
+  {
     "name": "github.com/miekg/dns",
     "license": "BSD-3-Clause",
     "url": "https://github.com/miekg/dns"
@@ -73,6 +83,11 @@
     "name": "github.com/oschwald/maxminddb-golang",
     "license": "ISC",
     "url": "https://github.com/oschwald/maxminddb-golang"
+  },
+  {
+    "name": "github.com/sirupsen/logrus",
+    "license": "MIT",
+    "url": "https://github.com/sirupsen/logrus"
   },
   {
     "name": "go.yaml.in/yaml/v3",

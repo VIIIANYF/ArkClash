@@ -35,7 +35,7 @@
  
  	backendInitOnce sync.Once
  	backendInitCh   chan struct{}
-@@ -152,30 +155,23 @@
+@@ -152,36 +155,29 @@
  		ControlURL: option.ControlURL,
  		Ephemeral:  option.Ephemeral,
  		SystemDialer: func(ctx context.Context, network, address string) (net.Conn, error) {
@@ -47,7 +47,13 @@
  		},
  		SystemPacketListener: func(ctx context.Context, network, address string) (net.PacketConn, error) {
 -			log.Debugln("[Tailscale](%s) SystemPacketListener: start listen %s %s", option.Name, network, address)
- 			pc, err := outbound.dialer.ListenPacket(ctx, network, address, netip.AddrPort{})
+ 			var rAddrPort netip.AddrPort
+ 			if strings.HasSuffix(network, "6") {
+ 				rAddrPort = netip.AddrPortFrom(netip.IPv6Unspecified(), 0)
+ 			} else {
+ 				rAddrPort = netip.AddrPortFrom(netip.IPv4Unspecified(), 0)
+ 			}
+ 			pc, err := outbound.dialer.ListenPacket(ctx, network, address, rAddrPort)
 -			log.Debugln("[Tailscale](%s) SystemPacketListener: finish listen %s %s, err: %v", option.Name, network, address, err)
 +			log.Debugln("[Tailscale] system packet listener finished, success=%t", err == nil)
  			return pc, err
@@ -71,7 +77,7 @@
  	}
  	dnsTransport := tailscaleDNSTransport{tailscale: outbound}
  	outbound.dnsResolver = dns.NewResolverFromClient(dnsTransport)
-@@ -203,6 +199,77 @@
+@@ -209,6 +205,77 @@
  	return t.startErr
  }
  
@@ -149,7 +155,7 @@
  func (t *Tailscale) ensureStarted(ctx context.Context) error {
  	if err := t.start(); err != nil {
  		return err
-@@ -244,7 +311,7 @@
+@@ -250,7 +317,7 @@
  		}
  		if exitNodeNeedsStatus && *n.State == ipn.Running {
  			if err := t.applyExitNodePrefs(t.ctx); err != nil {

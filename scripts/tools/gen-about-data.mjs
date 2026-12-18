@@ -187,10 +187,13 @@ const GO_MODULE_LICENSES = {
   'github.com/metacubex/chi': 'MIT',
   'github.com/metacubex/gvisor': 'Apache-2.0',
   'github.com/metacubex/http': 'BSD-3-Clause',
+  'github.com/metacubex/quic-go': 'MIT',
   'github.com/metacubex/sing-tun': 'GPL-3.0-or-later',
   'github.com/metacubex/tailscale': 'BSD-3-Clause',
+  'github.com/metacubex/tls': 'BSD-3-Clause',
   'github.com/miekg/dns': 'BSD-3-Clause',
   'github.com/oschwald/maxminddb-golang': 'ISC',
+  'github.com/sirupsen/logrus': 'MIT',
   'go.yaml.in/yaml/v3': 'MIT, Apache-2.0',
   'golang.org/x/sys': 'BSD-3-Clause',
   'google.golang.org/protobuf': 'BSD-3-Clause'
