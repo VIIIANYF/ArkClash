@@ -240,6 +240,7 @@ version = "0.1.0"
 dependencies = [
  "ark-platform",
  "axum",
+ "hickory-proto 0.26.4",
  "mahoro-api",
  "mahoro-common",
  "mahoro-core",

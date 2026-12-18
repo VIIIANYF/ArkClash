@@ -6,17 +6,15 @@ use axum::body::{Body, to_bytes};
 use axum::http::{Method, Request, StatusCode};
 use axum::response::Response;
 use mahoro_api::RunningConfig;
-use mahoro_common::metadata::InboundType;
+use mahoro_common::metadata::{InboundType, Metadata, Network};
 use mahoro_core::config::parse_and_validate;
-use mahoro_core::stats::ConnectionManager;
+use mahoro_core::stats::{ConnectionManager, ConnectionObserver, ConnectionTracker, DialFailure};
 use mahoro_core::tunnel::Tunnel;
 use serde_json::Value;
 use tower::ServiceExt;
 
 fn running() -> RunningConfig {
-    #[cfg(target_env = "ohos")]
-    ark_platform::install_network_hooks();
-    let config = parse_and_validate(
+    configured(
         br#"
 mode: rule
 find-process-mode: 'off'
@@ -27,12 +25,164 @@ rules:
   - MATCH,REJECT
 "#,
     )
-    .unwrap();
+}
+
+fn configured(yaml: &[u8]) -> RunningConfig {
+    #[cfg(target_env = "ohos")]
+    ark_platform::install_network_hooks();
+    let config = parse_and_validate(yaml).unwrap();
     let tunnel = Tunnel::from_validated_config(&config, None, ConnectionManager::new()).unwrap();
     RunningConfig {
         raw: Arc::new(config.raw),
         tunnel,
     }
+}
+
+// 业务目标只命中内建 REJECT；无外网权限的 OHOS shell 也能走完整的 TCP 记账路径。
+#[tokio::test]
+async fn preview_is_inert_and_observed_tun_close_matches_open() {
+    struct Capture(tokio::sync::mpsc::UnboundedSender<(String, bool)>);
+    impl ConnectionObserver for Capture {
+        fn on_open(&self, tracker: &ConnectionTracker) {
+            assert!(tracker.push_to_manager());
+            assert_eq!(
+                tracker.metadata().raw_src_addr,
+                Some(([192, 0, 2, 1], 5000).into())
+            );
+            assert_eq!(
+                tracker.metadata().raw_dst_addr,
+                Some(([192, 0, 2, 2], 443).into())
+            );
+            self.0.send((tracker.id_string(), true)).unwrap();
+        }
+
+        fn on_close(&self, tracker: &ConnectionTracker) {
+            self.0.send((tracker.id_string(), false)).unwrap();
+        }
+
+        fn on_dial_failure(&self, failure: DialFailure<'_>) {
+            panic!("REJECT 不应报拨号失败：{}", failure.error);
+        }
+    }
+
+    let tunnel = running().tunnel;
+    let (tx, mut events) = tokio::sync::mpsc::unbounded_channel();
+    tunnel.stats().set_observer(Some(Arc::new(Capture(tx))));
+    let metadata = Metadata {
+        network: Network::Tcp,
+        inbound_type: InboundType::Tun,
+        dst_ip: Some([192, 0, 2, 2].into()),
+        dst_port: 443,
+        raw_src_addr: Some(([192, 0, 2, 1], 5000).into()),
+        raw_dst_addr: Some(([192, 0, 2, 2], 443).into()),
+        ..Default::default()
+    };
+    let preview = tunnel.dry_run_match(metadata.clone()).await.unwrap();
+    assert_eq!((preview.rule_index, preview.rule_total), (2, 2));
+    assert_eq!(preview.chain, ["REJECT"]);
+    assert!(preview.blocked && !preview.direct);
+    assert!(events.try_recv().is_err());
+    assert!(
+        tunnel
+            .rules_info()
+            .iter()
+            .all(|rule| rule.hit_count == 0 && rule.miss_count == 0)
+    );
+    let (client, inbound) = tokio::io::duplex(128);
+    drop(client);
+    tunnel.handle_tcp(inbound, metadata).await.unwrap();
+    let (id, opened) = events.try_recv().unwrap();
+    assert!(opened);
+    assert_eq!(events.try_recv().unwrap(), (id, false));
+    assert!(events.try_recv().is_err());
+    assert!(tunnel.stats().is_empty());
+    assert_eq!(tunnel.rules_info()[1].hit_count, 1);
+    tunnel.stats().set_observer(None);
+}
+
+#[tokio::test]
+async fn disabling_fake_aaaa_preserves_fake_a_and_rule_lookback() {
+    use hickory_proto::op::{Message, Query, ResponseCode};
+    use hickory_proto::rr::{Name, RData, RecordType};
+    use mahoro_dns::resolver::QueryInitiator;
+
+    let state = configured(
+        br#"
+find-process-mode: 'off'
+ipv6: true
+dns:
+  enable: true
+  ipv6: true
+  enhanced-mode: fake-ip
+  fake-ip-range: 198.18.0.1/16
+  fake-ip-range6: 'fc00::1/64'
+  nameserver: ['rcode://success']
+rules:
+  - DOMAIN,preview.test,REJECT
+  - MATCH,DIRECT
+"#,
+    );
+    let resolver = state.tunnel.resolver();
+    let (tx, mut queries) = tokio::sync::mpsc::unbounded_channel();
+    resolver.set_query_observer(Some(Arc::new(move |event| {
+        assert!(event.upstream.is_none() && event.error.is_none());
+        tx.send((
+            event.initiator,
+            event.question.query_type(),
+            event.message.unwrap().answers.len(),
+        ))
+        .unwrap();
+    })));
+    let request = |kind| {
+        let mut request = Message::query();
+        request.add_query(Query::query(
+            Name::from_ascii("preview.test.").unwrap(),
+            kind,
+        ));
+        request
+    };
+    let aaaa = request(RecordType::AAAA);
+    let original = resolver.exchange(&aaaa).await.unwrap();
+    assert!(matches!(original.answers[0].data, RData::AAAA(_)));
+    resolver.set_fake_ipv6_enabled(false);
+    let empty = resolver.exchange(&aaaa).await.unwrap();
+    assert_eq!(empty.metadata.response_code, ResponseCode::NoError);
+    assert!(empty.answers.is_empty());
+    let a = resolver.exchange(&request(RecordType::A)).await.unwrap();
+    let RData::A(ip) = a.answers[0].data else {
+        panic!("缺少 FakeIP")
+    };
+    let result = state
+        .tunnel
+        .dry_run_match(Metadata {
+            network: Network::Tcp,
+            inbound_type: InboundType::Tun,
+            dst_ip: Some(ip.0.into()),
+            dst_port: 443,
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(result.rule_index, 1);
+    assert!(result.blocked);
+    resolver.set_fake_ipv6_enabled(true);
+    assert_eq!(
+        resolver.exchange(&aaaa).await.unwrap().answers,
+        original.answers
+    );
+    resolver.set_query_observer(None);
+    for (kind, count) in [
+        (RecordType::AAAA, 1),
+        (RecordType::AAAA, 0),
+        (RecordType::A, 1),
+        (RecordType::AAAA, 1),
+    ] {
+        assert_eq!(
+            queries.try_recv().unwrap(),
+            (QueryInitiator::App, kind, count)
+        );
+    }
+    assert!(queries.try_recv().is_err());
 }
 
 async fn request(router: &Router, method: Method, path: &str, token: &str) -> Response {

@@ -17,7 +17,9 @@ mahoro-outbound.workspace = true
 
 [dev-dependencies]
 ark-platform.workspace = true
+hickory-proto = { version = "0.26", default-features = false }
 mahoro-common.workspace = true
+mahoro-dns.workspace = true
 mahoro-inbound.workspace = true
 mahoro-net.workspace = true
 mahoro-transport.workspace = true
@@ -27,6 +29,3 @@ tower = { version = "0.5", features = ["util"] }
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 socket2 = { version = "0.6", features = ["all"] }
-
-[target.'cfg(target_env = "ohos")'.dev-dependencies]
-mahoro-dns.workspace = true

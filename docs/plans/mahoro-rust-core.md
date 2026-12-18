@@ -264,6 +264,13 @@ flowchart LR
 
 该范围不含独立调用 vendor、未启用的端口映射或出口转发。FakeTCP 的特权 RAW fd、Tailscale 实际联网和 OHOS 真机出站仍需专项验证；Tailscale 的实验性运行门禁不因编译了 feature 而解除。`TunListener::start_from_fd_with_options` 使用宿主提供的单队列副本；本地队列收发、写故障与回收测试不能替代真机 VPN 验收。
 
+#### PR-3 的观测边界
+
+- `embed` 下按 `ConnectionManager` 注册连接观察者。先订阅再读存量快照；关闭通知按连接 ID 去重，用最终累计字节收尾。只将 `push_to_manager` 的业务连接计入总量，TCP/UDP 重试耗尽才上报一次最终失败，取消不算失败。
+- `DnsResolver` 按逻辑问题报告发起方、原问题与应答、实际胜出的上游、缓存命中、起始时间、耗时与错误类别。关掉 FakeIPv6 只让合成 AAAA 返回空的 NOERROR，不禁真实 IPv6、不丢已有映射。
+- `set_log_observer` 按级别接收模板与格式化正文，不再从 controller 转发队列重复采集。观察者同步执行，只在回调内借用数据；替换或注销会等正在执行的旧回调退出，不在回调内注销。日志与连接原文只供沙箱内诊断使用。
+- `Tunnel::dry_run_match` 复用路由决策，返回实际规则位置、组到叶子的链路和解析结果；允许规则所需的 DNS 查询，不发业务连接、不改命中与未命中统计。ArkClash 的有界历史、诊断推送与控制面仍属 Stage 2。
+
 ### Stage 2：ArkClash Rust 控制面自底向上构建（L5 → L0）
 
 **目标**：在 `core/rust/` 完整构建第 1.2 节的 16 个分层 crate，保持对外 C ABI、HTTP/WS 与文件契约 100% 兼容。建议按 4 个独立可验收里程碑提交：
