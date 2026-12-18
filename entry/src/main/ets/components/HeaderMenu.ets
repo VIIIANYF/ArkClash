@@ -46,17 +46,19 @@ function resolveMotion(motionEnabled?: boolean): boolean {
   }
 }
 
-/** 菜单统一非对称过渡：横向先到位、纵向略晚带轻过冲；退出固定时长不回弹；减弱动态时无动画。 */
+/** 菜单统一非对称过渡：整块从 45% 长出、远边略晚到并轻微过冲；退出固定时长不回弹；减弱动态时无动画。 */
 export function menuTransition(motionEnabled: boolean, centerX: string | number = '90%',
   centerY: string | number = '0%'): TransitionEffect {
   if (!motionEnabled) {
     return TransitionEffect.IDENTITY;
   }
+  // 两个 scale 各挂一个渲染修饰器，按乘积合成。面板和文字是同一个节点，横纵比差多少文字就被拉多少：
+  // 主缩放必须等比；纵向只额外从 0.95 起（拉伸不超过 5%），换来远边晚到和约 3% 的回弹。
   const enter = TransitionEffect.OPACITY.animation({ duration: MENU_ENTER_OPACITY_MS, curve: Curve.Linear })
-    .combine(TransitionEffect.scale({ x: 0.45, y: 1, centerX: centerX, centerY: centerY })
-      .animation({ curve: curves.springMotion(0.26, 0.92) }))
-    .combine(TransitionEffect.scale({ x: 1, y: 0.45, centerX: centerX, centerY: centerY })
-      .animation({ curve: curves.springMotion(0.42, 0.64) }));
+    .combine(TransitionEffect.scale({ x: 0.45, y: 0.45, centerX: centerX, centerY: centerY })
+      .animation({ curve: curves.springMotion(0.30, 0.75) }))
+    .combine(TransitionEffect.scale({ x: 1, y: 0.95, centerX: centerX, centerY: centerY })
+      .animation({ curve: curves.springMotion(0.42, 0.4) }));
   const exit = TransitionEffect.OPACITY.animation({ duration: MENU_EXIT_OPACITY_MS, curve: Curve.EaseIn })
     .combine(TransitionEffect.scale({ x: 0.62, y: 0.62, centerX: centerX, centerY: centerY })
       .animation({ duration: MENU_EXIT_SCALE_MS, curve: Curve.FastOutSlowIn }));
