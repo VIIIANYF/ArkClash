@@ -6,6 +6,7 @@ import { startAppEventLog } from '../pages/AppEventLog';
 import { ProfileInstallInbox } from '../pages/ProfileInstallInbox';
 import { proxyAlertLink } from '../pages/ProxyAlertLink';
 import { observeWindowInsets } from '../pages/WindowInsets';
+import { observeWindowOrientation } from '../pages/WindowOrientation';
 
 const DOMAIN = 0x0A11;
 const TAG = 'EntryAbility';
@@ -14,6 +15,7 @@ export default class EntryAbility extends UIAbility {
   private appearance: AppearanceLifecycle = new AppearanceLifecycle();
   private activeStage?: window.WindowStage;
   private detachInsets?: () => void;
+  private detachOrientation?: () => void;
 
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     hilog.info(DOMAIN, TAG, 'onCreate');
@@ -46,6 +48,8 @@ export default class EntryAbility extends UIAbility {
     this.activeStage = undefined;
     this.detachInsets?.();
     this.detachInsets = undefined;
+    this.detachOrientation?.();
+    this.detachOrientation = undefined;
     this.appearance.detach();
   }
 
@@ -53,6 +57,12 @@ export default class EntryAbility extends UIAbility {
     this.activeStage = windowStage;
     // 沉浸式与避让区在首帧前同步取好，自由多窗下自动关闭全屏布局并随模式切换更新。
     const win = windowStage.getMainWindowSync();
+    this.detachOrientation?.();
+    try {
+      this.detachOrientation = observeWindowOrientation(win);
+    } catch (e) {
+      hilog.warn(DOMAIN, TAG, 'orientation unavailable: %{public}s', JSON.stringify(e));
+    }
     this.detachInsets?.();
     try {
       this.detachInsets = observeWindowInsets(win);

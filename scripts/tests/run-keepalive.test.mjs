@@ -781,6 +781,48 @@ test('抽屉保留手机高度档位，宽窗让出导航区并区分操作表�
   assert.equal(adaptiveSheet({ height: SheetSize.FIT_CONTENT }, true).height, SheetSize.FIT_CONTENT);
 });
 
+test('平板跟随系统旋转，普通手机与 PC 保持原方向策略', () => {
+  for (const type of ['tablet', 'phone', '2in1']) {
+    const device = rotationDevice(type);
+    assert.deepEqual(device.changes, type === 'tablet' ? ['system'] : []);
+  }
+});
+
+test('双折与三折展开后跟随系统旋转，折回单屏恢复竖屏，窗口销毁后不再改变方向', () => {
+  const dual = rotationDevice('phone', 2);
+  dual.fold(3);
+  dual.fold(1);
+  dual.fold(2);
+  assert.deepEqual(dual.changes, ['portrait', 'system', 'portrait']);
+  const triple = rotationDevice('phone', 11);
+  triple.fold(1);
+  triple.fold(2);
+  triple.fold(1);
+  triple.fold(11);
+  triple.detach();
+  triple.fold(2);
+  assert.deepEqual(triple.changes, ['system', 'portrait', 'system']);
+});
+
+function rotationDevice(deviceType, initial) {
+  const changes = [];
+  const listeners = new Set();
+  const display = {
+    FoldStatus: { FOLD_STATUS_UNKNOWN: 0, FOLD_STATUS_FOLDED: 2, FOLD_STATUS_FOLDED_WITH_SECOND_HALF_FOLDED: 22,
+      FOLD_STATUS_FOLDED_WITH_SECOND_EXPANDED: 12 },
+    isFoldable: () => initial !== undefined,
+    getFoldStatus: () => initial,
+    on(event, listener) { if (event === 'foldStatusChange') listeners.add(listener); },
+    off(event, listener) { if (event === 'foldStatusChange') listeners.delete(listener); }
+  };
+  const { observeWindowOrientation } = loadModule('../../entry/src/main/ets/pages/WindowOrientation.ets', {
+    '@kit.ArkUI': { display, window: { Orientation: { AUTO_ROTATION_UNSPECIFIED: 'system', PORTRAIT: 'portrait' } } },
+    '@kit.BasicServicesKit': { deviceInfo: { deviceType, DeviceTypes: { TYPE_PHONE: 'phone', TYPE_TABLET: 'tablet' } } }
+  });
+  const detach = observeWindowOrientation({ async setPreferredOrientation(value) { changes.push(value); } });
+  return { changes, detach, fold(status) { for (const listener of listeners) listener(status); } };
+}
+
 test('WindowInsets 在自由多窗与非自由多窗间切换沉浸式布局和避让区，销毁时注销监听', async () => {
   const { WindowInsets } = loadModule('../../entry/src/main/ets/components/WindowInsets.ets', { '@kit.ArkUI': {} });
   const insets = new WindowInsets();
