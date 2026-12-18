@@ -307,6 +307,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "ark-diagnostics"
+version = "0.1.0"
+dependencies = [
+ "ark-ctrl",
+ "ark-ruletunnel",
+ "axum",
+ "chrono",
+ "futures-util",
+ "hickory-proto 0.26.4",
+ "hyper",
+ "hyper-util",
+ "mahoro-common",
+ "mahoro-core",
+ "mahoro-dns",
+ "parking_lot 0.12.5",
+ "percent-encoding",
+ "regex",
+ "serde",
+ "serde_json",
+ "serde_urlencoded",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "uuid",
+]
+
+[[package]]
 name = "ark-geo"
 version = "0.1.0"
 dependencies = [
