@@ -249,6 +249,7 @@ export struct HeaderSearch {
         .backgroundColor($r('sys.color.comp_background_tertiary'))
       }
       .width(this.fieldWidth())
+      .constraintSize({ maxWidth: '100%' })
       .height(HEADER_ACTION_SIZE)
       .borderRadius(HEADER_ACTION_SIZE / 2)
       .clip(true)

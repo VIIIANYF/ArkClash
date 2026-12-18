@@ -369,7 +369,19 @@ export struct ConnectionsPage {
 
   @Builder
   PageTitle() {
-    DestinationTitle({ titleText: this.pageTitle() })
+    if (this.inSheet) {
+      Text(this.pageTitle())
+        .fontFamily(this.appStyle.fontFamily)
+        .fontSize(20)
+        .lineHeight(26)
+        .fontWeight(600)
+        .fontColor($r('sys.color.font_primary'))
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .flexShrink(1)
+    } else {
+      DestinationTitle({ titleText: this.pageTitle() })
+    }
   }
 
   private sortKey(): string {
@@ -457,8 +469,8 @@ export struct ConnectionsPage {
       clearLabel: $r('app.string.header_search_clear'),
       closeLabel: $r('app.string.header_search_close'),
       matchCount: this.store.query.trim() !== '' ? this.store.visibleRecords : -1,
-      leadingGap: HEADER_GAP,
-      trailingGap: HEADER_GAP,
+      leadingGap: this.inSheet ? 0 : HEADER_GAP,
+      trailingGap: this.inSheet ? 0 : HEADER_GAP,
       motionEnabled: !this.reduceMotion,
       onOpen: (): void => { this.searchShown = true; },
       onClose: (): void => { this.closeSearch(); },
@@ -657,18 +669,11 @@ export struct ConnectionsPage {
     }
   }
 
-  @Builder
-  SheetActions() {
-    if (!this.searchShown && this.store.query === '') {
-      this.HeaderMenus()
-    }
-  }
-
   build() {
     if (this.inSheet) {
       ScrollSheet({
         titleContent: (): void => { this.SearchHeading(); },
-        actions: (): void => { this.SheetActions(); },
+        actions: this.searchShown || this.store.query !== '' ? undefined : (): void => { this.HeaderMenus(); },
         showClose: true,
         onClose: (): void => { this.onClose(); }
       }) {

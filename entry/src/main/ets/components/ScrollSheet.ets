@@ -108,6 +108,7 @@ export struct ScrollSheet {
           SheetSlot({ render: (): void => { this.titleContent?.(); } })
         }
         .layoutWeight(1)
+        .constraintSize({ minWidth: 0 })
         .height(SINGLE_LINE_HEADER_HEIGHT)
         .justifyContent(FlexAlign.Center)
       } else {

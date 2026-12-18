@@ -1333,6 +1333,7 @@ struct Index {
       Column().bindSheet($$this.connectionsSheetShown, this.ConnectionsSheet(), adaptiveSheet({
         detents: ['76%', SheetSize.LARGE],
         scrollSizeMode: ScrollSizeMode.CONTINUOUS,
+        keyboardAvoidMode: SheetKeyboardAvoidMode.TRANSLATE_AND_RESIZE,
         systemMaterial: this.appStyle.sheetMaterial(),
         showClose: false,
         dragBar: false,
