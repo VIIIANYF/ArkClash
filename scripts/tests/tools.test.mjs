@@ -716,6 +716,84 @@ test('离页销毁释放连接与DNS界面侧记录缓存，重进后可重新�
   assert.deepEqual(dnsIds(dns.store), ['d2']);
 }));
 
+test('分栏替换或重叠实例销毁时，旧页不能关闭或清空新页的连接与DNS诊断流', async () => toolsCase(async h => {
+  const { ConnectionRecordsStore, DnsRecordsStore } = h.load('features/tools/RecordStores.ets');
+
+  const connStore = h.track(new ConnectionRecordsStore());
+  connStore.setConnection(true, 'boot-a', 1, true);
+  connStore.setVisible(true, 'connections-1');
+  await connStore.load(h.context, 'live', true);
+  await h.flush();
+  const firstConnSocket = h.sockets.at(-1);
+  firstConnSocket.open();
+  firstConnSocket.emit(toolFrame('connections', 'snapshot', 1, {
+    sessionId: 'conn-1', live: [toolConnection('c1')]
+  }));
+  assert.equal(connStore.synced, true);
+
+  // 模拟分栏 replacePath：旧页先 onHidden，新页 onShown 建流，随后旧页 aboutToDisappear。
+  let animCalls = 0;
+  connStore.source.registerDataChangeListener({ onDatasetChange() {} });
+  connStore.setVisible(false, 'connections-1');
+  connStore.setListAnimation(apply => { animCalls++; apply(); }, 'connections-2');
+  connStore.setVisible(true, 'connections-2');
+  await connStore.load(h.context, 'recent', true);
+  await h.flush();
+  const secondConnSocket = h.sockets.at(-1);
+  secondConnSocket.open();
+  secondConnSocket.emit(toolFrame('connections', 'snapshot', 1, {
+    sessionId: 'conn-2', recent: [toolConnection('r1')]
+  }));
+  assert.equal(connStore.synced, true);
+  assert.equal(connStore.visible, true);
+
+  connStore.setListAnimation(undefined, 'connections-1');
+  connStore.setVisible(false, 'connections-1');
+  connStore.releaseRecords('connections-1');
+  assert.equal(connStore.visible, true);
+  assert.equal(connStore.synced, true);
+  assert.equal(connStore.streamState, 'open');
+  assert.equal(secondConnSocket.closed, false);
+  assert.equal(connStore.totalRecords, 1);
+
+  secondConnSocket.emit(toolFrame('connections', 'delta', 2, {
+    sessionId: 'conn-2', opened: [toolConnection('r2')]
+  }));
+  assert.equal(animCalls, 1);
+  assert.equal(connStore.totalRecords, 2);
+
+  // 最后一个持有者销毁后仍应释放流和界面缓存。
+  connStore.setVisible(false, 'connections-2');
+  connStore.releaseRecords('connections-2');
+  assert.equal(connStore.visible, false);
+  assert.equal(connStore.streamState, 'closed');
+  assert.equal(connStore.totalRecords, 0);
+
+  // DNS 重叠切换：新页先进入，旧页后隐藏并销毁，新页流保持打开。
+  const dnsStore = h.track(new DnsRecordsStore());
+  dnsStore.setConnection(true, 'boot-a', 1, true);
+  dnsStore.setVisible(true, 'dns-1');
+  await dnsStore.load(h.context);
+  await h.flush();
+  const dnsSocket = h.sockets.at(-1);
+  dnsSocket.open();
+  dnsSocket.emit(toolFrame('dns', 'snapshot', 1, { sessionId: 'dns-1', records: [toolDns('d1')] }));
+
+  dnsStore.setVisible(true, 'dns-2');
+  dnsStore.setVisible(false, 'dns-1');
+  dnsStore.releaseRecords('dns-1');
+  assert.equal(dnsStore.visible, true);
+  assert.equal(dnsStore.synced, true);
+  assert.equal(dnsSocket.closed, false);
+  assert.deepEqual(dnsIds(dnsStore), ['d1']);
+
+  dnsStore.setVisible(false, 'dns-2');
+  dnsStore.releaseRecords('dns-2');
+  assert.equal(dnsStore.visible, false);
+  assert.equal(dnsStore.streamState, 'closed');
+  assert.equal(dnsStore.totalRecords, 0);
+}));
+
 test('DNS断流拒绝动作和seq缺口，隐藏或新代次的旧HTTP响应不能回放通知', async () => toolsCase(async h => {
   const { store, socket } = await onlineTools(h, 'dns');
   socket.emit(toolFrame('dns', 'delta', 2, { added: [toolDns('seen')] }));

@@ -246,6 +246,8 @@ export class ConnectionRecordsStore {
   @Trace grouping: RecordGrouping = 'none';
   readonly source: KeyedListSource<ConnectionListRow> = new KeyedListSource<ConnectionListRow>();
   private animateList?: (apply: () => void) => void;
+  private animationOwner: string = '';
+  private visibleOwners: Set<string> = new Set<string>();
   private session: RecordStreamSession = new RecordStreamSession();
   private history: RecordHistory<DiagnosticConnection> = new RecordHistory<DiagnosticConnection>(2000, 4000);
   private live: Map<string, DiagnosticConnection> = new Map<string, DiagnosticConnection>();
@@ -289,6 +291,7 @@ export class ConnectionRecordsStore {
     return this.synced && !this.actionPending && this.historyCount > 0;
   }
   get ready(): boolean { return this.connectionReady; }
+  get visible(): boolean { return this.visibleOwners.size > 0; }
   get synced(): boolean { return this.connectionReady && this.baselineReady && this.streamState === 'open'; }
   get totalRecords(): number { return this.feed === 'live' ? this.liveCount : this.historyCount; }
   get visibleRecords(): number { return this.filteredCount; }
@@ -314,17 +317,37 @@ export class ConnectionRecordsStore {
     await this.readPreferences(initialFeed === undefined && !preserveFeed);
   }
 
-  setListAnimation(animate?: (apply: () => void) => void): void { this.animateList = animate; }
+  setListAnimation(animate?: (apply: () => void) => void, owner: string = 'default'): void {
+    if (animate !== undefined) {
+      this.animateList = animate;
+      this.animationOwner = owner;
+    } else if (this.animationOwner === owner || owner === 'default') {
+      this.animateList = undefined;
+      this.animationOwner = '';
+    }
+  }
 
-  setVisible(visible: boolean): void {
-    if (visible === this.session.visible) { return; }
-    this.session.visible = visible;
-    if (!visible) { this.stopStream(); this.clearNotice(); }
+  setVisible(visible: boolean, owner: string = 'default'): void {
+    if (visible) {
+      this.visibleOwners.add(owner);
+    } else {
+      this.visibleOwners.delete(owner);
+    }
+    const nextVisible = this.visibleOwners.size > 0;
+    if (nextVisible === this.session.visible) { return; }
+    this.session.visible = nextVisible;
+    if (!nextVisible) { this.stopStream(); this.clearNotice(); }
     else { this.syncStream(); }
   }
 
-  // 页面销毁时释放界面侧有界历史和视图缓存，重进页面后由内核环形缓冲重新下发快照。
-  releaseRecords(): void {
+  // 页面销毁时释放界面侧有界历史和视图缓存；若仍有其他实例持有订阅（如分栏 replacePath），保留当前流。
+  releaseRecords(owner: string = 'default'): void {
+    this.visibleOwners.delete(owner);
+    if (this.animationOwner === owner || owner === 'default') {
+      this.animateList = undefined;
+      this.animationOwner = '';
+    }
+    if (this.visibleOwners.size > 0) { return; }
     this.session.visible = false;
     this.stopStream(true);
   }
@@ -818,6 +841,8 @@ export class DnsRecordsStore {
   @Trace selectedId: string = '';
   readonly source: KeyedListSource<DnsListRow> = new KeyedListSource<DnsListRow>();
   private animateList?: (apply: () => void) => void;
+  private animationOwner: string = '';
+  private visibleOwners: Set<string> = new Set<string>();
   private session: RecordStreamSession = new RecordStreamSession();
   private history: RecordHistory<DiagnosticDnsRecord> = new RecordHistory<DiagnosticDnsRecord>(3000, 6000);
   private rows: Map<string, DnsListRow> = new Map<string, DnsListRow>();
@@ -840,6 +865,7 @@ export class DnsRecordsStore {
     return this.forwardingReady && this.synced && !this.actionPending;
   }
   get ready(): boolean { return this.connectionReady; }
+  get visible(): boolean { return this.visibleOwners.size > 0; }
   get synced(): boolean { return this.connectionReady && this.baselineReady && this.streamState === 'open'; }
   get totalRecords(): number { return this.historyCount; }
   get visibleRecords(): number { return this.filteredCount; }
@@ -858,17 +884,37 @@ export class DnsRecordsStore {
     await this.readPreferences();
   }
 
-  setListAnimation(animate?: (apply: () => void) => void): void { this.animateList = animate; }
+  setListAnimation(animate?: (apply: () => void) => void, owner: string = 'default'): void {
+    if (animate !== undefined) {
+      this.animateList = animate;
+      this.animationOwner = owner;
+    } else if (this.animationOwner === owner || owner === 'default') {
+      this.animateList = undefined;
+      this.animationOwner = '';
+    }
+  }
 
-  setVisible(visible: boolean): void {
-    if (visible === this.session.visible) { return; }
-    this.session.visible = visible;
-    if (!visible) { this.stopStream(); this.clearNotice(); }
+  setVisible(visible: boolean, owner: string = 'default'): void {
+    if (visible) {
+      this.visibleOwners.add(owner);
+    } else {
+      this.visibleOwners.delete(owner);
+    }
+    const nextVisible = this.visibleOwners.size > 0;
+    if (nextVisible === this.session.visible) { return; }
+    this.session.visible = nextVisible;
+    if (!nextVisible) { this.stopStream(); this.clearNotice(); }
     else { this.syncStream(); }
   }
 
-  // 页面销毁时释放界面侧有界历史和列表行，重进页面后由内核环形缓冲重新下发快照。
-  releaseRecords(): void {
+  // 页面销毁时释放界面侧有界历史和列表行；若仍有其他实例持有订阅，保留当前流。
+  releaseRecords(owner: string = 'default'): void {
+    this.visibleOwners.delete(owner);
+    if (this.animationOwner === owner || owner === 'default') {
+      this.animateList = undefined;
+      this.animationOwner = '';
+    }
+    if (this.visibleOwners.size > 0) { return; }
     this.session.visible = false;
     this.stopStream(true);
   }

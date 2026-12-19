@@ -25,8 +25,11 @@ import { ConnectionRecordList, RECORD_LIST_ANIMATION, recordListTransition } fro
 import { connectionRecords, ConnectionRecordsStore } from './RecordStores';
 import { LatestPill } from './LatestPill';
 
+let connectionPageOwnerSeq: number = 0;
+
 @ComponentV2
 export struct ConnectionsPage {
+  private readonly owner: string = `connections-${++connectionPageOwnerSeq}`;
   @Local private appStyle: AppearanceState = appAppearance;
   @Param foreground: boolean = true;
   @Param initialFeed: RequestFeed = 'live';
@@ -74,7 +77,7 @@ export struct ConnectionsPage {
     accessibility.offAnimationReduceStateChange(this.reduceMotionChanged);
     this.shown = false;
     this.syncLifecycle();
-    this.store.releaseRecords();
+    this.store.releaseRecords(this.owner);
   }
 
   @Monitor('foreground', 'conn.coreReady', 'conn.hostState', 'conn.bootId', 'conn.configRevision',
@@ -84,33 +87,36 @@ export struct ConnectionsPage {
     const ready = this.conn.coreReady && this.conn.hostState === 'running';
     const forwardingReady = this.conn.connected && !this.conn.busy;
     const changed = this.runtimeBoot !== this.conn.bootId || this.runtimeRevision !== this.conn.configRevision;
-    const entering = visible && !this.active;
-    if (visible !== this.active || changed || ready !== this.runtimeReady) { ++this.generation; }
+    const wasActive = this.active;
+    const entering = visible && !wasActive;
+    if (visible !== wasActive || changed || ready !== this.runtimeReady) { ++this.generation; }
     this.active = visible;
     this.runtimeReady = ready;
     if (changed) { this.runtimeBoot = this.conn.bootId; this.runtimeRevision = this.conn.configRevision; }
     if (!forwardingReady && this.confirmKind === 'closeAll') { this.confirmShown = false; }
-    if (!visible || changed) {
-      this.detailsShown = false;
-      this.actionsShown = false;
-      this.actionRecord = undefined;
-      this.confirmShown = false;
-      this.store.select('');
-      this.store.clearNotice();
-    }
     if (entering) {
       this.store.setListAnimation((apply: () => void): void => {
         if (this.active && !this.reduceMotion) {
           this.getUIContext().animateTo(RECORD_LIST_ANIMATION, apply);
         } else { apply(); }
-      });
+      }, this.owner);
     }
     if (!visible) {
-      this.store.setListAnimation();
-      this.store.setVisible(false);
+      this.store.setListAnimation(undefined, this.owner);
+      this.store.setVisible(false, this.owner);
+    }
+    if (!visible || changed) {
+      this.detailsShown = false;
+      this.actionsShown = false;
+      this.actionRecord = undefined;
+      this.confirmShown = false;
+      if (changed || (wasActive && !this.store.visible)) {
+        this.store.select('');
+        this.store.clearNotice();
+      }
     }
     this.store.setConnection(ready, this.conn.bootId, this.conn.configRevision, forwardingReady);
-    if (visible) { this.store.setVisible(true); }
+    if (visible) { this.store.setVisible(true, this.owner); }
     if (entering) { this.restore(this.generation); }
   }
 
