@@ -1569,10 +1569,11 @@ test('saving from dirty editor dismissal keeps failed changes open and closes on
 test('配置批量失败在后台保留，恢复可见后只展示一次', async () => {
   const { ListSource } = load(path.join(etsDir, 'components/ListSource.ets'));
   const { PageLoad } = load(path.join(etsDir, 'components/PageLoad.ets'));
+  const { uiResourceText } = load(path.join(etsDir, 'components/ResourceText.ets'));
   const resources = (key) => key;
   const { describeError } = load(path.join(featureDir, 'ProfileErrors.ets'), undefined, { $r: resources });
   const Page = componentControl('ProfilesPage', {
-    ListSource, PageLoad, describeError, qrScanSupported: () => true, $r: resources, appAppearance: testAppearance, windowInsets,
+    ListSource, PageLoad, uiResourceText, describeError, qrScanSupported: () => true, $r: resources, appAppearance: testAppearance, windowInsets,
     setInterval: () => 1, clearInterval: () => {}
   });
   for (const count of [1, 2]) {
@@ -2320,9 +2321,11 @@ test('配置排序抽屉静默同步拖拽、追踪脏状态并支持保存失�
   // 宿主 ProfilesPage 在未保存时拦住下滑/关闭并弹出内联放弃确认，保存中拒绝关闭。
   const { ListSource } = load(path.join(etsDir, 'components/ListSource.ets'));
   const { PageLoad } = load(path.join(etsDir, 'components/PageLoad.ets'));
+  const { uiResourceText } = load(path.join(etsDir, 'components/ResourceText.ets'));
   const Page = componentControl('ProfilesPage', {
     ListSource,
     PageLoad,
+    uiResourceText,
     describeError,
     SETTLE_SPRING: {},
     windowInsets,
